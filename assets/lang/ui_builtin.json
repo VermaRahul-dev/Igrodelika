@@ -1,0 +1,161 @@
+{
+  "common": {
+    "ok": "OK",
+    "cancel": "Cancel",
+    "confirm": "Confirm",
+    "yes": "Yes",
+    "no": "No",
+    "apply": "Apply",
+    "save": "Save",
+    "close": "Close",
+    "delete": "Delete",
+    "rename": "Rename",
+    "create": "Create",
+    "search": "Search...",
+    "loading": "Loading...",
+    "error": "Error",
+    "warning": "Warning",
+    "empty": "No results found"
+  },
+  "menu": {
+    "file": "File",
+    "edit": "Edit",
+    "view": "View",
+    "help": "Help",
+    "open": "Open",
+    "save": "Save",
+    "recent": "Recent",
+    "quit": "Exit",
+    "copy": "Copy",
+    "paste": "Paste",
+    "find": "Find",
+    "zoom_in": "Zoom In",
+    "zoom_out": "Zoom Out",
+    "fullscreen": "Fullscreen",
+    "docs": "Documentation",
+    "about": "About"
+  },
+  "dialog": {
+    "btn": {
+      "confirm": "Confirm",
+      "cancel": "Cancel",
+      "ok": "OK",
+      "yes": "Yes",
+      "no": "No"
+    }
+  },
+  "file_dialog": {
+    "title": {
+      "open_file": "Open File",
+      "open_files": "Open Files",
+      "save_file": "Save File",
+      "select_dir": "Select Folder",
+      "new_folder": "New Folder",
+      "confirm_delete": "Delete Selected?",
+      "confirm_overwrite": "Overwrite File?",
+      "confirm_delete_one": "Delete \"{name}\"?\nThis action cannot be undone.",
+      "confirm_delete_many": "Delete selected items ({count})?\nThis action cannot be undone."
+    },
+    "btn": {
+      "open": "Open",
+      "save": "Save",
+      "select": "Select",
+      "cancel": "Cancel",
+      "ok": "OK",
+      "create": "Create",
+      "delete": "Delete"
+    },
+    "label": {
+      "filename": "File name:",
+      "files": "Files:",
+      "folder_name": "Folder name:"
+    },
+    "hint": {
+      "filename": "Enter file name...",
+      "folder_name": "Enter folder name..."
+    },
+    "msg": {
+      "empty_dir": "Folder is empty",
+      "confirm_delete": "Are you sure you want to delete the selected items?",
+      "confirm_overwrite": "File \"{name}\" already exists. Replace it?"
+    }
+  },
+  "game": {
+    "menu": {
+      "play": "Play",
+      "continue": "Continue",
+      "new_game": "New Game",
+      "load_game": "Load Game",
+      "save_game": "Save Game",
+      "settings": "Settings",
+      "credits": "Credits",
+      "exit": "Exit",
+      "back": "Back"
+    },
+    "pause": {
+      "title": "Pause",
+      "resume": "Resume",
+      "restart": "Restart",
+      "to_menu": "Main Menu"
+    },
+    "settings": {
+      "title": "Settings",
+      "audio": {
+        "title": "Audio",
+        "sound": "Sound",
+        "sound_on": "Sound: On",
+        "sound_off": "Sound: Off",
+        "master_volume": "Master Volume",
+        "music": "Music",
+        "music_volume": "Music Volume",
+        "sfx": "Sound Effects",
+        "sfx_volume": "SFX Volume",
+        "voice_volume": "Voice Volume",
+        "mute": "Mute"
+      },
+      "language": {
+        "title": "Language",
+        "select": "Select Language",
+        "hint": "Choose interface language"
+      },
+      "graphics": "Graphics",
+      "fullscreen": "Fullscreen",
+      "vsync": "V-Sync",
+      "controls": "Controls",
+      "reset_defaults": "Reset to Defaults"
+    },
+    "hud": {
+      "score": "Score: {score}",
+      "best_score": "Best: {score}",
+      "level": "Level {level}",
+      "wave": "Wave {wave}",
+      "time": "Time: {time}",
+      "lives": {
+        "one": "{count} life",
+        "other": "{count} lives"
+      },
+      "coins": {
+        "one": "{count} coin",
+        "other": "{count} coins"
+      }
+    },
+    "result": {
+      "victory": "Victory!",
+      "defeat": "Defeat",
+      "game_over": "Game Over",
+      "new_record": "New Record!",
+      "play_again": "Play Again",
+      "next_level": "Next Level"
+    },
+    "saves": {
+      "slot": "Slot {num}",
+      "empty_slot": "Empty Slot",
+      "autosave": "Autosave",
+      "overwrite_confirm": "Overwrite this save?"
+    },
+    "confirm": {
+      "exit_game": "Exit the game? Unsaved progress will be lost.",
+      "restart_level": "Restart current level?"
+    }
+  }
+}

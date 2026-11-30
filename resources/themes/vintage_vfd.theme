@@ -1,0 +1,68 @@
+# vintage_vfd.theme
+name: Vintage VFD
+seed: "#2DFF9A"
+mode: dark # start mode by default
+scheme: tonal_spot
+allow_generate: true
+
+# Выключенный сегментный экран на светлом корпусе «Электроники»:
+# молочно-серый пластик, глубокий изумруд цифр и тёплый янтарь функциональных клавиш.
+light:
+  seed: "#00875A"
+  palette:
+    primary: "#006C48"
+    on_primary: "#FFFFFF"
+    primary_container: "#8DF7C7"
+    on_primary_container: "#002113"
+
+    secondary: "#3A6656"
+    on_secondary: "#FFFFFF"
+    secondary_container: "#BCECE0"
+    on_secondary_container: "#00201A"
+
+    tertiary: "#855400"
+    on_tertiary: "#FFFFFF"
+    tertiary_container: "#FFDEA8"
+    on_tertiary_container: "#2A1700"
+
+    background: "#F1F6F3"
+    on_background: "#141E1A"
+    surface: "#F1F6F3"
+    on_surface: "#141E1A"
+    surface_variant: "#DCE5DF"
+    on_surface_variant: "#3F4944"
+
+    outline: "#6F7A74"
+    outline_variant: "#BFC9C3"
+    active_border: "#00875A"
+
+# Люминофорно-бирюзовый индикатор на глубоком изумрудно-чёрном стекле.
+# Старый ВЛИ-калькулятор («Электроника»)
+dark:
+  seed: "#2DFF9A"
+  palette:
+    primary: "#2DFF9A"
+    on_primary: "#003820"
+    primary_container: "#0D4D38"
+    on_primary_container: "#A8FFD0"
+
+    secondary: "#75D9B5"
+    on_secondary: "#003828"
+    secondary_container: "#123A2E"
+    on_secondary_container: "#B8F5DF"
+
+    tertiary: "#FFD166"
+    on_tertiary: "#3D2E00"
+    tertiary_container: "#574400"
+    on_tertiary_container: "#FFE08D"
+
+    background: "#061410"
+    on_background: "#C9F5E3"
+    surface: "#061410"
+    on_surface: "#C9F5E3"
+    surface_variant: "#0E261F"
+    on_surface_variant: "#8BBAA8"
+
+    outline: "#4B7A6A"
+    outline_variant: "#1E4639"
+    active_border: "#2DFF9A"

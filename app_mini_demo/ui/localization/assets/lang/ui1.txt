@@ -1,0 +1,14 @@
+demo:
+    title: "Live Localization Demo"
+    subtitle: "Switch language on the fly to test plurals and lazy updates"
+    sec_lang: "1. Language Switcher"
+    sec_plural: "2. Pluralization & Dynamic Args (tr_args)"
+    sec_lazy: "3. Lazy Translation for Hidden Widgets (_tr_dirty)"
+    greeting: "Hello, {user}! Current language: English."
+    items_count:
+        one: "You have {count} item in inventory"
+        other: "You have {count} items in inventory"
+    btn_add: "+1 Item"
+    btn_reset: "Reset"
+    btn_toggle_hidden: "Show / Hide Card"
+    lazy_text: "This text updated only when opacity became > 0!"

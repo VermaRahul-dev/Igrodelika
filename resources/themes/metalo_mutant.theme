@@ -1,0 +1,69 @@
+# metal_mutant.theme
+# по мотивам игры метало мутант
+name: Metal Mutant
+seed: "#D97228"
+mode: dark # start mode by default
+scheme: fidelity
+allow_generate: true
+
+# Дневная поверхность Кронокса:
+# выветренный песчаник и бетон бункеров, окисленная медь корпуса и густая болотная зелень.
+light:
+  seed: "#A64B14"
+  palette:
+    primary: "#9C430E"
+    on_primary: "#FFFFFF"
+    primary_container: "#FFDBCA"
+    on_primary_container: "#341100"
+
+    secondary: "#3A5A3A"
+    on_secondary: "#FFFFFF"
+    secondary_container: "#BCE3B9"
+    on_secondary_container: "#042107"
+
+    tertiary: "#235C6E"
+    on_tertiary: "#FFFFFF"
+    tertiary_container: "#BCE9FA"
+    on_tertiary_container: "#001F28"
+
+    background: "#F4EFE8"
+    on_background: "#1F1B17"
+    surface: "#F4EFE8"
+    on_surface: "#1F1B17"
+    surface_variant: "#E6DDD2"
+    on_surface_variant: "#4D453E"
+
+    outline: "#7F756C"
+    outline_variant: "#D0C4B8"
+    active_border: "#9C430E"
+
+# Мрачный техно-биопанк Silmarils (Amiga / DOS 1991):
+# тёмное вороненое железо, раскалённая ржаво-медная броня и ядовито-болотный индикатор мутации.
+dark:
+  seed: "#F0833A"
+  palette:
+    primary: "#F0833A"
+    on_primary: "#4B1900"
+    primary_container: "#6F2B00"
+    on_primary_container: "#FFDBCA"
+
+    secondary: "#82C97E"
+    on_secondary: "#0B3910"
+    secondary_container: "#215024"
+    on_secondary_container: "#BCE3B9"
+
+    tertiary: "#72D1EE"
+    on_tertiary: "#003543"
+    tertiary_container: "#004E60"
+    on_tertiary_container: "#BCE9FA"
+
+    background: "#12100E"
+    on_background: "#EAE0D7"
+    surface: "#12100E"
+    on_surface: "#EAE0D7"
+    surface_variant: "#24201C"
+    on_surface_variant: "#C9BEB3"
+
+    outline: "#877C72"
+    outline_variant: "#423B35"
+    active_border: "#82C97E"

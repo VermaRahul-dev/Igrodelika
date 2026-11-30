@@ -1,0 +1,161 @@
+{
+  "common": {
+    "ok": "ठीक है",
+    "cancel": "रद्द करें",
+    "confirm": "पुष्टि करें",
+    "yes": "हाँ",
+    "no": "नहीं",
+    "apply": "लागू करें",
+    "save": "सहेजें",
+    "close": "बंद करें",
+    "delete": "हटाएं",
+    "rename": "नाम बदलें",
+    "create": "बनाएं",
+    "search": "खोजें...",
+    "loading": "लोड हो रहा है...",
+    "error": "त्रुटि",
+    "warning": "चेतावनी",
+    "empty": "कोई परिणाम नहीं मिला"
+  },
+  "menu": {
+    "file": "फ़ाइल",
+    "edit": "संपादन",
+    "view": "दृश्य",
+    "help": "सहायता",
+    "open": "खोलें",
+    "save": "सहेजें",
+    "recent": "हालिया",
+    "quit": "बाहर निकलें",
+    "copy": "कॉपी करें",
+    "paste": "पेस्ट करें",
+    "find": "ढूंढें",
+    "zoom_in": "ज़ूम इन",
+    "zoom_out": "ज़ूम आउट",
+    "fullscreen": "पूर्ण स्क्रीन",
+    "docs": "दस्तावेज़",
+    "about": "परिचय"
+  },
+  "dialog": {
+    "btn": {
+      "confirm": "पुष्टि करें",
+      "cancel": "रद्द करें",
+      "ok": "ठीक है",
+      "yes": "हाँ",
+      "no": "नहीं"
+    }
+  },
+  "file_dialog": {
+    "title": {
+      "open_file": "फ़ाइल खोलें",
+      "open_files": "फ़ाइलें खोलें",
+      "save_file": "फ़ाइल सहेजें",
+      "select_dir": "फ़ोल्डर चुनें",
+      "new_folder": "नया फ़ोल्डर",
+      "confirm_delete": "चयनित को हटाएं?",
+      "confirm_overwrite": "फ़ाइल बदलें?",
+      "confirm_delete_one": "\"{name}\" को हटाएं?\nयह क्रिया पूर्ववत नहीं की जा सकती।",
+      "confirm_delete_many": "चयनित आइटम ({count}) हटाएं?\nयह क्रिया पूर्ववत नहीं की जा सकती।"
+    },
+    "btn": {
+      "open": "खोलें",
+      "save": "सहेजें",
+      "select": "चुनें",
+      "cancel": "रद्द करें",
+      "ok": "ठीक है",
+      "create": "बनाएं",
+      "delete": "हटाएं"
+    },
+    "label": {
+      "filename": "फ़ाइल का नाम:",
+      "files": "फ़ाइलें:",
+      "folder_name": "फ़ोल्डर का नाम:"
+    },
+    "hint": {
+      "filename": "फ़ाइल का नाम दर्ज करें...",
+      "folder_name": "फ़ोल्डर का नाम दर्ज करें..."
+    },
+    "msg": {
+      "empty_dir": "फ़ोल्डर खाली है",
+      "confirm_delete": "क्या आप वाकई चयनित आइटम हटाना चाहते हैं?",
+      "confirm_overwrite": "\"{name}\" फ़ाइल पहले से मौजूद है। क्या इसे बदलें?"
+    }
+  },
+  "game": {
+    "menu": {
+      "play": "खेलें",
+      "continue": "जारी रखें",
+      "new_game": "नया खेल",
+      "load_game": "खेल लोड करें",
+      "save_game": "खेल सहेजें",
+      "settings": "सेटिंग्स",
+      "credits": "श्रेय",
+      "exit": "बाहर निकलें",
+      "back": "वापस"
+    },
+    "pause": {
+      "title": "विराम",
+      "resume": "फिर से शुरू करें",
+      "restart": "पुनः प्रारंभ करें",
+      "to_menu": "मुख्य मेनू"
+    },
+    "settings": {
+      "title": "सेटिंग्स",
+      "audio": {
+        "title": "ऑडियो",
+        "sound": "ध्वनि",
+        "sound_on": "ध्वनि: चालू",
+        "sound_off": "ध्वनि: बंद",
+        "master_volume": "मुख्य आवाज़",
+        "music": "संगीत",
+        "music_volume": "संगीत की आवाज़",
+        "sfx": "ध्वनि प्रभाव",
+        "sfx_volume": "प्रभाव की आवाज़",
+        "voice_volume": "आवाज़ का स्तर",
+        "mute": "म्यूट"
+      },
+      "language": {
+        "title": "भाषा",
+        "select": "भाषा चुनें",
+        "hint": "इंटरफ़ेस की भाषा चुनें"
+      },
+      "graphics": "ग्राफ़िक्स",
+      "fullscreen": "पूर्ण स्क्रीन",
+      "vsync": "वी-सिंक",
+      "controls": "नियंत्रण",
+      "reset_defaults": "डिफ़ॉल्ट पर रीसेट करें"
+    },
+    "hud": {
+      "score": "स्कोर: {score}",
+      "best_score": "सर्वश्रेष्ठ: {score}",
+      "level": "स्तर {level}",
+      "wave": "लहर {wave}",
+      "time": "समय: {time}",
+      "lives": {
+        "one": "{count} जीवन",
+        "other": "{count} जीवन"
+      },
+      "coins": {
+        "one": "{count} सिक्का",
+        "other": "{count} सिक्के"
+      }
+    },
+    "result": {
+      "victory": "जीत!",
+      "defeat": "हार",
+      "game_over": "खेल समाप्त",
+      "new_record": "नया रिकॉर्ड!",
+      "play_again": "फिर से खेलें",
+      "next_level": "अगला स्तर"
+    },
+    "saves": {
+      "slot": "स्लॉट {num}",
+      "empty_slot": "खाली स्लॉट",
+      "autosave": "ऑटो-सेव",
+      "overwrite_confirm": "इस सेव को बदलें?"
+    },
+    "confirm": {
+      "exit_game": "खेल से बाहर निकलें? बिना सहेजी गई प्रगति खो जाएगी।",
+      "restart_level": "वर्तमान स्तर पुनः प्रारंभ करें?"
+    }
+  }
+}

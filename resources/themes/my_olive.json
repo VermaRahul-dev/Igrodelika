@@ -1,0 +1,86 @@
+{
+  "name": "My Olive",
+  "seed": "olive",
+  "mode": "light",
+  "scheme": "tonal_spot",
+  "allow_generate": true,
+
+  "spacing": {
+    "xs": 4,
+    "sm": 8,
+    "md": 16,
+    "lg": 24,
+    "xl": 32,
+    "xxl": 48
+  },
+
+  "contrast": {
+    "pressed": 0.12,
+    "hover": 0.08,
+    "focused": 0.12,
+    "selected": 0.08,
+    "activated": 0.12,
+    "disabled_bg": 0.12,
+    "disabled_text": 0.38
+  },
+
+  "palette": {
+    "pressed": null,
+    "on_pressed": null,
+    "hover": null,
+    "on_hover": null,
+    "focused": null,
+    "on_focused": null,
+    "selected": null,
+    "on_selected": null,
+    "activated": null,
+    "on_activated": null,
+    "disabled_bg": null,
+    "on_disabled": null,
+    "active_border": null,
+    "on_active_border": null,
+    "focus_border": null,
+    "on_focus_border": null
+  },
+
+  "images": {
+    "button": {
+      "normal": "",
+      "hover": "",
+      "pressed": "",
+      "focused": "",
+      "selected": "",
+      "activated": "",
+      "disabled": ""
+    },
+    "icon_button": {
+      "normal": "",
+      "hover": "",
+      "pressed": "",
+      "disabled": ""
+    },
+    "panel": {
+      "normal": "",
+      "active": ""
+    },
+    "card": {
+      "normal": "",
+      "hover": ""
+    },
+    "toolbar": {
+      "normal": ""
+    },
+    "file_row": {
+      "normal": "",
+      "hover": "",
+      "selected": "",
+      "focused": "",
+      "disabled": ""
+    },
+    "text_input": {
+      "normal": "",
+      "focused": "",
+      "disabled": ""
+    }
+  }
+}

@@ -1,0 +1,67 @@
+# factory_led.theme
+name: Factory LED
+seed: "#FF2E24"
+mode: dark # start mode by default
+scheme: tonal_spot
+allow_generate: true
+
+# Дневной пульт станка с ЧПУ:
+# светло-серый литой металл корпуса, яркий красный компаунд диодов и сигнально-янтарная маркировка.
+light:
+  seed: "#C81D16"
+  palette:
+    primary: "#C81D16"
+    on_primary: "#FFFFFF"
+    primary_container: "#FFDAD6"
+    on_primary_container: "#410002"
+
+    secondary: "#775654"
+    on_secondary: "#FFFFFF"
+    secondary_container: "#FFDAD6"
+    on_secondary_container: "#2C1514"
+
+    tertiary: "#855300"
+    on_tertiary: "#FFFFFF"
+    tertiary_container: "#FFDDB3"
+    on_tertiary_container: "#2B1700"
+
+    background: "#F9F4F4"
+    on_background: "#231919"
+    surface: "#F9F4F4"
+    on_surface: "#231919"
+    surface_variant: "#EFE0DF"
+    on_surface_variant: "#534342"
+
+    outline: "#857372"
+    outline_variant: "#D8C2C0"
+    active_border: "#C81D16"
+
+# Огненно-красные светодиоды на тёмном антрацитовом корпусе.
+dark:
+  seed: "#FF2E24"
+  palette:
+    primary: "#FF2E24"
+    on_primary: "#FFF5F5"
+    primary_container: "#680B08"
+    on_primary_container: "#FFDAD6"
+
+    secondary: "#E08A85"
+    on_secondary: "#40110F"
+    secondary_container: "#361312"
+    on_secondary_container: "#FFDAD6"
+
+    tertiary: "#FFB74D"
+    on_tertiary: "#422700"
+    tertiary_container: "#5E3A00"
+    on_tertiary_container: "#FFDDB3"
+
+    background: "#110808"
+    on_background: "#F5DFDE"
+    surface: "#110808"
+    on_surface: "#F5DFDE"
+    surface_variant: "#241111"
+    on_surface_variant: "#CFA8A6"
+
+    outline: "#8C6260"
+    outline_variant: "#472625"
+    active_border: "#FF2E24"

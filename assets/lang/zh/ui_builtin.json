@@ -1,0 +1,161 @@
+{
+  "common": {
+    "ok": "确定",
+    "cancel": "取消",
+    "confirm": "确认",
+    "yes": "是",
+    "no": "否",
+    "apply": "应用",
+    "save": "保存",
+    "close": "关闭",
+    "delete": "删除",
+    "rename": "重命名",
+    "create": "创建",
+    "search": "搜索...",
+    "loading": "加载中...",
+    "error": "错误",
+    "warning": "警告",
+    "empty": "未找到结果"
+  },
+  "menu": {
+    "file": "文件",
+    "edit": "编辑",
+    "view": "视图",
+    "help": "帮助",
+    "open": "打开",
+    "save": "保存",
+    "recent": "最近打开",
+    "quit": "退出",
+    "copy": "复制",
+    "paste": "粘贴",
+    "find": "查找",
+    "zoom_in": "放大",
+    "zoom_out": "缩小",
+    "fullscreen": "全屏",
+    "docs": "文档",
+    "about": "关于"
+  },
+  "dialog": {
+    "btn": {
+      "confirm": "确认",
+      "cancel": "取消",
+      "ok": "确定",
+      "yes": "是",
+      "no": "否"
+    }
+  },
+  "file_dialog": {
+    "title": {
+      "open_file": "打开文件",
+      "open_files": "打开多个文件",
+      "save_file": "保存文件",
+      "select_dir": "选择文件夹",
+      "new_folder": "新建文件夹",
+      "confirm_delete": "删除所选项目？",
+      "confirm_overwrite": "覆盖文件？",
+      "confirm_delete_one": "确定要删除“{name}”吗？\n此操作无法撤销。",
+      "confirm_delete_many": "确定要删除所选的 {count} 个项目吗？\n此操作无法撤销。"
+    },
+    "btn": {
+      "open": "打开",
+      "save": "保存",
+      "select": "选择",
+      "cancel": "取消",
+      "ok": "确定",
+      "create": "创建",
+      "delete": "删除"
+    },
+    "label": {
+      "filename": "文件名：",
+      "files": "文件：",
+      "folder_name": "文件夹名称："
+    },
+    "hint": {
+      "filename": "输入文件名...",
+      "folder_name": "输入文件夹名称..."
+    },
+    "msg": {
+      "empty_dir": "文件夹为空",
+      "confirm_delete": "确定要删除所选项目吗？",
+      "confirm_overwrite": "文件“{name}”已存在。是否替换？"
+    }
+  },
+  "game": {
+    "menu": {
+      "play": "开始游戏",
+      "continue": "继续",
+      "new_game": "新游戏",
+      "load_game": "读取存档",
+      "save_game": "保存游戏",
+      "settings": "设置",
+      "credits": "制作人员",
+      "exit": "退出",
+      "back": "返回"
+    },
+    "pause": {
+      "title": "暂停",
+      "resume": "继续游戏",
+      "restart": "重新开始",
+      "to_menu": "返回主菜单"
+    },
+    "settings": {
+      "title": "设置",
+      "audio": {
+        "title": "音频",
+        "sound": "声音",
+        "sound_on": "声音：开",
+        "sound_off": "声音：关",
+        "master_volume": "主音量",
+        "music": "音乐",
+        "music_volume": "音乐音量",
+        "sfx": "音效",
+        "sfx_volume": "音效音量",
+        "voice_volume": "语音音量",
+        "mute": "静音"
+      },
+      "language": {
+        "title": "语言",
+        "select": "选择语言",
+        "hint": "选择界面语言"
+      },
+      "graphics": "画面",
+      "fullscreen": "全屏",
+      "vsync": "垂直同步",
+      "controls": "控制",
+      "reset_defaults": "恢复默认设置"
+    },
+    "hud": {
+      "score": "得分：{score}",
+      "best_score": "最高分：{score}",
+      "level": "第 {level} 关",
+      "wave": "第 {wave} 波",
+      "time": "时间：{time}",
+      "lives": {
+        "one": "{count} 条生命",
+        "other": "{count} 条生命"
+      },
+      "coins": {
+        "one": "{count} 枚金币",
+        "other": "{count} 枚金币"
+      }
+    },
+    "result": {
+      "victory": "胜利！",
+      "defeat": "失败",
+      "game_over": "游戏结束",
+      "new_record": "新纪录！",
+      "play_again": "再玩一次",
+      "next_level": "下一关"
+    },
+    "saves": {
+      "slot": "存档位 {num}",
+      "empty_slot": "空存档位",
+      "autosave": "自动存档",
+      "overwrite_confirm": "覆盖此存档？"
+    },
+    "confirm": {
+      "exit_game": "退出游戏？未保存的进度将会丢失。",
+      "restart_level": "重新开始当前关卡？"
+    }
+  }
+}

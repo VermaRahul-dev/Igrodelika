@@ -1,0 +1,30 @@
+File:
+    kind: section
+    open:
+        text: Открыть
+        shortcut: Ctrl+O
+    recent:
+        text: Недавние
+        items:
+            doc1:
+                text: Документ.txt
+            doc2:
+                text: Фото.jpg
+            doc3:
+                text: Музыка.mp3
+    separator: {}
+    quit:
+        text: Выход
+        style: menu-item-danger
+
+Edit:
+    kind: section
+    copy:
+        text: Копировать
+        shortcut: Ctrl+C
+    paste:
+        text: Вставить
+        shortcut: Ctrl+V
+
+about:
+    text: О программе

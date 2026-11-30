@@ -1,0 +1,68 @@
+# cyberdeck_phosphor.theme
+name: Cyberdeck Phosphor
+seed: "#B4FF00"
+mode: dark # start mode by default
+scheme: expressive
+allow_generate: true
+
+# Дневной тактический планшет (E-Ink с подсветкой):
+# холодный пепельный фон, глубокий оливково-лаймовый акцент и сливовый индикатор отладки.
+light:
+  seed: "#4E7800"
+  palette:
+    primary: "#486E00"
+    on_primary: "#FFFFFF"
+    primary_container: "#C8F776"
+    on_primary_container: "#131F00"
+
+    secondary: "#546246"
+    on_secondary: "#FFFFFF"
+    secondary_container: "#D7E7C4"
+    on_secondary_container: "#131F08"
+
+    tertiary: "#8E246B"
+    on_tertiary: "#FFFFFF"
+    tertiary_container: "#FFD8EC"
+    on_tertiary_container: "#3A0029"
+
+    background: "#F5F7F2"
+    on_background: "#181D15"
+    surface: "#F5F7F2"
+    on_surface: "#181D15"
+    surface_variant: "#E1E6DA"
+    on_surface_variant: "#44493E"
+
+    outline: "#74796D"
+    outline_variant: "#C4C9BC"
+    active_border: "#689F00"
+
+# Кибердека и ночной профайлер:
+# обсидианово-фиолетовая база, электрический лайм выделений и неоновая маджента для брейкпоинтов.
+dark:
+  seed: "#B4FF00"
+  palette:
+    primary: "#B4FF00"
+    on_primary: "#233600"
+    primary_container: "#355000"
+    on_primary_container: "#CEFF65"
+
+    secondary: "#B8CC9E"
+    on_secondary: "#243415"
+    secondary_container: "#394B29"
+    on_secondary_container: "#D4E9B9"
+
+    tertiary: "#FF66C4"
+    on_tertiary: "#58003B"
+    tertiary_container: "#7C0055"
+    on_tertiary_container: "#FFD8EC"
+
+    background: "#0E0D14"
+    on_background: "#E4E2EC"
+    surface: "#0E0D14"
+    on_surface: "#E4E2EC"
+    surface_variant: "#1C1A26"
+    on_surface_variant: "#A8A4B8"
+
+    outline: "#6E6A80"
+    outline_variant: "#322F42"
+    active_border: "#B4FF00"

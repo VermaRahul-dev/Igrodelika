@@ -1,0 +1,68 @@
+# studio_viewport.theme
+name: Studio Viewport
+seed: "#FF7A1A"
+mode: dark # start mode by default
+scheme: neutral
+allow_generate: true
+
+# Дневная студия рендеринга:
+# матовый светлый пластик, угольный шрифт и сигнальный оранжевый для активных мешей.
+light:
+  seed: "#C95100"
+  palette:
+    primary: "#C95100"
+    on_primary: "#FFFFFF"
+    primary_container: "#FFDBCA"
+    on_primary_container: "#3B1200"
+
+    secondary: "#545F66"
+    on_secondary: "#FFFFFF"
+    secondary_container: "#D8E4EC"
+    on_secondary_container: "#111C22"
+
+    tertiary: "#00696E"
+    on_tertiary: "#FFFFFF"
+    tertiary_container: "#9CF0F6"
+    on_tertiary_container: "#002022"
+
+    background: "#F2F2F3"
+    on_background: "#1B1B1D"
+    surface: "#F2F2F3"
+    on_surface: "#1B1B1D"
+    surface_variant: "#E2E2E5"
+    on_surface_variant: "#46474A"
+
+    outline: "#76777B"
+    outline_variant: "#C6C6CA"
+    active_border: "#FF7A1A"
+
+# Нейтральный вьюпорт без цветовых искажений:
+# сбалансированный тёмный сланец, оранжевое выделение объектов и циановые оси трансформации.
+dark:
+  seed: "#FF8C38"
+  palette:
+    primary: "#FF8C38"
+    on_primary: "#431700"
+    primary_container: "#642600"
+    on_primary_container: "#FFDBCA"
+
+    secondary: "#B0BEC5"
+    on_secondary: "#1E2A30"
+    secondary_container: "#344148"
+    on_secondary_container: "#D8E4EC"
+
+    tertiary: "#4DD0E1"
+    on_tertiary: "#00363B"
+    tertiary_container: "#004F55"
+    on_tertiary_container: "#9CF0F6"
+
+    background: "#18191B"
+    on_background: "#E4E4E7"
+    surface: "#18191B"
+    on_surface: "#E4E4E7"
+    surface_variant: "#26282B"
+    on_surface_variant: "#A8AAB0"
+
+    outline: "#6C6E75"
+    outline_variant: "#383A3F"
+    active_border: "#FF8C38"

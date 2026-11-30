@@ -1,0 +1,19 @@
+#duck_sheet.anim
+atlas:
+    name: duck_sheet
+    texture: duck_sheet.png
+    origin: top_left
+    frame_size: 53, 43
+    regions:
+        duck_1:
+            x: 0
+            y: 0
+        duck_2:
+            x: 53
+            y: 0
+
+animations:
+    duck:
+        frames: duck_1, duck_2
+        fps: 8
+        loop: True

@@ -1,0 +1,26 @@
+THIRD-PARTY RESOURCES & CREDITS
+
+1. Roboto Font Family
+   Source: Google Fonts / Android Open Source Project
+   Copyright (c) Google Inc.
+   License: Apache License 2.0 (http://apache.org)
+
+2. Material Design Icons (materialdesignicons-webfont.ttf)
+   Source: Pictogrammers / KivyMD (https://pictogrammers.com)
+   Copyright (c) Pictogrammers / Austin Andrews
+   License: Apache License 2.0 (http://apache.org)
+
+3. Kivy Framework
+   Source: https://kivy.org
+   Copyright (c) Kivy Team and other contributors
+   License: MIT License (https://opensource.org)
+
+4. Smoke Particles (2D VFX Sprites)
+   Source: https://kenney.nl/assets/smoke-particles
+   Author: Kenney (https://kenney.nl)
+   License: Creative Commons Zero v1.0 Universal (CC0) (https://creativecommons.org/publicdomain/zero/1.0/)
+
+5. Game Icons (2D UI Icons)
+   Source: https://kenney.nl/assets/game-icons
+   Author: Kenney (https://kenney.nl)
+   License: Creative Commons Zero v1.0 Universal (CC0) (https://creativecommons.org/publicdomain/zero/1.0/)

@@ -1,0 +1,17 @@
+{
+    // This file is an example template.
+    // Copy its contents to .vscode/settings.json to allow running
+    // any Python script from any location within the project folder.
+    // Note: The script's entry point must not contain relative imports.
+    // Note: Restart your VS Code terminal for the changes to take effect.
+
+    "terminal.integrated.env.windows": {
+        "PYTHONPATH": "${workspaceFolder}"
+    },
+    "terminal.integrated.env.osx": {
+        "PYTHONPATH": "${workspaceFolder}"
+    },
+    "terminal.integrated.env.linux": {
+        "PYTHONPATH": "${workspaceFolder}"
+    }
+}

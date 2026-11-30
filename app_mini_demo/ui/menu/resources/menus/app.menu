@@ -1,0 +1,47 @@
+menu.file:
+    open:
+        text: menu.open
+        shortcut: Ctrl+O
+    save:
+        text: menu.save
+        shortcut: Ctrl+S
+    recent:
+        text: menu.recent
+        items:
+            doc1:
+                text: a.txt
+                auto_translate: False
+            doc2:
+                text: b.jpg
+                auto_translate: False
+    separator: {}
+    quit:
+        text: menu.quit
+        style: menu-item-danger
+
+menu.edit:
+    copy:
+        text: menu.copy
+        shortcut: Ctrl+C
+    paste:
+        text: menu.paste
+        shortcut: Ctrl+V
+    separator: {}
+    find:
+        text: menu.find
+        shortcut: Ctrl+F
+
+menu.view:
+    zoom_in:
+        text: menu.zoom_in
+    zoom_out:
+        text: menu.zoom_out
+    separator: {}
+    fullscreen:
+        text: menu.fullscreen
+
+menu.help:
+    docs:
+        text: menu.docs
+    about:
+        text: menu.about

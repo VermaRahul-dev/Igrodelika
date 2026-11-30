@@ -1,0 +1,58 @@
+# tilesets/rts_nature.yaml
+tileset:
+  id: rts_nature
+  tile_size: 64
+
+  tiles:
+    1:
+      name: grass
+      frames: [grass_01]
+      terrain: ground
+      move_costs:
+        ground: 1.0
+        naval: null       # null / inf -> корабль не пройдет
+        submarine: null
+        air: 1.0
+
+    2:
+      name: stone_road
+      frames: [road_01]
+      terrain: ground
+      move_costs:
+        ground: 0.6       # По дороге сухопутные едут быстрее
+        naval: null
+        submarine: null
+        air: 1.0
+
+    3:
+      name: shallow_water
+      frames: [water_shallow_01, water_shallow_02]
+      fps: 4
+      terrain: water
+      move_costs:
+        ground: 2.5       # Пехота/танки идут вброд медленно
+        naval: 1.2        # Лодки плывут
+        submarine: null   # Подлодке слишком мелко!
+        air: 1.0
+
+    4:
+      name: deep_water
+      frames: [water_deep_01, water_deep_02]
+      fps: 4
+      terrain: deep_water
+      move_costs:
+        ground: null      # Сухопутные утонут (непроходимо)
+        naval: 1.0        # Корабли плывут свободно
+        submarine: 1.0    # Подлодки плывут свободно
+        air: 1.0
+
+    5:
+      name: mountain_peak
+      frames: [mountain_01]
+      terrain: obstacle
+      blocks_air: true    # Высокая гора мешает даже авиации
+      move_costs:
+        ground: null
+        naval: null
+        submarine: null
+        air: null

@@ -1,0 +1,130 @@
+# =====================================================================
+# stub.style — полный справочник полей стиля.
+#
+# Скопируйте в свой стиль и раскомментируйте нужное. Все ключи
+# необязательны: незаданные остаются дефолтами виджета.
+#
+# Формат — TextDicLoader (indentation-based):
+#   - отступы = вложенность,
+#   - '#' = комментарий,
+#   - строки в списках — В КАВЫЧКАХ: ['md', 'sm', 'md', 'sm']
+#
+# Значения:
+#   - палитра:          'primary', 'on_surface', 'error', ...
+#   - spacing:          'xs', 'sm', 'md', 'lg', 'xl', 'xxl'
+#   - dotted image:     'background_images.button.normal'
+#   - литерал:          16, true, [1,1,1,1], (r,g,b,a)
+#
+# extends: 'button' наследует все правила button; свои ключи
+# переопределяют родителя. Списки ЗАМЕНЯЮТСЯ, не конкатенируются.
+# =====================================================================
+
+
+# --- Пример: стиль-наследник ---
+stub-style:
+    extends: button
+
+    # --- background / border (normal state) ---
+    background_color: primary
+    border_color: outline
+    border_width: [0, 0, 0, 0]
+    border_radius: ['sm', 'sm', 'sm', 'sm']
+
+    # --- content ---
+    color: on_primary
+    font_size: 16
+    bold: false
+    padding: ['md', 'sm', 'md', 'sm']
+    spacing: sm
+
+    # --- elevation / tint ---
+    elevation: 0
+    tint: [1, 1, 1, 1]
+
+    # --- images (dotted refs) ---
+    background_image: background_images.button.normal
+    background_mode: stretch
+    border_image: ''
+    border_image_border: [0, 0, 0, 0]
+
+    # --- state images (override background_image per state) ---
+    hover_image: ''
+    pressed_image: ''
+    focused_image: ''
+    selected_image: ''
+    activated_image: ''
+    disabled_image: ''
+
+    # --- state layer colours (None = theme palette) ---
+    # background layer per state; alpha comes from Theme.contrast
+    pressed_color: null
+    hover_color: null
+    focused_color: null
+    selected_color: null
+    activated_color: null
+    disabled_bg_color: null
+
+    # --- state content colours (None = palette / self.color) ---
+    content_pressed_color: null
+    content_hover_color: null
+    content_focused_color: null
+    content_selected_color: null
+    content_activated_color: null
+    content_disabled_color: null
+
+    # --- state border colours (None = palette / border_color) ---
+    pressed_border_color: null
+    hover_border_color: null
+    focused_border_color: null
+    selected_border_color: null
+    activated_border_color: null
+    disabled_border_color: null
+
+    # --- button-specific (только для StyledButton) ---
+    icon_size: 24
+    # text/icon/icon_gravity — задаются в коде, не в стиле
+
+
+# --- Пример: полный список базовых ключей без наследования ---
+# (для виджетов, у которых нет родителя — StyledWidget, StyledLabel, ...)
+#
+# full-stub:
+#     background_color: surface
+#     border_color: outline
+#     border_width: [1, 1, 1, 1]
+#     border_radius: ['md', 'md', 'md', 'md']
+#     color: on_surface
+#     font_size: 16
+#     bold: false
+#     padding: ['md', 'md', 'md', 'md']
+#     spacing: sm
+#     elevation: 0
+#     tint: [1, 1, 1, 1]
+#     background_image: ''
+#     background_mode: stretch
+#     border_image: ''
+#     border_image_border: [0, 0, 0, 0]
+#     hover_image: ''
+#     pressed_image: ''
+#     focused_image: ''
+#     selected_image: ''
+#     activated_image: ''
+#     disabled_image: ''
+#     pressed_color: null
+#     hover_color: null
+#     focused_color: null
+#     selected_color: null
+#     activated_color: null
+#     disabled_bg_color: null
+#     content_pressed_color: null
+#     content_hover_color: null
+#     content_focused_color: null
+#     content_selected_color: null
+#     content_activated_color: null
+#     content_disabled_color: null
+#     pressed_border_color: null
+#     hover_border_color: null
+#     focused_border_color: null
+#     selected_border_color: null
+#     activated_border_color: null
+#     disabled_border_color: null

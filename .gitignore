@@ -1,0 +1,104 @@
+# ==========================================
+# Byte-compiled / optimized / DLL files
+# ==========================================
+__pycache__/
+*.py[cod]
+*$py.class
+
+# ==========================================
+# Virtual Environments (Local python runtimes)
+# ==========================================
+.venv/
+venv/
+ENV/
+env/
+# Poetry, Pipenv and other environment managers
+.anchored/
+.pytest_cache/
+.mypy_cache/
+
+# ==========================================
+# Testing / Coverage files (Pytest outputs)
+# ==========================================
+.htmlcov/
+.tox/
+.nosexy/
+.coverage
+.coverage.*
+.cache
+nosetests.xml
+coverage.xml
+*.cover
+*.log
+
+# ==========================================
+# IDEs and Text Editors settings
+# ==========================================
+# Visual Studio Code specific settings
+.vscode/
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+*.code-workspace
+
+# PyCharm / IntelliJ IDEA specific settings
+.idea/
+
+# ==========================================
+# Operating System files (Trash and cache)
+# ==========================================
+# Windows thumbnails and metadata
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+ehthumbs_vista.db
+[Dd]ownloads/
+# Mac OS metadata files
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# ==========================================
+# Distribution / Packaging (Build artifacts)
+# ==========================================
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+share/wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# ==========================================
+# Local configuration and secret files
+# ==========================================
+.env
+.env.*
+secrets.json
+
+# ==========================================
+# Local files in Igrodelika
+# ==========================================
+bundle.txt
+bundle/
+raw_external_res/
+tree_snapshot.txt
+api_summary.txt
+debug.py
+todo.md
+todo/
+*sand*.py
+_keystore/
+zzzblog/

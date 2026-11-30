@@ -1,0 +1,68 @@
+# soviet_enamel.theme
+name: Soviet Enamel
+seed: "#B8141E"
+mode: dark # start mode by default
+scheme: fidelity
+allow_generate: true
+
+# Сочная рубиново-карминовая эмаль, состаренная латунь в роли secondary 
+# и тёплый оттенок архивной бумаги для фона.
+light:
+  seed: "#B8141E"
+  palette:
+    primary: "#B8141E"
+    on_primary: "#FFFDF8"
+    primary_container: "#FFDAD7"
+    on_primary_container: "#410004"
+
+    secondary: "#8C6218"
+    on_secondary: "#FFFFFF"
+    secondary_container: "#F5E2B8"
+    on_secondary_container: "#2C1B00"
+
+    tertiary: "#2D5A4C"
+    on_tertiary: "#FFFFFF"
+    tertiary_container: "#B7E5D5"
+    on_tertiary_container: "#002018"
+
+    background: "#FAF4EC"
+    on_background: "#231918"
+    surface: "#FAF4EC"
+    on_surface: "#231918"
+    surface_variant: "#EFE2D6"
+    on_surface_variant: "#534341"
+
+    outline: "#867370"
+    outline_variant: "#D8C2BF"
+    active_border: "#D4A438"
+
+# Советский значок на тёмном бархате
+# Горящий рубиновый лак и полированная латунь на глубоком бордово-графитовом фоне.
+dark:
+  seed: "#E62E38"
+  palette:
+    primary: "#E62E38"
+    on_primary: "#FFF8F6"
+    primary_container: "#7E0A12"
+    on_primary_container: "#FFDAD7"
+
+    secondary: "#E2BE6D"
+    on_secondary: "#3E2C00"
+    secondary_container: "#5A4300"
+    on_secondary_container: "#FFE08D"
+
+    tertiary: "#8CD3BD"
+    on_tertiary: "#00382B"
+    tertiary_container: "#104F40"
+    on_tertiary_container: "#B7E5D5"
+
+    background: "#160E0F"
+    on_background: "#F3E5E4"
+    surface: "#160E0F"
+    on_surface: "#F3E5E4"
+    surface_variant: "#2A1B1C"
+    on_surface_variant: "#D8C2BF"
+
+    outline: "#A08C8A"
+    outline_variant: "#534341"
+    active_border: "#E2BE6D"

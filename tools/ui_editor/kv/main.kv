@@ -1,0 +1,144 @@
+#:import VisualTab tools.ui_editor.widgets.visual_tab.VisualTab
+#:import TextTab tools.ui_editor.widgets.text_tab.TextTab
+#:import PalettePanel tools.ui_editor.widgets.palette_panel.PalettePanel
+#:import TreePanel tools.ui_editor.widgets.tree_panel.TreePanel
+#:import PreviewPanel tools.ui_editor.widgets.preview_panel.PreviewPanel
+#:import InspectorPanel tools.ui_editor.widgets.inspector_panel.InspectorPanel
+
+
+<VisualTab>:
+    orientation: "horizontal"
+    spacing: 0
+    padding: 0
+
+    # Явные ссылки на значимые панели (по id)
+    palette:   palette_panel
+    tree:      tree_panel
+    preview:   preview_panel
+    inspector: inspector_panel
+
+    # Palette
+    Splitter:
+        sizable_from: "right"
+        min_size: 80
+        max_size: 300
+        size_hint_x: None
+        width: "140dp"
+        strip_size: 6
+        PalettePanel:
+            id: palette_panel
+
+    # Tree
+    Splitter:
+        sizable_from: "right"
+        min_size: 150
+        max_size: 600
+        size_hint_x: None
+        width: "300dp"
+        strip_size: 6
+        TreePanel:
+            id: tree_panel
+
+    # Preview (flexible)
+    PreviewPanel:
+        id: preview_panel
+
+    # Inspector
+    Splitter:
+        sizable_from: "left"
+        min_size: 200
+        max_size: 600
+        size_hint_x: None
+        width: "300dp"
+        strip_size: 6
+        InspectorPanel:
+            id: inspector_panel
+
+
+<UIEditorRoot>:
+    orientation: "vertical"
+
+    # Toolbar
+    BoxLayout:
+        size_hint_y: None
+        height: "40dp"
+        padding: 4, 4
+        spacing: 4
+
+        Button:
+            text: "New"
+            size_hint_x: None
+            width: "80dp"
+            on_release: root.on_new_pressed()
+
+        Button:
+            text: "Open"
+            size_hint_x: None
+            width: "80dp"
+            on_release: root.on_open_pressed()
+
+        Button:
+            text: "Save"
+            size_hint_x: None
+            width: "80dp"
+            on_release: root.on_save_pressed()
+
+        Button:
+            text: "Save As"
+            size_hint_x: None
+            width: "80dp"
+            on_release: root.on_save_as_pressed()
+
+        Label:
+            text: (root.vm.file_path if root.vm and root.vm.file_path else "")
+            text_size: self.size
+            halign: "left"
+            valign: "middle"
+
+        Label:
+            text: ("*" if root.vm and root.vm.dirty else "")
+            size_hint_x: None
+            width: "20dp"
+
+    # Separator
+    Widget:
+        size_hint_y: None
+        height: "6dp"
+
+    Widget:
+        size_hint_y: None
+        height: "1dp"
+        canvas:
+            Color:
+                rgba: 0.6, 0.6, 0.6, 1
+            Rectangle:
+                pos: self.pos
+                size: self.size
+
+    Widget:
+        size_hint_y: None
+        height: "6dp"
+
+    # Tabs
+    TabbedPanel:
+        do_default_tab: False
+
+        TabbedPanelItem:
+            text: "Visual"
+            VisualTab:
+                vm: root.vm
+
+        TabbedPanelItem:
+            text: "Text"
+            TextTab:
+                vm: root.vm
+
+    # Status bar
+    Label:
+        text: (root.vm.error if root.vm and root.vm.error else "")
+        color: 1, 0, 0, 1
+        size_hint_y: None
+        height: "20dp" if (root.vm and root.vm.error) else 0
+        text_size: self.size
+        halign: "left"
+        valign: "middle"

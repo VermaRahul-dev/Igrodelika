@@ -1,0 +1,103 @@
+from __future__ import annotations
+
+import math
+from typing import TYPE_CHECKING, Any
+
+from game_engine.worlds.tile.pathfinding.path_finder import (
+    GridPathfinderA,
+    PathfindingGridA,
+    PathResult,
+)
+
+if TYPE_CHECKING:
+    from game_engine.registry import EntityRegistry
+
+
+class WorldGridView:
+    """Combines static TileMap terrain costs with dynamic EntityRegistry blockers."""
+
+    def __init__(
+        self,
+        tile_map: PathfindingGridA,
+        entities: EntityRegistry,
+        *,
+        domain: str = 'ground',
+        ignore_entity_id: str | None = None,
+        respect_entities: bool = True,
+    ) -> None:
+        """Bind a tile map and entity registry for a single pathfinding query."""
+        self._map = tile_map
+        self._entities = entities
+        self._domain = str(domain)
+        self._ignore_id = ignore_entity_id
+        self._respect_entities = respect_entities
+
+    @property
+    def rows(self) -> int:
+        """Total number of grid rows."""
+        return self._map.rows
+
+    @property
+    def cols(self) -> int:
+        """Total number of grid columns."""
+        return self._map.cols
+
+    def get_move_cost(self, row: int, col: int) -> float:
+        """Return terrain traversal cost for ``domain``, or ``math.inf`` if blocked."""
+        base_cost = float(self._map.get_move_cost(row, col, domain=self._domain))
+        if math.isinf(base_cost) or base_cost <= 0.0:
+            return math.inf
+
+        if self._respect_entities and self._entities.is_cell_blocked(
+            row,
+            col,
+            domain=self._domain,
+            ignore_entity_id=self._ignore_id,
+        ):
+            return math.inf
+
+        return base_cost
+
+
+class WorldPathfinder:
+    """High-level pathfinding facade attached to ``TileWorld``."""
+
+    def __init__(
+        self,
+        tile_map: PathfindingGridA,
+        entities: EntityRegistry,
+        default_solver: GridPathfinderA,
+    ) -> None:
+        """Initialize the pathfinder with a map, entity index, and default algorithm."""
+        self._map = tile_map
+        self._entities = entities
+        self.solver = default_solver
+
+    def find_path(
+        self,
+        start: tuple[int, int],
+        goal: tuple[int, int],
+        *,
+        domain: str = 'ground',
+        solver: GridPathfinderA | None = None,
+        fog: Any = None,
+        ignore_entity_id: str | None = None,
+        respect_entities: bool = True,
+        min_step_cost: float = 1.0,
+    ) -> PathResult:
+        """Compute a ``PathResult`` from ``start`` to ``goal`` considering map and entities."""
+        active_solver = solver or self.solver
+        grid_view = WorldGridView(
+            self._map,
+            self._entities,
+            domain=domain,
+            ignore_entity_id=ignore_entity_id,
+            respect_entities=respect_entities,
+        )
+        return active_solver.find_path(
+            grid_view,
+            start,
+            goal,
+            fog=fog,
+            min_step_cost=min_step_cost,
+        )

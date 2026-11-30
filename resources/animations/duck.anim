@@ -1,0 +1,16 @@
+#duck.anim
+animations:
+    fly_slow:
+        frames: duck1, duck2
+        fps: 3
+        loop: True
+
+    fly_fast:
+        frames: duck1, duck2
+        fps: 10
+        loop: True
+
+    flap_once:
+        frames: duck1, duck2, duck1
+        default_duration: 0.12
+        loop: False

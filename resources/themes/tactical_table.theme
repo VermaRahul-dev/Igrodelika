@@ -1,0 +1,68 @@
+# tactical_table.theme
+name: Tactical Table
+seed: "#4E6B3C"
+mode: dark # start mode by default
+scheme: fidelity
+allow_generate: true
+
+# Бумажная штабная карта на дневном столе:
+# тёплый крафтовый картон, оливковые маркеры отрядов и терракотовый карандаш угроз.
+light:
+  seed: "#4E6B3C"
+  palette:
+    primary: "#3D5A2C"
+    on_primary: "#FFFFFF"
+    primary_container: "#CBEAB6"
+    on_primary_container: "#0B2002"
+
+    secondary: "#6C5D3F"
+    on_secondary: "#FFFFFF"
+    secondary_container: "#F6E1BB"
+    on_secondary_container: "#251A04"
+
+    tertiary: "#A83A28"
+    on_tertiary: "#FFFFFF"
+    tertiary_container: "#FFDAD3"
+    on_tertiary_container: "#3E0500"
+
+    background: "#F5F0E6"
+    on_background: "#1E1C16"
+    surface: "#F5F0E6"
+    on_surface: "#1E1C16"
+    surface_variant: "#E6DEC8"
+    on_surface_variant: "#49463B"
+
+    outline: "#7B7669"
+    outline_variant: "#CBC4B3"
+    active_border: "#4E6B3C"
+
+# Ночной командный пункт и тактический планшет:
+# глубокий болотно-грифельный фон, фосфорно-шалфейное выделение юнитов и сигнальный коралл.
+dark:
+  seed: "#8CC46E"
+  palette:
+    primary: "#8CC46E"
+    on_primary: "#163804"
+    primary_container: "#284F15"
+    on_primary_container: "#CBEAB6"
+
+    secondary: "#D9C5A0"
+    on_secondary: "#3B2F15"
+    secondary_container: "#53452A"
+    on_secondary_container: "#F6E1BB"
+
+    tertiary: "#FF8A75"
+    on_tertiary: "#5D1408"
+    tertiary_container: "#822616"
+    on_tertiary_container: "#FFDAD3"
+
+    background: "#121510"
+    on_background: "#E4E3D9"
+    surface: "#121510"
+    on_surface: "#E4E3D9"
+    surface_variant: "#22271E"
+    on_surface_variant: "#C2C5B6"
+
+    outline: "#74796B"
+    outline_variant: "#3A4034"
+    active_border: "#8CC46E"

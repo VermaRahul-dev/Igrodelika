@@ -1,0 +1,14 @@
+# Демо-стили: extends + M3-акценты.
+# В .txt/.style строки в списках — В КАВЫЧКАХ (TextDicLoader иначе вернёт строку).
+
+danger-button:
+    extends: button
+    background_color: error
+    color: on_error
+    padding: ['lg', 'sm', 'lg', 'sm']
+    border_radius: ['xl', 'xl', 'xl', 'xl']
+
+large-tonal-button:
+    extends: tonal-button
+    font_size: 20
+    padding: ['lg', 'md', 'lg', 'md']

@@ -1,0 +1,35 @@
+# Советский значок на тёмном бархате
+# Горящий рубиновый лак и полированная латунь на глубоком бордово-графитовом фоне.
+# soviet_enamel_dark.theme
+name: Soviet Enamel Dark
+seed: "#E62E38"
+mode: dark
+scheme: fidelity
+allow_generate: true
+
+palette:
+  primary: "#E62E38"
+  on_primary: "#FFF8F6"
+  primary_container: "#7E0A12"
+  on_primary_container: "#FFDAD7"
+
+  secondary: "#E2BE6D"
+  on_secondary: "#3E2C00"
+  secondary_container: "#5A4300"
+  on_secondary_container: "#FFE08D"
+
+  tertiary: "#8CD3BD"
+  on_tertiary: "#00382B"
+  tertiary_container: "#104F40"
+  on_tertiary_container: "#B7E5D5"
+
+  background: "#160E0F"
+  on_background: "#F3E5E4"
+  surface: "#160E0F"
+  on_surface: "#F3E5E4"
+  surface_variant: "#2A1B1C"
+  on_surface_variant: "#D8C2BF"
+
+  outline: "#A08C8A"
+  outline_variant: "#534341"
+  active_border: "#E2BE6D"

@@ -1,0 +1,20 @@
+{
+    "coloring-text": "Красим: ТЕКСТ",
+    "coloring-volume": "Красим: ОБЪЕМ",
+    "coloring-bg": "Красим: ФОН",
+    "export-png": "ЭКСПОРТ В PNG",
+    "export-jpg": "ЭКСПОРТ В JPG",
+    "save-preset": "СОХРАНИТЬ ПРЕСЕТ",
+    "load-preset": "ЗАГРУЗИТЬ ПРЕСЕТ",
+    "name-of-file": "Имя файла:",
+    "Color": "Цвет",
+    "Text": "Текст",
+    "Light": "Свет",
+    "Files": "Файлы",
+    "Text-of-title...": "Текст заголовка...",
+    "FONT": "ШРИФТ",
+    "BOLD-ON": "ЖИРНЫЙ: ВКЛ",
+    "SKEW-ON": "СКОС: ВЫКЛ",
+    "BOLD-OFF": "ЖИРНЫЙ: ВЫКЛ",
+    "SKEW-OFF": "СКОС: ВКЛ"
+}

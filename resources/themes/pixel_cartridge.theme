@@ -1,0 +1,71 @@
+# pixel_cartridge.theme
+# Контрастная тема в духе картриджей Game Boy Advance 
+# и классических пиксельных редакторов (Aseprite). 
+# Хорошо отделяет UI-панели от яркой пиксельной графики на тайловой карте.
+name: Pixel Cartridge
+seed: "#5E5CE6"
+mode: dark # start mode by default
+scheme: expressive
+allow_generate: true
+
+# Классический серый корпус портативной консоли (DMG / Win95):
+# холодный пластик кнопок, индиго-картридж и вишнёвый акцент для флагов и таймеров.
+light:
+  seed: "#4845C7"
+  palette:
+    primary: "#4845C7"
+    on_primary: "#FFFFFF"
+    primary_container: "#E0E0FF"
+    on_primary_container: "#0B006B"
+
+    secondary: "#595B72"
+    on_secondary: "#FFFFFF"
+    secondary_container: "#DEE0FA"
+    on_secondary_container: "#16192C"
+
+    tertiary: "#B82658"
+    on_tertiary: "#FFFFFF"
+    tertiary_container: "#FFD9E1"
+    on_tertiary_container: "#3F0018"
+
+    background: "#EFEFF4"
+    on_background: "#1A1B22"
+    surface: "#EFEFF4"
+    on_surface: "#1A1B22"
+    surface_variant: "#DFDFE8"
+    on_surface_variant: "#454652"
+
+    outline: "#767683"
+    outline_variant: "#C6C5D3"
+    active_border: "#4845C7"
+
+# Ночной пиксель-редактор и неоновый картридж:
+# глубокий сливово-графитовый фон, электрический индиго и аркадный малиновый.
+dark:
+  seed: "#9D9BFF"
+  palette:
+    primary: "#9D9BFF"
+    on_primary: "#190E99"
+    primary_container: "#302BB0"
+    on_primary_container: "#E0E0FF"
+
+    secondary: "#C2C4DD"
+    on_secondary: "#2B2D42"
+    secondary_container: "#424459"
+    on_secondary_container: "#DEE0FA"
+
+    tertiary: "#FF759F"
+    on_tertiary: "#650029"
+    tertiary_container: "#8E0D3E"
+    on_tertiary_container: "#FFD9E1"
+
+    background: "#111118"
+    on_background: "#E4E3EE"
+    surface: "#111118"
+    on_surface: "#E4E3EE"
+    surface_variant: "#1E1E2A"
+    on_surface_variant: "#B8B8C8"
+
+    outline: "#6E6E80"
+    outline_variant: "#343444"
+    active_border: "#9D9BFF"

@@ -1,0 +1,69 @@
+# bitmap_gods.theme
+# по мотива игр Gods
+name: Bitmap Gods
+seed: "#D69A3F"
+mode: dark # start mode by default
+scheme: fidelity
+allow_generate: true
+
+# Дневной мраморный портик Олимпа:
+# светлый тёплый травертин, чеканная античная бронза, кобальт неба и рубин алтарей.
+light:
+  seed: "#8E5E14"
+  palette:
+    primary: "#8A5B12"
+    on_primary: "#FFFFFF"
+    primary_container: "#FFDEA8"
+    on_primary_container: "#2C1800"
+
+    secondary: "#3A5478"
+    on_secondary: "#FFFFFF"
+    secondary_container: "#D3E3FF"
+    on_secondary_container: "#001C3B"
+
+    tertiary: "#9E2832"
+    on_tertiary: "#FFFFFF"
+    tertiary_container: "#FFDAD9"
+    on_tertiary_container: "#410008"
+
+    background: "#F6F1E9"
+    on_background: "#1E1B16"
+    surface: "#F6F1E9"
+    on_surface: "#1E1B16"
+    surface_variant: "#E6DFD3"
+    on_surface_variant: "#4C463B"
+
+    outline: "#7D7669"
+    outline_variant: "#CFC5B6"
+    active_border: "#8A5B12"
+
+# Металлический антик The Bitmap Brothers (Amiga / DOS 1991):
+# глубокий ночной кобальт цитадели, полированная бронза барельефов и рубины лута.
+dark:
+  seed: "#E8B154"
+  palette:
+    primary: "#E8B154"
+    on_primary: "#3F2700"
+    primary_container: "#5C3C00"
+    on_primary_container: "#FFDEA8"
+
+    secondary: "#8FAFD9"
+    on_secondary: "#0B294C"
+    secondary_container: "#234064"
+    on_secondary_container: "#D3E3FF"
+
+    tertiary: "#FF6B74"
+    on_tertiary: "#5F0012"
+    tertiary_container: "#841222"
+    on_tertiary_container: "#FFDAD9"
+
+    background: "#0D111A"
+    on_background: "#E8E1D8"
+    surface: "#0D111A"
+    on_surface: "#E8E1D8"
+    surface_variant: "#1B2233"
+    on_surface_variant: "#C2C6D4"
+
+    outline: "#767D91"
+    outline_variant: "#323A4F"
+    active_border: "#E8B154"

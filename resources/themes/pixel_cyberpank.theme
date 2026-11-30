@@ -1,0 +1,68 @@
+# pixel_cyberpunk.theme
+name: Pixel Cyberpunk
+seed: "#00F0FF"
+mode: dark # start mode by default
+scheme: expressive
+allow_generate: true
+
+# Дневной корпоративный терминал и выгоревший глянец неона на бетоне:
+# холодный светлый полимер, глубокий циан-электрик и кислотно-малиновый маркер угроз.
+light:
+  seed: "#006874"
+  palette:
+    primary: "#006874"
+    on_primary: "#FFFFFF"
+    primary_container: "#97F0FF"
+    on_primary_container: "#001F24"
+
+    secondary: "#4A6267"
+    on_secondary: "#FFFFFF"
+    secondary_container: "#CDE7EC"
+    on_secondary_container: "#051F23"
+
+    tertiary: "#B5005B"
+    on_tertiary: "#FFFFFF"
+    tertiary_container: "#FFD9E4"
+    on_tertiary_container: "#3E001B"
+
+    background: "#F2F7F8"
+    on_background: "#161D1E"
+    surface: "#F2F7F8"
+    on_surface: "#161D1E"
+    surface_variant: "#DCE4E6"
+    on_surface_variant: "#3F484A"
+
+    outline: "#6F797B"
+    outline_variant: "#BFC8CA"
+    active_border: "#008391"
+
+# Ночной пиксельный неон в стиле VA-11 Hall-A и Katana ZERO:
+# глубокий чернильно-фиолетовый фон, ледяной циан выделения и горящая фуксия маркеров.
+dark:
+  seed: "#00F0FF"
+  palette:
+    primary: "#00F0FF"
+    on_primary: "#00363D"
+    primary_container: "#004F58"
+    on_primary_container: "#97F0FF"
+
+    secondary: "#9CB4C9"
+    on_secondary: "#132D41"
+    secondary_container: "#263D52"
+    on_secondary_container: "#CBE5FF"
+
+    tertiary: "#FF2A85"
+    on_tertiary: "#5E002B"
+    tertiary_container: "#890042"
+    on_tertiary_container: "#FFD9E4"
+
+    background: "#0B0A12"
+    on_background: "#E2E0EC"
+    surface: "#0B0A12"
+    on_surface: "#E2E0EC"
+    surface_variant: "#181626"
+    on_surface_variant: "#A8A4BD"
+
+    outline: "#66627D"
+    outline_variant: "#2D2A40"
+    active_border: "#FF2A85"

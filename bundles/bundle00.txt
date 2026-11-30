@@ -1,0 +1,267 @@
+# === BUNDLE METADATA ===
+# src:        C:\workspace\python\IgrodelikaTools\ui
+# scope:      root (no subdir)
+# extensions: .kv .py
+# recursive:  True
+# separator:  '\n\n'
+# encoding:   utf-8
+# files:      3
+# =======================
+
+<<<FILE: __init__.py>>>
+"""UI package: theme, style, asset manager, styled widgets, convenience layer."""
+
+from pathlib import Path
+import sys
+
+from .assets import (
+    AssetIO,
+    DEFAULT_MODE,
+    DEFAULT_SEED,
+    Style,
+    Theme,
+    UIAssetManager,
+    WidgetTracker,
+)
+from .ui import UI
+from .widgets import *
+from . import widgets as _widgets
+
+__all__ = [
+    # Theme & Style
+    'Theme',
+    'DEFAULT_SEED',
+    'DEFAULT_MODE',
+    'Style',
+    # Assets & Tracking
+    'UIAssetManager',
+    'AssetIO',
+    'WidgetTracker',
+    # UI
+    'UI',
+    # Widgets
+    *_widgets.__all__,
+]
+
+
+# ---------------------------------------------------------------------- #
+#  Path resolution: app-local first, project-wide second, bundled last.
+# ---------------------------------------------------------------------- #
+
+_UI_DIR = Path(__file__).resolve().parent
+_PROJECT_ROOT = _UI_DIR.parent
+_APP_DIR = (
+    Path(sys.argv[0]).resolve().parent
+    if sys.argv and sys.argv[0]
+    else Path.cwd()
+)
+
+
+def _paths_for(subdir: str) -> list[Path]:
+    """Asset search paths for `subdir`: app-local first, then project-wide."""
+    seen: set[str] = set()
+    result: list[Path] = []
+    for p in (
+        _APP_DIR / 'assets' / subdir,
+        _APP_DIR / 'resources' / subdir,
+        _PROJECT_ROOT / 'assets' / subdir,
+        _PROJECT_ROOT / 'resources' / subdir,
+        _UI_DIR / subdir,
+    ):
+        key = str(p)
+        if key not in seen:
+            seen.add(key)
+            result.append(p)
+    return result
+
+
+# ---------------------------------------------------------------------- #
+#  Global initialization (idempotent)
+# ---------------------------------------------------------------------- #
+
+# 1. UIAssetManager.shared — единая точка доступа к темам, стилям, меню, шрифтам и иконкам.
+if UIAssetManager.shared is None:
+    UIAssetManager.shared = UIAssetManager(
+        theme_paths=_paths_for('themes'),
+        style_paths=_paths_for('styles'),
+        menu_paths=_paths_for('menus'),
+        extra_paths={
+            'fonts': _paths_for('fonts'),
+            'icons': _paths_for('icons'),
+            'images': _paths_for('images'),
+        },
+    )
+    # Автозагрузка всех кастомных стилей из настроенных папок
+    UIAssetManager.shared.load_styles_from_dir()
+
+# 2. Активная тема по умолчанию (если пользователь ещё не задал свою).
+if Theme.shared is None:
+    default_theme = Theme(seed=DEFAULT_SEED, mode=DEFAULT_MODE, name='default')
+    UIAssetManager.shared.theme = default_theme
+else:
+    UIAssetManager.shared.theme = Theme.shared
+
+# 3. Применяем глобальную тему (ставит Window.clearcolor и обновляет виджеты).
+UI.apply_theme(UIAssetManager.shared.theme)
+
+
+<<<FILE: loader.py>>>
+"""
+Theme/style file I/O.
+
+Thin wrapper over TextDicLoader/TextDicSaver and json, so the rest of the
+UI package doesn't depend on parser details.
+
+Both formats round-trip:
+- .json via json
+- .txt / .theme via TextDicSaver (nested dicts, lists, colors, dimensions)
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from common.utils.serialization import TextDicLoader, TextDicSaver
+
+
+def load_asset_file(path: str | Path) -> dict:
+    """
+    Load a theme file (.txt/.theme via TextDicLoader, .json via json) into a dict.
+
+    Raises FileNotFoundError if the path doesn't exist,
+    ValueError if the file parses to something other than a dict.
+    """
+    path = Path(path)
+    if not path.is_file():
+        raise FileNotFoundError(f"Theme file not found: {path}")
+
+    if path.suffix == '.json':
+        data = json.loads(path.read_text(encoding='utf-8'))
+    elif path.suffix in ('.txt', '.theme', '.style','.menu'):
+        data = TextDicLoader.load(path)
+    else:
+        raise ValueError(
+            f"Unsupported theme file extension: {path.suffix!r} "
+            f"(expected .txt, .theme or .json)"
+        )
+
+    if not isinstance(data, dict):
+        raise ValueError(
+            f"Theme file {path} must parse to a dict, got {type(data).__name__}"
+        )
+    return data
+
+
+def save_asset_file(data: dict, path: str | Path) -> None:
+    """
+    Write a theme dict to disk.
+
+    Format follows the file extension:
+        .json          -> json
+        .txt / .theme  -> TextDicSaver (indentation-based format)
+    """
+    path = Path(path)
+    if path.suffix == '.json':
+        path.write_text(
+            json.dumps(data, indent=2, ensure_ascii=False),
+            encoding='utf-8',
+        )
+    elif path.suffix in ('.txt', '.theme', '.style','menu'):
+        TextDicSaver.save(data, path)
+    else:
+        raise ValueError(
+            f"Unsupported theme file extension: {path.suffix!r} "
+            f"(expected .txt, .theme or .json)"
+        )
+
+<<<FILE: ui.py>>>
+"""
+UI — convenience layer on top of StyledWidget.
+
+Responsibilities:
+- `apply_theme`: switch the global theme, recolor all tracked widgets.
+- `refresh_all` / `refresh_widget`: re-apply style on tracked widgets.
+- `refresh_style`: re-apply a specific style rule across all matching widgets.
+- `style_widget`: best-effort styling of a plain Kivy widget.
+"""
+from __future__ import annotations
+
+from kivy.core.window import Window
+
+from .assets import Style, Theme, UIAssetManager, WidgetTracker
+from .widgets import *
+
+
+class UI:
+    """Static API; no instances."""
+
+    # ------------------------------------------------------------------ #
+    #  Refresh
+    # ------------------------------------------------------------------ #
+
+    @classmethod
+    def refresh_widget(cls, widget, theme=None, force: bool = False):
+        """Re-apply style on a widget; recurse into containers."""
+        if isinstance(widget, StyledWidgetMixin):
+            widget.refresh(theme or widget._style_theme, force=force)
+        for child in getattr(widget, 'children', ()):
+            cls.refresh_widget(child, theme, force)
+
+    @classmethod
+    def refresh_all(
+        cls,
+        theme: Theme,
+        force: bool = False,
+        only_previous: Theme | None = None,
+    ):
+        """Re-apply `theme` on all tracked widgets."""
+        for w in WidgetTracker.iterate():
+            if (
+                only_previous is None
+                or w._style_theme is only_previous
+                or w._style_theme is None
+            ):
+                w.refresh(theme, force=force)
+
+    @classmethod
+    def refresh_style(cls, style_name: str, force: bool = True) -> int:
+        """Re-apply `style_name` on every tracked widget that uses it."""
+        count = 0
+        for w in WidgetTracker.iterate():
+            if getattr(w, 'style', None) == style_name:
+                w.refresh(w._style_theme, force=force)
+                count += 1
+        return count
+
+    @staticmethod
+    def apply_theme(theme: Theme) -> Theme:
+        """Set the global theme, update Window.clearcolor, and refresh widgets."""
+        old = Theme.shared
+        Theme.shared = theme
+        if UIAssetManager.shared is not None:
+            UIAssetManager.shared.theme = theme
+
+        Window.clearcolor = theme.palette['surface']
+        UI.refresh_all(theme, only_previous=old)
+        return theme
+
+    @staticmethod
+    def current_theme() -> Theme | None:
+        """Return the currently active global theme."""
+        if UIAssetManager.shared is not None and UIAssetManager.shared.theme is not None:
+            return UIAssetManager.shared.theme
+        return Theme.shared
+
+    # ------------------------------------------------------------------ #
+    #  Style a plain Kivy widget (best effort)
+    # ------------------------------------------------------------------ #
+
+    @classmethod
+    def style_widget(cls, widget, style_name: str, theme: Theme | None = None):
+        """Apply `style_name` to any widget, writing only existing attrs."""
+        theme = theme or UI.current_theme()
+        props = Style.resolve(style_name, theme)
+        for name, value in props.items():
+            if hasattr(widget, name):
+                setattr(widget, name, value)
+        return theme

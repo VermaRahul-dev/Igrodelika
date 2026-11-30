@@ -1,0 +1,1585 @@
+# === BUNDLE METADATA ===
+# src:        C:/workspace/python/IgrodelikaTools/ui/assets
+# extensions: .kv .py
+# separator:  '\n\n'
+# encoding:   utf-8
+# files:      11
+# =======================
+
+<<<FILE: asset_io.py>>>
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+from common.utils.serialization import TextDicLoader, TextDicSaver
+
+
+class AssetIO:
+    """Низкоуровневое чтение и запись файлов ассетов (.json и отступной формат)."""
+
+    @staticmethod
+    def load(path: str | Path) -> dict[str, Any]:
+        """Читает файл ассета (.json или TextDic) и возвращает словарь."""
+        path = Path(path)
+        if not path.is_file():
+            raise FileNotFoundError(f"Asset file not found: {path}")
+
+        if path.suffix.lower() == '.json':
+            data = json.loads(path.read_text(encoding='utf-8'))
+        else:
+            data = TextDicLoader.load(path)
+
+        if not isinstance(data, dict):
+            raise ValueError(
+                f"Asset file {path} must parse to a dict, got {type(data).__name__}"
+            )
+        return data
+
+    @staticmethod
+    def save(data: dict[str, Any], path: str | Path) -> Path:
+        """Сохраняет словарь ассета на диск (создаёт родительские папки при необходимости)."""
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+
+        if path.suffix.lower() == '.json':
+            path.write_text(
+                json.dumps(data, indent=2, ensure_ascii=False),
+                encoding='utf-8',
+            )
+        else:
+            TextDicSaver.save(data, path)
+
+        return path
+
+
+<<<FILE: asset_manager.py>>>
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any, Iterable
+
+from kivy.core.text import LabelBase
+
+from .asset_io import AssetIO
+from .style import Style
+from .theme import Theme
+from .menu_parser import MenuParser
+
+class UIAssetManager:
+    """Single entry point for discovering, loading, saving, and caching UI assets.
+
+    Owns search paths and in-memory caches for:
+      - themes (Theme instances, CSS colors, hex strings)
+      - styles (rule dicts registered into Style)
+      - menus  (parsed menu entry lists)
+      - fonts  (TTF/OTF registered via Kivy LabelBase)
+      - icons / images (resolved file paths on disk)
+    """
+
+    shared: 'UIAssetManager | None' = None
+
+    DEFAULT_ROOTS: tuple[str, ...] = ('assets', 'resources')
+
+    EXTS_BY_KIND: dict[str, tuple[str, ...]] = {
+        'themes': ('.theme', '.json', '.txt'),
+        'styles': ('.style', '.json', '.txt'),
+        'menus':  ('.menu', '.json', '.txt'),
+        'fonts':  ('.ttf', '.otf'),
+        'icons':  ('.png', '.svg', '.jpg', '.jpeg', '.webp'),
+        'images': ('.png', '.jpg', '.jpeg', '.webp', '.9.png'),
+    }
+
+    def __init__(
+        self,
+        roots: Iterable[str | Path] | None = None,
+        extra_paths: dict[str, Iterable[str | Path]] | None = None,
+        *,
+        theme_paths: Iterable[str | Path] | None = None,
+        style_paths: Iterable[str | Path] | None = None,
+        menu_paths: Iterable[str | Path] | None = None,
+    ):
+        self._roots: list[Path] = [
+            Path(r) for r in (roots if roots is not None else self.DEFAULT_ROOTS)
+        ]
+        self._search_paths: dict[str, list[Path]] = {
+            kind: [root / kind for root in self._roots]
+            for kind in self.EXTS_BY_KIND
+        }
+
+        # Обратная совместимость со старыми аргументами
+        if theme_paths is not None:
+            self._search_paths['themes'] = [Path(p) for p in theme_paths]
+        if style_paths is not None:
+            self._search_paths['styles'] = [Path(p) for p in style_paths]
+        if menu_paths is not None:
+            self._search_paths['menus'] = [Path(p) for p in menu_paths]
+
+        if extra_paths:
+            for kind, paths in extra_paths.items():
+                self._search_paths.setdefault(kind, [])[:0] = [Path(p) for p in paths]
+
+        # Active theme (mirrored to Theme.shared for backward compatibility)
+        self._active_theme: Theme | None = Theme.shared
+
+        # Asset caches
+        self._themes: dict[str, Theme] = {}
+        self._styles: dict[str, dict[str, Any]] = {}
+        self._menus: dict[str, list[dict]] = {}
+        self._fonts: dict[str, Path] = {}
+
+
+    # ------------------------------------------------------------------ #
+    #  Active Theme
+    # ------------------------------------------------------------------ #
+
+    @property
+    def theme(self) -> Theme | None:
+        """Currently active theme across the UI."""
+        return self._active_theme
+
+    @theme.setter
+    def theme(self, value: Theme | None) -> None:
+        self._active_theme = value
+        Theme.shared = value
+
+    # ------------------------------------------------------------------ #
+    #  Unified Path Resolution & Discovery
+    # ------------------------------------------------------------------ #
+
+    def prepend_paths(
+        self,
+        app_dir: str | Path,
+        kinds: Iterable[str] | None = None,
+    ) -> None:
+        """Prepend app-local asset directories so they take precedence over global ones."""
+        app_dir = Path(app_dir).resolve()
+        target_kinds = tuple(kinds) if kinds is not None else tuple(self.EXTS_BY_KIND.keys())
+
+        for kind in target_kinds:
+            local_dirs = [app_dir / root / kind for root in self._roots]
+            self._search_paths.setdefault(kind, [])[:0] = local_dirs
+
+    def get_paths(self, kind: str) -> list[Path]:
+        """Return configured search directories for the given asset kind."""
+        return list(self._search_paths.get(kind, []))
+
+    def resolve_path(self, kind: str, path_or_name: str | Path) -> Path:
+        """Resolve an existing asset path by explicit path or stem name.
+
+        Search order:
+          1. Direct file path as-is (if it already exists).
+          2. Configured search_paths[kind] relative to CWD, then project root.
+          3. Tries exact filename first, then appends EXTS_BY_KIND[kind].
+        """
+        p = Path(path_or_name)
+        if p.is_file():
+            return p
+
+        exts = self.EXTS_BY_KIND.get(kind, ())
+        has_valid_ext = p.suffix.lower() in exts
+        stem = p.stem if has_valid_ext else str(path_or_name)
+        candidate_names = (
+            [p.name]
+            if has_valid_ext
+            else [f'{stem}{ext}' for ext in exts] + [p.name]
+        )
+
+        # ui/assets/asset_manager.py -> parents[2] is project root
+        project_root = Path(__file__).resolve().parents[2]
+        base_anchors = [Path.cwd(), project_root]
+
+        for search_dir in self._search_paths.get(kind, []):
+            dirs_to_check = (
+                [search_dir]
+                if search_dir.is_absolute()
+                else [anchor / search_dir for anchor in base_anchors]
+            )
+            for d in dirs_to_check:
+                for fname in candidate_names:
+                    candidate = d / fname
+                    if candidate.is_file():
+                        return candidate
+
+        raise FileNotFoundError(
+            f"Asset {path_or_name!r} of kind {kind!r} not found. "
+            f"Searched: {[str(d) for d in self._search_paths.get(kind, [])]}"
+        )
+
+    def list_assets(self, kind: str) -> list[str]:
+        """Return sorted unique file stems available on disk for `kind`."""
+        exts = self.EXTS_BY_KIND.get(kind, ())
+        found: set[str] = set()
+        for folder in self._search_paths.get(kind, []):
+            if not folder.is_dir():
+                continue
+            for item in folder.iterdir():
+                if item.is_file() and (not exts or item.suffix.lower() in exts):
+                    found.add(item.stem)
+        return sorted(found)
+
+    def _resolve_save_path(self, kind: str, path_or_name: str | Path, fmt: str) -> Path:
+        p = Path(path_or_name)
+        if p.suffix and (p.is_absolute() or p.parent != Path('.')):
+            return p
+        exts = self.EXTS_BY_KIND.get(kind, ())
+        if p.suffix.lower() in exts:
+            return p
+        search_dirs = self._search_paths.get(kind, [])
+        if not search_dirs:
+            raise ValueError(f"No search paths configured for {kind!r}; pass an explicit path.")
+        return search_dirs[0] / f'{path_or_name}.{fmt}'
+
+    # ------------------------------------------------------------------ #
+    #  Themes
+    # ------------------------------------------------------------------ #
+
+    def load_theme(self, name: str, force: bool = False) -> Theme:
+        """Resolve a theme by name (cached -> file -> CSS color / hex fallback)."""
+        if not force and name in self._themes:
+            return self._themes[name]
+
+        try:
+            path = self.resolve_path('themes', name)
+            theme = self.load_theme_from_file(path)
+            self._themes[name] = theme
+            return theme
+        except FileNotFoundError:
+            theme = Theme(seed=name, name=name)
+            self._themes[name] = theme
+            return theme
+
+    def load_theme_from_file(self, path: str | Path) -> Theme:
+        """Load a theme from an explicit file path and cache it by stem."""
+        p = Path(path)
+        data = AssetIO.load(p)
+        theme = Theme.from_dict(data, name=p.stem)
+        self._themes[theme.name or p.stem] = theme
+        return theme
+
+    def save_theme(
+        self,
+        name: str,
+        theme: Theme,
+        path: str | Path | None = None,
+        fmt: str = 'json',
+    ) -> Path:
+        """Save a theme to disk and update the in-memory cache."""
+        target = (
+            Path(path)
+            if path is not None
+            else self._resolve_save_path('themes', name, fmt)
+        )
+        theme.name = name
+        AssetIO.save(theme.to_dict(), target)
+        self._themes[name] = theme
+        return target
+
+    def list_themes(self) -> list[str]:
+        """Return sorted available theme names across theme search paths."""
+        return self.list_assets('themes')
+
+    def invalidate_theme(self, name: str | None = None) -> None:
+        """Evict one cached theme or clear the entire theme cache."""
+        if name is None:
+            self._themes.clear()
+        else:
+            self._themes.pop(name, None)
+
+    # ------------------------------------------------------------------ #
+    #  Styles
+    # ------------------------------------------------------------------ #
+
+    def load_styles_from_file(self, path_or_name: str | Path) -> list[str]:
+        """Load all style rules from one file and register them into Style."""
+        path = self.resolve_path('styles', path_or_name)
+        data = AssetIO.load(path)
+        Style.load_from_dict(data)
+        self._styles.update(data)
+        return list(data.keys())
+
+    def load_styles_from_dir(self, path: str | Path | None = None) -> dict[str, dict]:
+        """Load all style files from `path` (or all configured style search paths)."""
+        dirs = [Path(path)] if path is not None else self._search_paths.get('styles', [])
+        exts = self.EXTS_BY_KIND['styles']
+        loaded: dict[str, dict] = {}
+
+        for folder in dirs:
+            if not folder.is_dir():
+                continue
+            for file_path in sorted(folder.iterdir()):
+                if file_path.is_file() and file_path.suffix.lower() in exts:
+                    try:
+                        data = AssetIO.load(file_path)
+                        Style.load_from_dict(data)
+                        self._styles.update(data)
+                        loaded.update(data)
+                    except Exception:
+                        continue
+        return loaded
+
+    def save_style(
+        self,
+        name: str,
+        rules: dict[str, Any],
+        path: str | Path | None = None,
+        fmt: str = 'style',
+    ) -> Path:
+        """Save a single style rule block to disk and register it."""
+        target = (
+            Path(path)
+            if path is not None
+            else self._resolve_save_path('styles', name, fmt)
+        )
+        AssetIO.save({name: rules}, target)
+        self._styles[name] = dict(rules)
+        Style.register(name, rules)
+        return target
+
+    def save_styles(self, data: dict[str, dict[str, Any]], path: str | Path) -> Path:
+        """Save multiple style definitions into a single file."""
+        target = Path(path)
+        AssetIO.save(data, target)
+        self._styles.update(data)
+        Style.load_from_dict(data)
+        return target
+
+    def list_styles(self) -> list[str]:
+        """Return sorted available style file stems across style search paths."""
+        return self.list_assets('styles')
+
+    def invalidate_style(self, name: str | None = None) -> None:
+        """Evict cached style(s) and reset Style rules back to built-in defaults."""
+        if name is None:
+            self._styles.clear()
+        else:
+            self._styles.pop(name, None)
+        if hasattr(Style, 'reset'):
+            Style.reset(name)
+
+    # ------------------------------------------------------------------ #
+    #  Menus
+    # ------------------------------------------------------------------ #
+
+    def load_menu(self, path_or_name: str | Path, force: bool = False) -> list[dict]:
+        """Load a single menu definition by name or file path (with caching)."""
+        key = str(path_or_name)
+        if not force and key in self._menus:
+            return self._menus[key]
+
+        path = self.resolve_path('menus', path_or_name)
+        entries = MenuParser.load(path)
+        self._menus[key] = entries
+        return entries
+
+    def save_menu(
+        self,
+        name: str,
+        entries: list[dict],
+        path: str | Path | None = None,
+        fmt: str = 'menu',
+    ) -> Path:
+        """Save menu entries to disk and update the in-memory menu cache."""
+        target = (
+            Path(path)
+            if path is not None
+            else self._resolve_save_path('menus', name, fmt)
+        )
+        target.parent.mkdir(parents=True, exist_ok=True)
+        MenuParser.save(target, entries)
+        self._menus[name] = entries
+        return target
+
+    def load_menubar_from_file(self, path_or_name: str | Path, menubar) -> list[str]:
+        """Load multiple top-level menus from one file into `menubar`."""
+        path = self.resolve_path('menus', path_or_name)
+        data = AssetIO.load(path)
+        if not isinstance(data, dict):
+            raise ValueError(
+                f"{path}: expected dict at top level, got {type(data).__name__}"
+            )
+
+        loaded: list[str] = []
+        for name, value in data.items():
+            if not isinstance(value, dict):
+                continue
+            try:
+                entries = MenuParser.parse_items_dict(value)
+                menubar.add_menu(name, entries)
+                loaded.append(name)
+            except (ValueError, FileNotFoundError):
+                continue
+        return loaded
+
+    def list_menus(self) -> list[str]:
+        """Return sorted available menu file stems across menu search paths."""
+        return self.list_assets('menus')
+
+    def invalidate_menu(self, name: str | None = None) -> None:
+        """Evict one cached menu or clear the entire menu cache."""
+        if name is None:
+            self._menus.clear()
+        else:
+            self._menus.pop(name, None)
+
+    # ------------------------------------------------------------------ #
+    #  Fonts, Icons & Images
+    # ------------------------------------------------------------------ #
+
+    def load_font(self, font_name: str, path_or_name: str | Path | None = None) -> Path:
+        """Resolve a font file and register it with Kivy LabelBase (cached)."""
+        if font_name in self._fonts:
+            return self._fonts[font_name]
+
+        path = self.resolve_path('fonts', path_or_name or font_name)
+        LabelBase.register(name=font_name, fn_regular=str(path))
+        self._fonts[font_name] = path
+        return path
+
+    def resolve_icon(self, path_or_name: str | Path) -> Path:
+        """Resolve an icon file path across icon search directories."""
+        return self.resolve_path('icons', path_or_name)
+
+    def resolve_image(self, path_or_name: str | Path) -> Path:
+        """Resolve a background image file path across image search directories."""
+        return self.resolve_path('images', path_or_name)
+
+    # ------------------------------------------------------------------ #
+    #  Global Invalidation
+    # ------------------------------------------------------------------ #
+
+    def invalidate_all(self) -> None:
+        """Clear all in-memory asset caches (themes, styles, menus)."""
+        self.invalidate_theme()
+        self.invalidate_style()
+        self.invalidate_menu()
+
+
+<<<FILE: colors.py>>>
+"""Цветовые хелперы для сериализации Theme."""
+from __future__ import annotations
+from typing import Any
+
+
+def hex_to_rgb(hex_str: str) -> tuple[float, float, float]:
+    """'#rgb' / '#rrggbb' -> (r, g, b) в 0..1."""
+    h = hex_str.lstrip('#')
+    if len(h) == 3:
+        h = ''.join(c * 2 for c in h)
+    if len(h) != 6:
+        raise ValueError(f"Invalid hex color: {hex_str!r}")
+    return tuple(int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4))
+
+
+def color_to_hex(value: tuple[float, float, float, float]) -> str:
+    """RGBA tuple -> '#rrggbb' (alpha отбрасывается)."""
+    r, g, b = value[:3]
+    return '#{:02x}{:02x}{:02x}'.format(
+        int(r * 255), int(g * 255), int(b * 255),
+    )
+
+
+def normalize_color(value: Any) -> tuple[float, float, float, float]:
+    """hex / (r,g,b) / (r,g,b,a) -> RGBA tuple в 0..1."""
+    if isinstance(value, str):
+        r, g, b = hex_to_rgb(value)
+        return (r, g, b, 1.0)
+    if isinstance(value, (list, tuple)):
+        if len(value) == 3:
+            r, g, b = value
+            return (float(r), float(g), float(b), 1.0)
+        if len(value) == 4:
+            return tuple(float(v) for v in value)
+    raise ValueError(f"Unsupported color format: {value!r}")
+
+<<<FILE: menu_parser.py>>>
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+from .asset_io import AssetIO
+
+_MENU_EXTS = ('.json', '.txt', '.menu')
+
+
+class MenuParser:
+    """Parser and serializer for flat and nested menu definitions."""
+
+    @classmethod
+    def load(cls, path: str | Path) -> list[dict]:
+        """Load a menu file (.json / .txt / .menu) and return entry specs."""
+        p = Path(path)
+        if p.suffix.lower() not in _MENU_EXTS:
+            raise ValueError(
+                f"Unsupported menu file extension: {p.suffix!r} "
+                f"(expected {_MENU_EXTS})"
+            )
+        data = AssetIO.load(p)
+        return cls.parse_data(data)
+
+    @classmethod
+    def save(cls, entries: list[dict], path: str | Path) -> Path:
+        """Write flat entry list under `items:` (round-trips with parse)."""
+        p = Path(path)
+        if p.suffix.lower() not in _MENU_EXTS:
+            raise ValueError(
+                f"Unsupported menu file extension: {p.suffix!r} "
+                f"(expected {_MENU_EXTS})"
+            )
+        return AssetIO.save({'items': list(entries)}, p)
+
+    @classmethod
+    def parse_data(cls, data: Any) -> list[dict]:
+        """Parse nested or flat menu data into a flat list of entry specs."""
+        if isinstance(data, list):
+            return cls._parse_flat(data)
+        if not isinstance(data, dict):
+            raise ValueError(
+                f"Menu data must be a dict or list, got {type(data).__name__}"
+            )
+        if 'items' in data and isinstance(data['items'], (list, dict)):
+            return cls._parse_flat(cls._normalize_items(data['items']))
+        return cls._parse_nested(data)
+
+    @classmethod
+    def parse_items_dict(cls, d: dict) -> list[dict]:
+        """Parse a {key: value} dict of items (no section headers) into entry specs."""
+        parsed: list[dict] = []
+        for key, value in d.items():
+            parsed.extend(cls._parse_entry(key, value))
+        return parsed
+
+    # ------------------------------------------------------------------ #
+    #  Flat form helpers
+    # ------------------------------------------------------------------ #
+
+    @staticmethod
+    def _normalize_items(items: Any) -> list:
+        """Accept list or dict with int-like keys (TextDicLoader 'items:' form)."""
+        if isinstance(items, list):
+            return items
+        if isinstance(items, dict):
+            if not items:
+                return []
+            try:
+                keys = sorted(items.keys(), key=lambda k: int(k))
+            except (ValueError, TypeError):
+                return list(items.values())
+            return [items[k] for k in keys]
+        raise ValueError(
+            f"'items' must be list or dict, got {type(items).__name__}"
+        )
+
+    @classmethod
+    def _parse_flat(cls, items: list) -> list[dict]:
+        parsed = []
+        for i, raw in enumerate(items):
+            if not isinstance(raw, dict):
+                raise ValueError(f"Menu entry #{i} must be a dict, got {raw!r}")
+
+            kind = raw.get('kind', 'action')
+            if kind == 'separator':
+                parsed.append({'kind': 'separator'})
+                continue
+            if kind == 'section':
+                text = raw.get('text', '')
+                if not text:
+                    raise ValueError(f"Section #{i} requires 'text'")
+                parsed.append({'kind': 'section', 'text': text})
+                continue
+
+            entry = {'kind': 'action', **{
+                k: v for k, v in raw.items() if k != 'kind'
+            }}
+            if 'items' in entry:
+                sub_raw = entry.pop('items')
+                entry['has_submenu'] = True
+                entry['submenu_data'] = cls._parse_submenu_items(sub_raw)
+            parsed.append(entry)
+        return parsed
+
+    @classmethod
+    def _parse_submenu_items(cls, sub_raw: Any) -> list[dict]:
+        """Parse a nested 'items' payload (dict sections or flat list)."""
+        if isinstance(sub_raw, dict):
+            if cls._looks_like_sections(sub_raw):
+                return cls._parse_nested(sub_raw)
+            return cls._parse_flat([
+                {'kind': 'action', 'value': key,
+                 **(cls._entry_value_to_kwargs(key, val))}
+                for key, val in sub_raw.items()
+            ])
+        if isinstance(sub_raw, list):
+            return cls._parse_flat(sub_raw)
+        raise ValueError(f"Submenu 'items' must be dict or list, got {sub_raw!r}")
+
+    @staticmethod
+    def _looks_like_sections(d: dict) -> bool:
+        """True if any value is a dict without 'text' (i.e. a section)."""
+        for val in d.values():
+            if isinstance(val, dict) and 'text' not in val and val.get('kind') != 'separator':
+                return True
+        return False
+
+    # ------------------------------------------------------------------ #
+    #  Nested form helpers (sections as dict values)
+    # ------------------------------------------------------------------ #
+
+    @classmethod
+    def _parse_nested(cls, data: dict) -> list[dict]:
+        parsed = []
+        for key, value in data.items():
+            if cls._is_section(key, value):
+                parsed.append({'kind': 'section', 'text': cls._humanize(key)})
+                for sub_key, sub_val in (value or {}).items():
+                    if sub_key == 'kind':
+                        continue
+                    parsed.extend(cls._parse_entry(sub_key, sub_val))
+            else:
+                parsed.extend(cls._parse_entry(key, value))
+        return parsed
+
+    @staticmethod
+    def _is_section(key: str, value: Any) -> bool:
+        if not isinstance(value, dict):
+            return False
+        if value.get('kind') == 'section':
+            return True
+        if value.get('kind') in ('action', 'separator'):
+            return False
+        return 'text' not in value
+
+    @classmethod
+    def _parse_entry(cls, key: str, value: Any) -> list[dict]:
+        if key == 'separator':
+            return [{'kind': 'separator'}]
+        if isinstance(value, dict) and value.get('kind') == 'separator':
+            return [{'kind': 'separator'}]
+
+        if value is None or value == {}:
+            return [{'kind': 'action', 'text': cls._humanize(key), 'value': key}]
+        if isinstance(value, str):
+            return [{'kind': 'action', 'text': value, 'value': key}]
+
+        if isinstance(value, dict):
+            d = dict(value)
+            d.pop('kind', None)
+            d.setdefault('value', key)
+            d.setdefault('text', cls._humanize(key))
+            if 'items' in d:
+                d['has_submenu'] = True
+                d['submenu_data'] = cls._parse_submenu_items(d.pop('items'))
+            return [{'kind': 'action', **d}]
+
+        raise ValueError(f"Unsupported menu entry {key!r}: {value!r}")
+
+    @classmethod
+    def _entry_value_to_kwargs(cls, key: str, val: Any) -> dict:
+        """Normalize a {key: value} pair inside a submenu dict to entry kwargs."""
+        if val is None or val == {}:
+            return {'text': cls._humanize(key), 'value': key}
+        if isinstance(val, str):
+            return {'text': val, 'value': key}
+        if isinstance(val, dict):
+            d = dict(val)
+            d.pop('kind', None)
+            d.setdefault('value', key)
+            d.setdefault('text', cls._humanize(key))
+            if 'items' in d:
+                d['has_submenu'] = True
+                d['submenu_data'] = cls._parse_submenu_items(d.pop('items'))
+            return d
+        return {'text': str(val), 'value': key}
+
+    @staticmethod
+    def _humanize(key: str) -> str:
+        return key.replace('_', ' ').capitalize()
+
+
+# Optional backward-compatible module-level aliases
+# load_menu_file = MenuParser.load
+# save_menu_file = MenuParser.save
+# parse_menu_data = MenuParser.parse_data
+# parse_items_dict = MenuParser.parse_items_dict
+
+
+<<<FILE: style.py>>>
+"""
+Style — registry of named style rules.
+"""
+from __future__ import annotations
+
+from typing import Any
+
+from .defaults.styles import BUILTIN_STYLES
+from .theme import Theme
+
+
+class Style:
+    """Registry of style rules. Rules are theme-agnostic; theme passed to resolve()."""
+
+    _styles: dict[str, dict[str, Any]] = {
+        k: dict(v) for k, v in BUILTIN_STYLES.items()
+    }
+
+    @classmethod
+    def resolve(cls, name: str, theme: Theme | None = None) -> dict[str, Any]:
+        theme = theme or Theme.shared
+        if not cls.has(name) and '.' not in name:
+            return {}
+        merged = cls._resolve_dotted(name, visited=set())
+        if not merged:
+            return {}
+        return cls._resolve_rules(merged, theme)
+
+    @classmethod
+    def resolve_rules(cls, rules: dict[str, Any], theme: Theme | None = None) -> dict[str, Any]:
+        theme = theme or Theme.shared
+        return cls._resolve_rules(dict(rules), theme)
+
+    # ------------------------------------------------------------------ #
+    #  extends / dotted-name resolution
+    # ------------------------------------------------------------------ #
+
+    @classmethod
+    def _resolve_dotted(cls, name: str, visited: set[str]) -> dict[str, Any]:
+        if '.' in name:
+            root, _, _tail = name.partition('.')
+            base = (
+                cls._resolve_dotted(root, visited)
+                if cls.has(root)
+                else {}
+            )
+            if cls.has(name):
+                child = cls._resolve_extends(name, visited)
+                base.update(child)
+            return base
+
+        return cls._resolve_extends(name, visited)
+
+    @classmethod
+    def _resolve_extends(cls, name: str, visited: set[str]) -> dict[str, Any]:
+        if name not in cls._styles:
+            raise ValueError(
+                f"Style {name!r} extends unknown parent: not registered"
+            )
+        if name in visited:
+            raise ValueError(
+                f"Circular extends detected at {name!r}; "
+                f"chain: {' -> '.join(sorted(visited))} -> {name}"
+            )
+        visited = visited | {name}
+
+        raw = dict(cls._styles[name])
+        parent = raw.pop('extends', None)
+        if parent is None:
+            return raw
+
+        if not isinstance(parent, str) or not parent:
+            raise ValueError(
+                f"Style {name!r}: 'extends' must be a non-empty string, "
+                f"got {parent!r}"
+            )
+
+        base = cls._resolve_extends(parent, visited)
+        base.update(raw)
+        return base
+
+    # ------------------------------------------------------------------ #
+    #  CRUD & Registry Management
+    # ------------------------------------------------------------------ #
+
+    @classmethod
+    def get(cls, name: str) -> dict[str, Any]:
+        return cls._styles.get(name, {})
+
+    @classmethod
+    def register(cls, name: str, rules: dict[str, Any]) -> None:
+        cls._styles[name] = dict(rules)
+
+    @classmethod
+    def update(cls, name: str, rules: dict[str, Any]) -> None:
+        cls._styles.setdefault(name, {}).update(rules)
+
+    @classmethod
+    def has(cls, name: str) -> bool:
+        return name in cls._styles
+
+    @classmethod
+    def list_styles(cls) -> list[str]:
+        return sorted(cls._styles.keys())
+
+    @classmethod
+    def load_from_dict(cls, data: dict[str, dict[str, Any]]) -> None:
+        for name, rules in data.items():
+            if not isinstance(rules, dict):
+                raise ValueError(
+                    f"Style {name!r} must be a dict of rules, "
+                    f"got {type(rules).__name__}"
+                )
+            cls.register(name, rules)
+
+    @classmethod
+    def reset(cls, name: str | None = None) -> None:
+        """Reset one style or all styles back to BUILTIN_STYLES defaults."""
+        if name is None:
+            cls._styles = {k: dict(v) for k, v in BUILTIN_STYLES.items()}
+        elif name in BUILTIN_STYLES:
+            cls._styles[name] = dict(BUILTIN_STYLES[name])
+        else:
+            cls._styles.pop(name, None)
+
+    # ------------------------------------------------------------------ #
+    #  Token & Image Resolution
+    # ------------------------------------------------------------------ #
+
+    @classmethod
+    def _resolve_value(
+        cls,
+        value: Any,
+        palette: dict,
+        spacing: dict,
+        background_images: dict,
+        typography: dict,
+        icons: dict,
+    ) -> Any:
+        if isinstance(value, str):
+            if value.startswith('background_images.'):
+                resolved = cls._resolve_image(value, background_images)
+                return resolved if resolved is not None else value
+            if value in palette:
+                return palette[value]
+            if value in spacing:
+                return spacing[value]
+            if value in typography:
+                return typography[value]
+            if value in icons:
+                return icons[value]
+            return value
+        if isinstance(value, list):
+            return [
+                cls._resolve_value(v, palette, spacing, background_images, typography, icons)
+                for v in value
+            ]
+        if isinstance(value, tuple):
+            return tuple(
+                cls._resolve_value(v, palette, spacing, background_images, typography, icons)
+                for v in value
+            )
+        return value
+
+    @staticmethod
+    def _resolve_image(path: str, background_images: dict) -> str | None:
+        if not background_images:
+            return None
+        parts = path.split('.')
+        if not parts or parts != 'background_images':
+            return None
+
+        node: Any = background_images
+        for part in parts[1:]:
+            if isinstance(node, dict) and part in node:
+                node = node[part]
+            else:
+                return None
+
+        return node if isinstance(node, str) else None
+
+    @classmethod
+    def _resolve_rules(cls, rules: dict[str, Any], theme: Theme | None) -> dict[str, Any]:
+        if theme is None:
+            return dict(rules)
+
+        palette = theme.palette
+        spacing = theme.spacing
+        typography = theme.typography
+        icons = theme.icons
+        background_images = theme.background_images
+
+        return {
+            key: cls._resolve_value(
+                value, palette, spacing, background_images, typography, icons
+            )
+            for key, value in rules.items()
+        }
+
+
+<<<FILE: theme.py>>>
+"""
+Theme — an instance of a theme: seed + mode + scheme + spacing/typography/icons
++ contrast + palette + background_images.
+
+Serialization: to_dict() / from_dict() — full round-trip of all fields.
+The palette is built lazily (PaletteMD / PaletteFlat) on first access to
+.palette and is invalidated when seed/mode/scheme change.
+
+Dependencies:
+    graphics.palettes.*      — palette generation
+    ..defaults.spacing       — default scales
+    .colors                  — hex <-> rgba helpers for to_dict/from_dict
+"""
+from __future__ import annotations
+
+from typing import Any
+
+from graphics.palettes.base import PaletteBase, RolePalette
+from graphics.palettes.material import PaletteMD
+from graphics.palettes.flat import PaletteFlat
+
+from .defaults.spacing import (
+    DEFAULT_SPACING,
+    DEFAULT_TYPOGRAPHY,
+    DEFAULT_ICONS,
+    DEFAULT_CONTRAST,
+)
+from .colors import color_to_hex, normalize_color
+
+
+# ---------------------------------------------------------------------- #
+#  Defaults
+# ---------------------------------------------------------------------- #
+
+DEFAULT_SEED = '#6750A4'
+DEFAULT_MODE = 'light'
+DEFAULT_SCHEME = 'tonal_spot'
+
+
+# ---------------------------------------------------------------------- #
+#  Theme
+# ---------------------------------------------------------------------- #
+
+class Theme:
+    """An instance of a theme. Not a singleton — created per preset or from dict.
+
+    seed: '#rrggbb' / '#rgb' / (r, g, b) / (r, g, b, a), or a CSS color name
+          ('brown', 'red', ...). CSS names are resolved by PaletteMD.
+    mode: 'light' | 'dark'
+    name: optional; when loaded from a file, set to the file stem.
+    spacing / typography / icons: overrides merged on top of the defaults.
+    palette: optional dict role -> color (hex or rgba tuple).
+    allow_generate: True  — PaletteMD: derive missing roles.
+                    False — PaletteFlat: missing roles equal base colors.
+    scheme: PaletteMD scheme name ('tonal_spot' by default).
+    contrast: optional dict state -> alpha (0.0..1.0).
+    background_images: optional dict role -> {state: path}.
+    """
+
+    # Process-wide "active" theme; set by UI.apply_theme().
+    shared: 'Theme | None' = None
+
+    def __init__(
+        self,
+        seed: Any = DEFAULT_SEED,
+        mode: str = DEFAULT_MODE,
+        name: str | None = None,
+        spacing: dict[str, int] | None = None,
+        typography: dict[str, int] | None = None,
+        icons: dict[str, int] | None = None,
+        palette: dict[str, Any] | None = None,
+        allow_generate: bool = True,
+        scheme: str = DEFAULT_SCHEME,
+        contrast: dict[str, float] | None = None,
+        background_images: dict[str, dict[str, str]] | None = None,
+    ):
+        self.name = name
+        self._seed = seed
+        self._mode = mode
+        self._scheme = scheme
+
+        self._spacing = {**DEFAULT_SPACING, **(spacing or {})}
+        self._typography = {**DEFAULT_TYPOGRAPHY, **(typography or {})}
+        self._icons = {**DEFAULT_ICONS, **(icons or {})}
+        self._contrast = {**DEFAULT_CONTRAST, **(contrast or {})}
+
+        self._custom_palette: dict[str, Any] | None = (
+            dict(palette) if palette else None
+        )
+        self._allow_generate = allow_generate
+        self._background_images: dict[str, dict[str, str]] = dict(
+            background_images or {}
+        )
+
+        # Built lazily in .palette; reset when seed/mode/scheme change.
+        self._palette: dict[str, tuple[float, float, float, float]] | None = None
+
+    # ------------------------------------------------------------------ #
+    #  seed / mode / scheme — setters invalidate the palette cache
+    # ------------------------------------------------------------------ #
+
+    @property
+    def seed(self) -> Any:
+        """Seed color: hex string, rgb(a) tuple, or CSS color name."""
+        return self._seed
+
+    @seed.setter
+    def seed(self, value: Any) -> None:
+        self._seed = value
+        self._palette = None
+
+    @property
+    def mode(self) -> str:
+        """'light' or 'dark'."""
+        return self._mode
+
+    @mode.setter
+    def mode(self, value: str) -> None:
+        if value not in ('light', 'dark'):
+            raise ValueError(f"mode must be 'light' or 'dark', got {value!r}")
+        self._mode = value
+        self._palette = None
+
+    @property
+    def scheme(self) -> str:
+        """PaletteMD scheme name (e.g. 'tonal_spot', 'vibrant', ...)."""
+        return self._scheme
+
+    @scheme.setter
+    def scheme(self, value: str) -> None:
+        self._scheme = value
+        self._palette = None
+
+    # ------------------------------------------------------------------ #
+    #  Scales (spacing / typography / icons / contrast)
+    # ------------------------------------------------------------------ #
+
+    @property
+    def spacing(self) -> dict[str, int]:
+        """Semantic spacing tokens (xs, sm, md, lg, xl, xxl)."""
+        return self._spacing
+
+    @spacing.setter
+    def spacing(self, value: dict[str, int]) -> None:
+        self._spacing = {**DEFAULT_SPACING, **(value or {})}
+
+    @property
+    def typography(self) -> dict[str, int]:
+        """M3 typography scale (display_*, headline_*, title_*, body_*, label_*)."""
+        return self._typography
+
+    @typography.setter
+    def typography(self, value: dict[str, int]) -> None:
+        self._typography = {**DEFAULT_TYPOGRAPHY, **(value or {})}
+
+    @property
+    def icons(self) -> dict[str, int]:
+        """Semantic icon sizes (icon_xs, icon_sm, icon_md, icon_lg, icon_xl)."""
+        return self._icons
+
+    @icons.setter
+    def icons(self, value: dict[str, int]) -> None:
+        self._icons = {**DEFAULT_ICONS, **(value or {})}
+
+    @property
+    def contrast(self) -> dict[str, float]:
+        """State-layer alpha values (pressed, hover, focused, ...)."""
+        return self._contrast
+
+    @contrast.setter
+    def contrast(self, value: dict[str, float]) -> None:
+        self._contrast = {**DEFAULT_CONTRAST, **(value or {})}
+
+    # ------------------------------------------------------------------ #
+    #  background_images
+    # ------------------------------------------------------------------ #
+
+    @property
+    def background_images(self) -> dict[str, dict[str, str]]:
+        """Role -> {state: path} map used by Style._resolve_image()."""
+        return self._background_images
+
+    @background_images.setter
+    def background_images(self, value: dict[str, dict[str, str]]) -> None:
+        self._background_images = dict(value or {})
+
+    # ------------------------------------------------------------------ #
+    #  Palette (lazy)
+    # ------------------------------------------------------------------ #
+
+    @property
+    def palette(self) -> dict[str, tuple[float, float, float, float]]:
+        """Resolved role -> rgba palette. Built lazily, cached until invalidated."""
+        if self._palette is None:
+            self._palette = self._build_palette()
+        return self._palette
+
+    def _generator(self) -> type[PaletteBase]:
+        """Palette generator class: PaletteMD when generating, PaletteFlat otherwise."""
+        return PaletteMD if self._allow_generate else PaletteFlat
+
+    def _build_palette(self) -> RolePalette:
+        """Build the palette from seed/mode/scheme/custom_palette."""
+        generator = self._generator()
+        return generator.generate(
+            seed=self._seed,
+            mode=self._mode,
+            custom_palette=self._custom_palette,
+            allow_generate=self._allow_generate,
+            scheme=self._scheme,
+        )
+
+    # ------------------------------------------------------------------ #
+    #  Serialization
+    # ------------------------------------------------------------------ #
+
+    def to_dict(self) -> dict:
+        """Serialize the theme to a plain dict.
+
+        - seed and custom palette are written as '#rrggbb';
+        - scales (spacing/typography/icons/contrast) are written as-is;
+        - background_images are written as nested dicts;
+        - allow_generate is written only when False (default is True);
+        - scheme is written only when different from DEFAULT_SCHEME.
+        """
+        seed = self._seed
+        if isinstance(seed, (tuple, list)):
+            seed = color_to_hex(normalize_color(seed))
+
+        data: dict[str, Any] = {
+            'name': self.name,
+            'seed': seed,
+            'mode': self._mode,
+            'spacing': dict(self._spacing),
+            'typography': dict(self._typography),
+            'icons': dict(self._icons),
+            'contrast': dict(self._contrast),
+        }
+
+        if self._custom_palette:
+            data['palette'] = {
+                role: color_to_hex(normalize_color(color))
+                for role, color in self._custom_palette.items()
+            }
+        if self._background_images:
+            data['images'] = {
+                role: dict(states)
+                for role, states in self._background_images.items()
+            }
+        if not self._allow_generate:
+            data['allow_generate'] = False
+        if self._scheme != DEFAULT_SCHEME:
+            data['scheme'] = self._scheme
+
+        return data
+
+    @classmethod
+    def from_dict(cls, data: dict, name: str | None = None) -> 'Theme':
+        """Build a Theme from a plain dict.
+
+        Missing keys fall back to DEFAULT_*. `name` (if given) takes priority
+        over `data['name']` — the file stem is the canonical theme name.
+        """
+        if not isinstance(data, dict):
+            raise ValueError(
+                f"Theme.from_dict expects dict, got {type(data).__name__}"
+            )
+        return cls(
+            seed=data.get('seed', DEFAULT_SEED),
+            mode=data.get('mode', DEFAULT_MODE),
+            name=name or data.get('name'),
+            spacing=data.get('spacing'),
+            typography=data.get('typography'),
+            icons=data.get('icons'),
+            palette=data.get('palette'),
+            allow_generate=data.get('allow_generate', True),
+            scheme=data.get('scheme', DEFAULT_SCHEME),
+            contrast=data.get('contrast'),
+            background_images=data.get('images'),
+        )
+
+    # ------------------------------------------------------------------ #
+    #  Repr
+    # ------------------------------------------------------------------ #
+
+    def __repr__(self) -> str:
+        parts = [
+            f"name={self.name!r}",
+            f"seed={self._seed!r}",
+            f"mode={self._mode!r}",
+            f"scheme={self._scheme!r}",
+        ]
+        if self._custom_palette:
+            parts.append('custom_palette')
+        if self._contrast != DEFAULT_CONTRAST:
+            parts.append('custom_contrast')
+        if self._background_images:
+            parts.append(f'images({len(self._background_images)} roles)')
+        if self._typography != DEFAULT_TYPOGRAPHY:
+            parts.append('custom_typography')
+        if self._icons != DEFAULT_ICONS:
+            parts.append('custom_icons')
+        if not self._allow_generate:
+            parts.append('flat')
+        return f"Theme({', '.join(parts)})"
+
+<<<FILE: widget_tracker.py>>>
+"""
+WidgetTracker — process-wide weak registry of live Styled* widgets.
+
+Purpose:
+    Allows global theme updates (UI.apply_theme / UI.refresh_all) to reach
+    every live styled widget without manual factory calls or memory leaks.
+"""
+from __future__ import annotations
+
+import weakref
+from typing import Any, Iterator
+
+
+class WidgetTracker:
+    """Weak-reference registry of active styled widgets."""
+
+    _widgets: weakref.WeakSet[Any] = weakref.WeakSet()
+
+    @classmethod
+    def register(cls, widget: Any) -> None:
+        """Add a widget to the registry. Safe to call multiple times."""
+        cls._widgets.add(widget)
+
+    @classmethod
+    def unregister(cls, widget: Any) -> None:
+        """Explicitly remove a widget (GC removes dead widgets automatically)."""
+        cls._widgets.discard(widget)
+
+    @classmethod
+    def iterate(cls) -> Iterator[Any]:
+        """Yield a safe snapshot of all live widgets (immune to set mutation)."""
+        yield from list(cls._widgets)
+
+    @classmethod
+    def clear(cls) -> None:
+        """Drop all tracked widgets (useful for tests or app restart)."""
+        cls._widgets.clear()
+
+    @classmethod
+    def count(cls) -> int:
+        """Return the number of currently alive tracked widgets."""
+        return len(cls._widgets)
+
+
+<<<FILE: __init__.py>>>
+"""
+UI asset management, themes, styles, and live widget tracking.
+"""
+from .asset_io import AssetIO
+from .asset_manager import UIAssetManager
+from .colors import color_to_hex, normalize_color
+from .style import Style
+from .theme import DEFAULT_MODE, DEFAULT_SCHEME, DEFAULT_SEED, Theme
+from .widget_tracker import WidgetTracker
+from .menu_parser import MenuParser
+__all__ = [
+    'AssetIO',
+    'UIAssetManager',
+    'Theme',
+    'Style',
+    'WidgetTracker',
+    'DEFAULT_SEED',
+    'DEFAULT_MODE',
+    'DEFAULT_SCHEME',
+    'color_to_hex',
+    'normalize_color',
+]
+
+
+<<<FILE: defaults/spacing.py>>>
+from kivy.metrics import dp
+
+DEFAULT_SPACING: dict[str, int] = {
+    'xs': 4, 'sm': 8, 'md': 16, 'lg': 24, 'xl': 32, 'xxl': 48,
+}
+
+DEFAULT_TYPOGRAPHY: dict[str, int] = {
+    'display_large': 57, 'display_medium': 45, 'display_small': 36,
+    'headline_large': 32, 'headline_medium': 28, 'headline_small': 24,
+    'title_large': 22, 'title_medium': 16, 'title_small': 14,
+    'body_large': 16, 'body_medium': 14, 'body_small': 12,
+    'label_large': 14, 'label_medium': 12, 'label_small': 11,
+}
+
+DEFAULT_ICONS: dict[str, int] = {
+    'icon_xs': dp(16), 'icon_sm': dp(24), 'icon_md': dp(32),
+    'icon_lg': dp(48), 'icon_xl': dp(64),
+}
+
+DEFAULT_CONTRAST: dict[str, float] = {
+    'pressed': 0.12, 'hover': 0.08, 'focused': 0.12, 'selected': 0.08,
+    'activated': 0.12, 'disabled_bg': 0.12, 'disabled_text': 0.38,
+}
+
+<<<FILE: defaults/styles.py>>>
+# ui/defaults/styles.py
+"""Built-in style rules (M3 types + state-specific overrides).
+
+Values may be:
+    - palette roles          ('primary', 'on_surface', ...) -> rgba from Theme.palette
+    - spacing tokens         ('xs', 'sm', 'md', ...)         -> int from Theme.spacing
+    - typography tokens      ('body_large', 'title_medium')  -> int from Theme.typography
+    - icon-size tokens       ('icon_sm', 'icon_md', ...)     -> int from Theme.icons
+    - dotted image refs      ('background_images.button.normal') -> path from Theme
+    - literals               (numbers, bools, lists/tuples, '#rrggbb')
+
+'extends' is resolved lazily by Style.resolve(); parent-child order in a
+file does not matter.
+"""
+from __future__ import annotations
+
+from typing import Any
+
+BUILTIN_STYLES: dict[str, dict[str, Any]] = {
+    # --- buttons (M3) ---
+    'button': {
+        'background_color': 'primary',
+        'color': 'on_primary',
+        'font_size': 'label_large',
+        'bold': False,
+        'padding': ['md', 'sm', 'md', 'sm'],
+        'spacing': 'sm',
+        'border_radius': ['sm', 'sm', 'sm', 'sm'],
+        'border_width': [0, 0, 0, 0],
+        'elevation': 0,
+    },
+    'tonal-button': {
+        'extends': 'button',
+        'background_color': 'secondary_container',
+        'color': 'on_secondary_container',
+    },
+    'outlined-button': {
+        'extends': 'button',
+        'background_color': (0.0, 0.0, 0.0, 0.0),
+        'color': 'primary',
+        'border_width': [1, 1, 1, 1],
+        'border_color': 'outline',
+    },
+    'text-button': {
+        'extends': 'button',
+        'background_color': (0.0, 0.0, 0.0, 0.0),
+        'color': 'primary',
+    },
+    'elevated-button': {
+        'extends': 'button',
+        'background_color': 'surface',
+        'color': 'primary',
+        'elevation': 1,
+    },
+    'round-button': {
+        'extends': 'button',
+        'border_radius': [100, 100, 100, 100],
+        'icon_size': 'icon_md',
+        'padding': ['sm', 'sm', 'sm', 'sm'],
+        'icon_gravity': 'center',
+    },
+    'icon-button': {
+        'extends': 'button',
+        'background_color': (0.0, 0.0, 0.0, 0.0),
+        'color': 'on_surface_variant',
+        'font_size': 'label_medium',
+        'icon_size': 'icon_md',
+        'padding': ['sm', 'sm', 'sm', 'sm'],
+        'border_radius': ['lg', 'lg', 'lg', 'lg'],
+        'spacing': 0,
+    },
+
+    # --- text ---
+    'label': {
+        'color': 'on_surface',
+        'font_size': 'body_large',
+        'bold': False,
+    },
+    'title': {
+        'color': 'on_surface',
+        'font_size': 'title_large',
+        'bold': True,
+    },
+    'body-large':   {'extends': 'label', 'font_size': 'body_large'},
+    'body-medium':  {'extends': 'label', 'font_size': 'body_medium'},
+    'body-small':   {'extends': 'label', 'font_size': 'body_small'},
+    'title-large':  {'extends': 'title', 'font_size': 'title_large'},
+    'title-medium': {'extends': 'title', 'font_size': 'title_medium'},
+    'title-small':  {'extends': 'title', 'font_size': 'title_small'},
+
+    # --- input ---
+    'text-input': {
+        'background_color': 'surface_variant',
+        'color': 'on_surface',
+        'font_size': 'body_large',
+        'bold': False,
+        'padding': ['md', 'sm', 'md', 'sm'],
+        'border_radius': ['sm', 'sm', 'sm', 'sm'],
+        'border_width': [1, 1, 1, 1],
+        'border_color': 'outline',
+        'focused_border_color': 'primary',
+        'line_color_normal': 'outline',
+        'line_color_focus': 'primary',
+    },
+
+    # --- containers ---
+    'panel': {
+        'background_color': 'surface',
+        'border_radius': ['md', 'md', 'md', 'md'],
+        'padding': ['md', 'md', 'md', 'md'],
+    },
+    'panel-active': {
+        'extends': 'panel',
+        'border_color': 'active_border',
+        'border_width': [2, 2, 2, 2],
+    },
+    'container': {
+        'background_color': 'primary_container',
+        'border_radius': ['lg', 'lg', 'lg', 'lg'],
+        'padding': ['lg', 'lg', 'lg', 'lg'],
+    },
+    'container-title': {
+        'color': 'on_primary_container',
+        'font_size': 'title_large',
+        'bold': True,
+    },
+    'toolbar': {
+        'background_color': 'surface_container',
+        'border_color': 'outline_variant',
+        'border_width': [0, 0, 0, 1],
+        'padding': ['sm', 'sm', 'sm', 'sm'],
+        'spacing': 'sm',
+        'elevation': 1,
+    },
+
+    # --- feed / cards ---
+    'card': {
+        'background_color': 'surface',
+        'border_color': 'outline_variant',
+        'border_width': [1, 1, 1, 1],
+        'border_radius': ['md', 'md', 'md', 'md'],
+        'padding': ['md', 'md', 'md', 'md'],
+        'elevation': 1,
+    },
+    'card-title': {'color': 'on_surface', 'font_size': 'title_medium', 'bold': True},
+    'card-body':  {'color': 'on_surface_variant', 'font_size': 'body_medium', 'bold': False},
+
+    # --- list & recycle-view ---
+    'list': {
+        'background_color': 'surface_container_low',
+        'border_color': 'outline_variant',
+        'border_width': [0, 0, 0, 0],
+        'border_radius': ['md', 'md', 'md', 'md'],
+        'padding': ['xs', 'xs', 'xs', 'xs'],
+    },
+    'recycle-view': {'extends': 'list', 'padding': ['xs', 'xs', 'xs', 'xs']},
+    'list-item': {
+        'background_color': 'surface',
+        'color': 'on_surface',
+        'font_size': 'body_medium',
+        'icon_size': 'icon_lg',
+        'bold': False,
+        'padding': ['md', 'sm', 'md', 'sm'],
+        'spacing': 'sm',
+        'border_color': 'outline_variant',
+        'border_width': [0, 0, 0, 1],
+        'border_radius': ['xs', 'xs', 'xs', 'xs'],
+    },
+    'list-section': {
+        'background_color': 'surface_container',
+        'color': 'primary',
+        'font_size': 'label_medium',
+        'icon_size': 'icon_sm',
+        'bold': True,
+        'padding': ['md', 'xs', 'md', 'xs'],
+        'border_radius': ['xs', 'xs', 'xs', 'xs'],
+    },
+    'list-item-primary': {
+        'extends': 'list-item',
+        'background_color': 'primary',
+        'color': 'on_primary',
+        'border_radius': ['sm', 'sm', 'sm', 'sm'],
+    },
+    'list-item-secondary': {
+        'extends': 'list-item',
+        'background_color': 'secondary_container',
+        'color': 'on_secondary_container',
+        'border_radius': ['sm', 'sm', 'sm', 'sm'],
+    },
+    'list-section-primary': {
+        'extends': 'list-section',
+        'background_color': 'primary_container',
+        'color': 'on_primary_container',
+    },
+    'list-panel': {
+        'background_color': 'surface',
+        'border_color': 'outline',
+        'border_width': [1, 1, 1, 1],
+        'border_radius': ['sm', 'sm', 'sm', 'sm'],
+        'padding': ['sm', 'sm', 'sm', 'sm'],
+    },
+    'list-panel-active': {
+        'extends': 'list-panel',
+        'border_color': 'active_border',
+        'border_width': [2, 2, 2, 2],
+    },
+
+    # --- misc ---
+    'divider': {'background_color': 'outline_variant'},
+    'error-text': {'color': 'error', 'font_size': 'label_medium', 'bold': False},
+
+    # --- menu ---
+    'menu': {
+        'background_color': 'surface',
+        'border_color': 'outline_variant',
+        'border_width': [1, 1, 1, 1],
+        'border_radius': ['sm', 'sm', 'sm', 'sm'],
+        'padding': ['xs', 'xs', 'xs', 'xs'],
+        'elevation': 3,
+    },
+    'menu-item': {
+        'background_color': (0.0, 0.0, 0.0, 0.0),
+        'color': 'on_surface',
+        'font_size': 'body_medium',
+        'bold': False,
+        'padding': ['md', 'xs', 'md', 'xs'],
+        'spacing': 'sm',
+        'border_radius': ['xs', 'xs', 'xs', 'xs'],
+    },
+    'menu-item-danger': {'extends': 'menu-item', 'color': 'error'},
+    'menu-section': {
+        'color': 'on_surface_variant',
+        'font_size': 'label_medium',
+        'bold': True,
+        'padding': ['md', 'sm', 'md', 'xs'],
+    },
+    'menubar': {
+        'background_color': 'surface',
+        'padding': ['xs', 'xs', 'xs', 'xs'],
+        'spacing': 'xs',
+        'elevation': 0,
+    },
+    'menubar-item': {
+        'extends': 'button',
+        'background_color': (0, 0, 0, 0),
+        'color': 'on_surface',
+        'font_size': 'body_medium',
+        'bold': False,
+        'padding': ['sm', 'xs', 'sm', 'xs'],
+        'border_radius': ['xs', 'xs', 'xs', 'xs'],
+    },
+}
+
+<<<FILE: defaults/__init__.py>>>
+"""
+Built-in UI defaults (scales, contrast tokens, and style presets).
+"""
+from .spacing import (
+    DEFAULT_CONTRAST,
+    DEFAULT_ICONS,
+    DEFAULT_SPACING,
+    DEFAULT_TYPOGRAPHY,
+)
+from .styles import BUILTIN_STYLES
+
+__all__ = [
+    'BUILTIN_STYLES',
+    'DEFAULT_SPACING',
+    'DEFAULT_TYPOGRAPHY',
+    'DEFAULT_ICONS',
+    'DEFAULT_CONTRAST',
+]
+
+
