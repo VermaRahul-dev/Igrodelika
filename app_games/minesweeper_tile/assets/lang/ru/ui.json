@@ -2,6 +2,7 @@
   "app.title": "Сапёр",
   "toolbar.rules": "Правила",
   "toolbar.color": "Цвет",
+  "toolbar.theme": "Тема",
   "toolbar.size_hint": "Размер карты...",
   "size.section": "Размер поля и плотность мин",
   "size.small": "Малый (9×9 • 10 мин)",

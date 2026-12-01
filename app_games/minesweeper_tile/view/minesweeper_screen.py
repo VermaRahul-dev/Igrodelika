@@ -88,15 +88,15 @@ class MinesweeperScreen(StyledBoxLayout):
         )
         top_bar.add_widget(self.lang_dropdown)
 
-        self.theme_mode_btn = top_bar.add_tool(
-            self.vm.theme_btn_text,
-            icon='theme-light-dark',
-            tool_id='toggle_theme',
-            style='outlined-button',
-            auto_translate=False,
-        )
+        # self.theme_mode_btn = top_bar.add_tool(
+        #     self.vm.theme_btn_text,
+        #     icon='theme-light-dark',
+        #     tool_id='toggle_theme',
+        #     style='outlined-button',
+        #     auto_translate=False,
+        # )
         top_bar.add_tool(
-            'toolbar.color',
+            'toolbar.theme',
             icon='palette',
             tool_id='pick_color',
             style='outlined-button',
@@ -190,7 +190,7 @@ class MinesweeperScreen(StyledBoxLayout):
             face_icon=lambda _vm, val: setattr(self.face_btn, 'icon', val),
             status_key=lambda _vm, val: setattr(self.status_lbl, 'text', val),
             status_args=lambda _vm, val: setattr(self.status_lbl, 'tr_args', dict(val)),
-            theme_btn_text=lambda _vm, val: setattr(self.theme_mode_btn, 'text', val),
+            #theme_btn_text=lambda _vm, val: setattr(self.theme_mode_btn, 'text', val),
             preset_key=self._sync_preset_dropdown,
             on_dialog=self._on_vm_dialog,
             on_theme_changed=self._on_vm_theme_changed,

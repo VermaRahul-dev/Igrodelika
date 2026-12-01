@@ -2,6 +2,7 @@
   "app.title": "Minesweeper",
   "toolbar.rules": "Rules",
   "toolbar.color": "Color",
+  "toolbar.theme": "Theme",
   "toolbar.size_hint": "Board size...",
   "size.section": "Board size and mine density",
   "size.small": "Small (9×9 • 10 mines)",
