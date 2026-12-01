@@ -1,4 +1,3 @@
-#bootstrap.py
 from __future__ import annotations
 
 from pathlib import Path
@@ -83,9 +82,26 @@ def bootstrap_assets(
         auto_detect_lang=auto_detect_lang,
     )
 
+    # Keep ScreenMetrics and AssetPathResolver qualifiers synced on window creation/resize
+    # if backend == 'kivy':
+    #     from kivy.core.window import Window
+    #     from kivy.metrics import Metrics
+
+    #     def _on_window_metrics_changed(*_args) -> None:
+    #         w, h = Window.size
+    #         assets.update_metrics(
+    #             width=int(w),
+    #             height=int(h),
+    #             density=float(Metrics.density),
+    #             font_scale=float(Metrics.fontscale),
+    #             dpi=float(Metrics.dpi),
+    #         )
+
+    #     Window.bind(size=_on_window_metrics_changed)
+
     # 4. Wire domain codecs & UI styles
-    from ui.assets import DEFAULT_MODE, DEFAULT_SEED, Style, Theme
     from asset_kit.menu_parser import MenuParser
+    from ui.assets import DEFAULT_MODE, DEFAULT_SEED, Style, Theme
 
     assets.configure_themes(
         from_dict=Theme.from_dict,

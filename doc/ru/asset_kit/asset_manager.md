@@ -6,23 +6,16 @@
 
 ## 1. Подключение и синхронизация с движком
 
-Сам `ScreenMetrics` не импортирует Kivy или другой графический движок. Реальные параметры экрана снимаются при старте через адаптер бэкенда:
+Сам `ScreenMetrics` не импортирует Kivy или другой графический движок. При использовании стандартной точки входа `get_assets()` (или `bootstrap_assets(backend='kivy')`) метрики снимаются автоматически один раз при инициализации до загрузки стилей и тем:
 
 ```python
-from backend.kivy.metrics_adapter import sync_kivy_metrics
+from asset_kit import get_assets
 from asset_kit.metrics import ScreenMetrics
 
-# Считывает Window.size, Metrics.density, Metrics.fontscale и Metrics.dpi из Kivy
-metrics = sync_kivy_metrics()
+# Автоматически считывает Window.size, Metrics.density, Metrics.fontscale и Metrics.dpi
+assets = get_assets()
 
-# Экземпляр автоматически доступен глобально через ScreenMetrics.shared
-print(metrics.width, metrics.height, metrics.density)
-```
-
-Для тестов или CLI-инструментов можно создать метрики вручную без запуска окна:
-
-```python
-metrics = ScreenMetrics(width=1280, height=720, density=2.0, font_scale=2.0, dpi=192.0)
+print(ScreenMetrics.shared.width, ScreenMetrics.shared.height, ScreenMetrics.shared.density)
 ```
 
 ---
@@ -96,5 +89,6 @@ px = resolve_relative_metric(
 
 ## 4. Важные нюансы
 
-1. **Порядок инициализации:** вызывайте `sync_kivy_metrics()` (или передавайте `metrics=...` в `AssetManager`) **до** загрузки тем и стилей, чтобы все правила с `dp`/`sp` сразу рассчитались под реальную плотность экрана.
-2. **Обновление при ресайзе окна:** если в игре меняется размер окна на десктопе или переключается профиль разрешения в дебаг-меню, обновляйте метрики через `assets.update_metrics(width=..., height=..., density=...)` — это обновит и `ScreenMetrics.shared`, и папки поиска текстур в `AssetPathResolver`.
+1. **Автоматический порядок при вызове `get_assets()`:** `bootstrap_assets()` сначала считывает плотность экрана (`sync_kivy_metrics()`), и только **после** этого загружает стили и темы, поэтому все размеры с `dp`/`sp` сразу вычисляются под реальный дисплей.
+2. **Явное обновление при смене профиля экрана:** если в игре меняется профиль разрешения в дебаг-меню или вы хотите перезагрузить ассеты под другую плотность, вызовите `assets.update_metrics(width=..., height=..., density=...)` — это обновит `ScreenMetrics.shared` и пути поиска в `AssetPathResolver` для последующих загрузок.
+

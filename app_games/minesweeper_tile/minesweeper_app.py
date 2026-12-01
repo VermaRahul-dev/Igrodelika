@@ -27,18 +27,10 @@ class MinesweeperApp(App):
         mgr.load_lang('ui')
         mgr.load_bundle('explosion')
         mgr.load_sound('explosion')
-        a = mgr.load_tileset('ms_light', scope=CacheScope.SHARED)
-        b = mgr.load_tileset('ms_dark', scope=CacheScope.SHARED)
+        mgr.load_tileset('ms_light', scope=CacheScope.SHARED)
+        mgr.load_tileset('ms_dark', scope=CacheScope.SHARED)
 
-        print(f"a = mgr.load_tileset('ms_light', scope=CacheScope.SHARED): {a}")
-        print(f"b = mgr.load_tileset('ms_dark', scope=CacheScope.SHARED): {b}")
-        print("-------------")
-        
-        _tilesets: dict[str, dict[str, Any]] = {
-                    'light': mgr.load_tileset('ms_light', scope=CacheScope.SHARED),
-                    'dark':  mgr.load_tileset('ms_dark', scope=CacheScope.SHARED),
-                }
-        print(f"cached: {_tilesets}")
+     
         
 
     def on_stop(self) -> None:

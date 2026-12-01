@@ -3,24 +3,26 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from ..asset_entry import AssetEntry, AssetOrigin
 from ..bundle_context import BundleContext
 from ..texture import Texture
 
 
 class TextureSectionHandler:
-    """Handles 'texture', 'atlas', and 'textures' sections in a bundle manifest."""
+    """Parses 'texture', 'atlas', and 'textures' sections without writing to cache."""
     priority: int = 10
+    kind: str = 'textures'
 
     def can_handle(self, section_key: str) -> bool:
         return section_key in ('texture', 'atlas', 'textures')
 
-    def handle(self, section_key: str, value: Any, ctx: BundleContext) -> None:
+    def handle(self, section_key: str, value: Any, ctx: BundleContext) -> dict[str, Any]:
+        out: dict[str, Any] = {}
+
         if section_key in ('texture', 'atlas'):
             items = value if isinstance(value, list) else [value]
             for i, entry in enumerate(items):
                 fallback = ctx.default_name if len(items) == 1 else f'{ctx.default_name}_{i}'
-                t_name, was_sliced = self._register_texture_entry(entry, fallback, ctx)
+                t_name, was_sliced = self._process_texture_entry(entry, fallback, ctx, out)
                 if t_name:
                     ctx.tex_names.append(t_name)
                     if was_sliced:
@@ -35,17 +37,27 @@ class TextureSectionHandler:
                 else:
                     continue
 
-                t_name, was_sliced = self._register_texture_entry(normalized, str(alias), ctx)
+                t_name, was_sliced = self._process_texture_entry(normalized, str(alias), ctx, out)
                 if t_name:
                     ctx.tex_names.append(t_name)
                     if was_sliced:
                         ctx.sliced_tex_names.append(t_name)
 
-    def _load_base_texture(self, src: str, tex_name: str, ctx: BundleContext) -> Texture:
+        return out
+
+    def _load_base_texture(
+        self,
+        src: str,
+        tex_name: str,
+        ctx: BundleContext,
+        out: dict[str, Any],
+    ) -> Texture:
         if not ctx.force:
-            cached = ctx.cache.get('textures', tex_name) or ctx.cache.get('textures', src)
-            if cached is not None and isinstance(cached.value, Texture):
-                return cached.value
+            existing = ctx.resolve_texture(tex_name) or ctx.resolve_texture(src)
+            if existing is not None:
+                out[tex_name] = existing
+                out[src] = existing
+                return existing
 
         tex: Texture | None = None
         resolved_path: Path | None = None
@@ -64,53 +76,36 @@ class TextureSectionHandler:
             raise FileNotFoundError(f'Texture {src!r} not found.')
 
         tex = tex.clone(name=tex_name)
-        aliases = tuple(dict.fromkeys((tex_name, src, resolved_path.stem, str(resolved_path))))
-        ctx.cache.put(
-            AssetEntry(
-                kind='textures',
-                origin=AssetOrigin.FILE,
-                value=tex,
-                aliases=aliases,
-                source_path=resolved_path,
-            ),
-            scope=ctx.scope,
-            allow_ambiguous=True,
-        )
+        for alias in (tex_name, src, resolved_path.stem, str(resolved_path)):
+            if alias:
+                out[alias] = tex
         return tex
 
     @staticmethod
-    def _store_region(
+    def _emit_region(
         tex_name: str,
         region_key: str,
         reg_tex: Texture,
-        ctx: BundleContext,
+        out: dict[str, Any],
         allow_short: bool = True,
     ) -> None:
-        full_ref = f'{tex_name}:{region_key}'
-        aliases = (full_ref, region_key) if allow_short else (full_ref,)
-        ctx.cache.put(
-            AssetEntry(
-                kind='textures',
-                origin=AssetOrigin.REGION,
-                value=reg_tex,
-                aliases=aliases,
-            ),
-            scope=ctx.scope,
-            allow_ambiguous=False,
-        )
+        out[f'{tex_name}:{region_key}'] = reg_tex
+        if allow_short:
+            out[region_key] = reg_tex
 
-    def _register_texture_entry(
+    def _process_texture_entry(
         self,
         entry: str | dict[str, Any],
         fallback_name: str,
         ctx: BundleContext,
+        out: dict[str, Any],
     ) -> tuple[str, bool]:
         if isinstance(entry, str):
             src = entry.strip()
             if not src:
                 return ('', False)
             tex_name = Path(src).stem or fallback_name
-            self._load_base_texture(src, tex_name, ctx)
+            self._load_base_texture(src, tex_name, ctx, out)
             return (tex_name, False)
 
         if not isinstance(entry, dict):
@@ -121,7 +116,7 @@ class TextureSectionHandler:
             return ('', False)
 
         tex_name = str(entry.get('name') or Path(src).stem or fallback_name).strip()
-        base_tex = self._load_base_texture(src, tex_name, ctx)
+        base_tex = self._load_base_texture(src, tex_name, ctx, out)
 
         has_regions = 'regions' in entry or 'frames' in entry or 'frame_size' in entry
         if not has_regions:
@@ -158,9 +153,9 @@ class TextureSectionHandler:
                     int(item.get('h', def_h)),
                     rname=rname,
                 )
-                self._store_region(tex_name, str(idx), reg, ctx, allow_short=not has_named)
+                self._emit_region(tex_name, str(idx), reg, out, allow_short=not has_named)
                 if item.get('name'):
-                    self._store_region(tex_name, str(item['name']), reg, ctx, allow_short=True)
+                    self._emit_region(tex_name, str(item['name']), reg, out, allow_short=True)
                 sliced_any = True
 
         elif isinstance(raw_regions, dict):
@@ -175,8 +170,8 @@ class TextureSectionHandler:
                     int(item.get('h', def_h)),
                     rname=str(rname),
                 )
-                self._store_region(tex_name, str(idx), reg, ctx, allow_short=False)
-                self._store_region(tex_name, str(rname), reg, ctx, allow_short=True)
+                self._emit_region(tex_name, str(idx), reg, out, allow_short=False)
+                self._emit_region(tex_name, str(rname), reg, out, allow_short=True)
                 sliced_any = True
 
         elif def_w > 0 and def_h > 0:
@@ -186,7 +181,7 @@ class TextureSectionHandler:
             for r in range(rows):
                 for c in range(cols):
                     reg = _slice(c * def_w, r * def_h, def_w, def_h, rname=str(idx))
-                    self._store_region(tex_name, str(idx), reg, ctx, allow_short=True)
+                    self._emit_region(tex_name, str(idx), reg, out, allow_short=True)
                     idx += 1
                     sliced_any = True
 

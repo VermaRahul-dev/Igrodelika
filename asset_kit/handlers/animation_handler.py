@@ -2,20 +2,20 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..asset_entry import AssetEntry, AssetOrigin
 from ..bundle_context import BundleContext
 
 
 class AnimationSectionHandler:
-    """Handles 'animations' section in a bundle manifest."""
+    """Parses 'animations' section into compiled clip dicts without writing to cache."""
     priority: int = 50
+    kind: str = 'animations'
 
     def can_handle(self, section_key: str) -> bool:
         return section_key == 'animations'
 
-    def handle(self, section_key: str, value: Any, ctx: BundleContext) -> None:
+    def handle(self, section_key: str, value: Any, ctx: BundleContext) -> dict[str, Any]:
         if not isinstance(value, dict):
-            return
+            return {}
 
         owner_tex = ''
         if len(ctx.sliced_tex_names) == 1:
@@ -23,25 +23,17 @@ class AnimationSectionHandler:
         elif len(ctx.tex_names) == 1:
             (owner_tex,) = ctx.tex_names
 
+        out: dict[str, Any] = {}
         for clip_name, clip_cfg in value.items():
             if not isinstance(clip_cfg, dict):
                 continue
-            compiled = self._compile_clip(clip_cfg, clip_name=str(clip_name), ctx=ctx)
-            aliases = (
-                (str(clip_name), f'{owner_tex}:{clip_name}')
-                if owner_tex
-                else (str(clip_name),)
-            )
-            ctx.cache.put(
-                AssetEntry(
-                    kind='animations',
-                    origin=AssetOrigin.CLIP,
-                    value=compiled,
-                    aliases=aliases,
-                ),
-                scope=ctx.scope,
-                allow_ambiguous=True,
-            )
+            key = str(clip_name)
+            compiled = self._compile_clip(clip_cfg, clip_name=key, ctx=ctx)
+            out[key] = compiled
+            if owner_tex:
+                out[f'{owner_tex}:{key}'] = compiled
+
+        return out
 
     @staticmethod
     def _compile_clip(
@@ -77,7 +69,7 @@ class AnimationSectionHandler:
             matches = [
                 f'{t}:{token}'
                 for t in ctx.tex_names
-                if ctx.cache.get('textures', f'{t}:{token}') is not None
+                if ctx.resolve_texture(f'{t}:{token}') is not None
             ]
             if len(matches) == 1:
                 return matches[0]
@@ -106,9 +98,9 @@ class AnimationSectionHandler:
                 continue
 
             ref_str = _resolve_token(str(target).strip())
-            cached_reg = ctx.cache.get('textures', ref_str)
-            if cached_reg is not None:
-                compiled_frames.append({'texture': cached_reg.value, 'duration': dur_override})
+            resolved_tex = ctx.resolve_texture(ref_str)
+            if resolved_tex is not None:
+                compiled_frames.append({'texture': resolved_tex, 'duration': dur_override})
             else:
                 compiled_frames.append({'source': ref_str, 'duration': dur_override})
 

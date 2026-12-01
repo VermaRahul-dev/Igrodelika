@@ -1,36 +1,47 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from .asset_cache import AssetCache, CacheScope
+from .asset_cache import CacheScope
 from .bundle_context import BundleContext, BundleSectionHandler
-from .handlers import AnimationSectionHandler, TextureSectionHandler, MapSectionHandler,TilesetSectionHandler
+from .handlers import (
+    AnimationSectionHandler,
+    MapSectionHandler,
+    TextureSectionHandler,
+    TilesetSectionHandler,
+)
 from .io.asset_io import AssetIO
+from .texture import Texture
 
 
 class BundleLoader:
-    """Orchestrates bundle manifest loading by delegating sections to registered handlers."""
+    """Parses bundle manifests into normalized asset dictionaries without writing to cache."""
 
-    DEFAULT_MANIFEST_KINDS: tuple[str, ...] = ('textures', 'animations', 'images', 'styles', 'maps', 'tilesets')
+    DEFAULT_MANIFEST_KINDS: tuple[str, ...] = (
+        'textures',
+        'animations',
+        'images',
+        'styles',
+        'tilesets',
+        'tilemaps',
+    )
 
     def __init__(
         self,
         io: AssetIO,
-        cache: AssetCache,
         handlers: list[BundleSectionHandler] | None = None,
     ) -> None:
         self.io = io
-        self.cache = cache
         self._handlers: list[BundleSectionHandler] = []
-        self._loaded_manifests: dict[str, dict[str, Any]] = {}
+        self._loaded_manifests: dict[str, tuple[dict[str, Any], Path]] = {}
 
         default_handlers = handlers if handlers is not None else [
             TextureSectionHandler(),
             AnimationSectionHandler(),
             TilesetSectionHandler(),
             MapSectionHandler(),
-        
         ]
         for h in default_handlers:
             self.register_handler(h)
@@ -43,49 +54,81 @@ class BundleLoader:
     def load(
         self,
         target: str | Path,
-        scope: CacheScope = CacheScope.LOCAL,
         force: bool = False,
-    ) -> dict[str, Any]:
-        """Load a manifest file (by name or Path) and register its assets into `cache`."""
+    ) -> tuple[dict[str, Any], Path]:
+        """Read a manifest file (by name or Path) and return ``(raw_dict, resolved_path)``."""
         key = str(target).strip()
         if not force and key in self._loaded_manifests:
             return self._loaded_manifests[key]
 
         raw, resolved_path = self._read_manifest(target)
-        self.register_dict(raw, default_name=resolved_path.stem, scope=scope, force=force)
+        self._loaded_manifests[str(resolved_path)] = (raw, resolved_path)
+        self._loaded_manifests[key] = (raw, resolved_path)
+        return raw, resolved_path
 
-        self._loaded_manifests[str(resolved_path)] = raw
-        self._loaded_manifests[key] = raw
-        return raw
-
-    def register_dict(
+    def parse(
         self,
         raw: dict[str, Any],
+        *,
         default_name: str = 'default',
         scope: CacheScope = CacheScope.LOCAL,
         force: bool = False,
-    ) -> dict[str, Any]:
-        """Register an in-memory manifest dictionary into `cache`."""
+        cache: Any = None,
+    ) -> dict[str, dict[str, Any]]:
+        """Parse an in-memory manifest dict into ``{kind: {alias: asset_value}}``."""
         if not isinstance(raw, dict):
             return {}
 
+        parsed: dict[str, dict[str, Any]] = {}
         ctx = BundleContext(
             io=self.io,
-            cache=self.cache,
             default_name=default_name,
             scope=scope,
             force=force,
+            resolve_texture=self._make_resolver(parsed, cache),
         )
 
         for handler in self._handlers:
+            target_kind = getattr(handler, 'kind', '')
             for section_key, value in raw.items():
-                if handler.can_handle(section_key):
-                    handler.handle(section_key, value, ctx)
+                if not handler.can_handle(section_key):
+                    continue
+                result = handler.handle(section_key, value, ctx)
+                if not isinstance(result, dict) or not result:
+                    continue
 
-        return raw
+                if target_kind:
+                    parsed.setdefault(target_kind, {}).update(result)
+                else:
+                    # Fallback if a custom handler returns nested {kind: {name: val}}
+                    for k, v in result.items():
+                        if isinstance(v, dict):
+                            parsed.setdefault(k, {}).update(v)
+
+        return parsed
+
+    @staticmethod
+    def _make_resolver(
+        parsed: dict[str, dict[str, Any]],
+        cache: Any = None,
+    ) -> Callable[[str], Texture | None]:
+        def _resolve(name: str) -> Texture | None:
+            tex_bucket = parsed.get('textures')
+            if tex_bucket and name in tex_bucket:
+                val = tex_bucket[name]
+                if isinstance(val, Texture):
+                    return val
+
+            if cache is not None:
+                cached = cache.get('textures', name)
+                if cached is not None and isinstance(cached.value, Texture):
+                    return cached.value
+            return None
+
+        return _resolve
 
     def clear_manifest_history(self) -> None:
-        """Clear the record of already-parsed manifest files."""
+        """Clear the record of already-read manifest files."""
         self._loaded_manifests.clear()
 
     def _read_manifest(self, target: str | Path) -> tuple[dict[str, Any], Path]:

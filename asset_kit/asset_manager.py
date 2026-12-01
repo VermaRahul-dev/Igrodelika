@@ -99,7 +99,7 @@ class AssetManager:
             self.io.resolver = self.resolver
 
         self.cache = cache or AssetCache()
-        self.bundles = BundleLoader(io=self.io, cache=self.cache)
+        self.bundles = BundleLoader(io=self.io)
 
         self.l10n = LocalizationStore(
             resolver=self.resolver,
@@ -814,8 +814,64 @@ class AssetManager:
         return cached.value if cached is not None else None
 
     # ------------------------------------------------------------------ #
-    #  Bundles & Atlases (delegated to BundleLoader)
+    #  Bundles & Atlases (AssetManager is the single writer to cache)
     # ------------------------------------------------------------------ #
+
+    def _commit_parsed_bundle(
+        self,
+        parsed: dict[str, dict[str, Any]],
+        *,
+        scope: CacheScope = CacheScope.LOCAL,
+        source_path: Path | None = None,
+    ) -> dict[str, Any]:
+        """Group aliases by object identity and commit parsed bundle assets into cache."""
+        origin_by_kind = {
+            'textures': AssetOrigin.FILE,
+            'animations': AssetOrigin.CLIP,
+            'tilesets': AssetOrigin.FILE,
+            'tilemaps': AssetOrigin.FILE,
+        }
+
+        # Extract side-effect animations emitted inside tilesets
+        tileset_bucket = parsed.get('tilesets')
+        if isinstance(tileset_bucket, dict):
+            for ts_val in tileset_bucket.values():
+                if isinstance(ts_val, dict) and '__animations__' in ts_val:
+                    side_anims = ts_val.pop('__animations__')
+                    if isinstance(side_anims, dict):
+                        parsed.setdefault('animations', {}).update(side_anims)
+
+        for kind, entries in parsed.items():
+            if not isinstance(entries, dict):
+                continue
+
+            grouped: dict[int, tuple[Any, list[str]]] = {}
+            for alias, val in entries.items():
+                obj_id = id(val)
+                if obj_id not in grouped:
+                    grouped[obj_id] = (val, [])
+                grouped[obj_id][1].append(str(alias))
+
+            default_origin = origin_by_kind.get(kind, AssetOrigin.FILE)
+            for val, aliases in grouped.values():
+                origin = (
+                    AssetOrigin.REGION
+                    if (kind == 'textures' and any(':' in a for a in aliases))
+                    else default_origin
+                )
+                self.cache.put(
+                    AssetEntry(
+                        kind=kind,
+                        origin=origin,
+                        value=val,
+                        aliases=tuple(dict.fromkeys(aliases)),
+                        source_path=source_path if origin == AssetOrigin.FILE else None,
+                    ),
+                    scope=scope,
+                    allow_ambiguous=True,
+                )
+
+        return parsed
 
     def load_bundle(
         self,
@@ -823,7 +879,15 @@ class AssetManager:
         scope: CacheScope = CacheScope.LOCAL,
         force: bool = False,
     ) -> dict[str, Any]:
-        return self.bundles.load(target, scope=scope, force=force)
+        raw, resolved_path = self.bundles.load(target, force=force)
+        parsed = self.bundles.parse(
+            raw,
+            default_name=resolved_path.stem,
+            scope=scope,
+            force=force,
+            cache=self.cache,
+        )
+        return self._commit_parsed_bundle(parsed, scope=scope, source_path=resolved_path)
 
     def load_atlas(
         self,
@@ -831,7 +895,7 @@ class AssetManager:
         scope: CacheScope = CacheScope.LOCAL,
         force: bool = False,
     ) -> dict[str, Any]:
-        return self.bundles.load(target, scope=scope, force=force)
+        return self.load_bundle(target, scope=scope, force=force)
 
     def register_asset_bundle(
         self,
@@ -840,8 +904,15 @@ class AssetManager:
         scope: CacheScope = CacheScope.LOCAL,
         force: bool = False,
     ) -> dict[str, Any]:
-        return self.bundles.register_dict(raw, default_name=default_name, scope=scope, force=force)
-
+        parsed = self.bundles.parse(
+            raw,
+            default_name=default_name,
+            scope=scope,
+            force=force,
+            cache=self.cache,
+        )
+        return self._commit_parsed_bundle(parsed, scope=scope)
+    
     # ------------------------------------------------------------------ #
     #  Lifecycle & Eviction
     # ------------------------------------------------------------------ #
@@ -942,7 +1013,7 @@ class AssetManager:
 
 
     # ------------------------------------------------------------------ #
-    #  TileMaps & Tilesets
+    #  TileMaps & Tilesets (Direct IO -> Unwrap -> Single Cache Format)
     # ------------------------------------------------------------------ #
 
     def load_tileset(
@@ -951,14 +1022,28 @@ class AssetManager:
         scope: CacheScope = CacheScope.LOCAL,
         force: bool = False,
     ) -> dict[str, Any]:
-        """Загрузить YAML/JSON-тайлсет по имени из папки 'tilesets' или вернуть из кэша."""
         key = str(name).strip()
         if not force:
             cached = self.cache.get('tilesets', key)
-            if cached is not None:
-                return cached.value
-        raw = self.load_data('tilesets', name, scope=scope, force=force)
-        return raw.get('tileset', raw) if isinstance(raw, dict) else {}
+            if cached is not None and isinstance(cached.value, dict):
+                return cached.value.get('tileset', cached.value)
+
+        raw, resolved_path = self.io.load_object(name, kind='tilesets')
+        data = raw.get('tileset', raw) if isinstance(raw, dict) else {}
+
+        aliases = tuple(dict.fromkeys((key, resolved_path.stem, str(resolved_path))))
+        self.cache.put(
+            AssetEntry(
+                kind='tilesets',
+                origin=AssetOrigin.FILE,
+                value=data,
+                aliases=aliases,
+                source_path=resolved_path,
+            ),
+            scope=scope,
+            allow_ambiguous=True,
+        )
+        return data
 
     def load_map_spec(
         self,
@@ -966,14 +1051,28 @@ class AssetManager:
         scope: CacheScope = CacheScope.LOCAL,
         force: bool = False,
     ) -> dict[str, Any]:
-        """Загрузить YAML/JSON-описание карты по имени из папки 'maps' или вернуть из кэша."""
         key = str(name).strip()
         if not force:
-            cached = self.cache.get('maps', key)
-            if cached is not None:
-                return cached.value
-        raw = self.load_data('maps', name, scope=scope, force=force)
-        return raw.get('map', raw) if isinstance(raw, dict) else {}
+            cached = self.cache.get('tilemaps', key)
+            if cached is not None and isinstance(cached.value, dict):
+                return cached.value.get('map', cached.value)
+
+        raw, resolved_path = self.io.load_object(name, kind='tilemaps')
+        data = raw.get('map', raw) if isinstance(raw, dict) else {}
+
+        aliases = tuple(dict.fromkeys((key, resolved_path.stem, str(resolved_path))))
+        self.cache.put(
+            AssetEntry(
+                kind='tilemaps',
+                origin=AssetOrigin.FILE,
+                value=data,
+                aliases=aliases,
+                source_path=resolved_path,
+            ),
+            scope=scope,
+            allow_ambiguous=True,
+        )
+        return data
 
 __all__ = [
     'AssetManager',
