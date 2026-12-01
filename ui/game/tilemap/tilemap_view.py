@@ -12,6 +12,7 @@ from kivy.properties import (
 
 from game_engine.hazards import HAZARD_ACID, HAZARD_FIRE, HAZARD_NONE, HAZARD_POISON, HAZARD_SMOKE
 from game_engine.worlds.tile.tile_map import TileMap
+from game_engine.worlds.tile.layer_rule import extract_visual_spec
 from ui.game.tilemap.base_map_view import BaseMapView
 from ui.game.tilemap.visual_compiler import CanvasLayerPlayer, compile_visual_stack
 
@@ -47,7 +48,8 @@ class TileMapView(BaseMapView):
     fog_explored_color = ListProperty((0.04, 0.05, 0.07, 0.52))
 
     def __init__(self, **kwargs: Any) -> None:
-        self._tile_styles: dict[str, dict[int, list[CanvasLayerPlayer]]] = {}
+        self._tile_players_cache: dict[tuple[str, int], tuple[int, list[CanvasLayerPlayer]]] = {}
+        self._fallback_styles: dict[str, dict[int, list[CanvasLayerPlayer]]] = {}
         self._entity_players: dict[str, tuple[Any, list[CanvasLayerPlayer]]] = {}
         self._hazard_colors: dict[int, tuple[float, float, float]] = dict(DEFAULT_HAZARD_COLORS)
 
@@ -87,6 +89,9 @@ class TileMapView(BaseMapView):
             camera_y=lambda *_: self._invalidate_geometry(),
             zoom=lambda *_: self._invalidate_geometry(),
         )
+
+        if self.world is not None:
+            self._on_world_changed()
 
 
     # ------------------------------------------------------------------ #
@@ -177,6 +182,7 @@ class TileMapView(BaseMapView):
         else:
             self._subscribed_world = None
 
+        self._tile_players_cache.clear()
         self._entity_players.clear()
         self._built_terrain_bounds = None
         self._last_visual_version = -1
@@ -191,7 +197,8 @@ class TileMapView(BaseMapView):
             SelectionChangedEvent,
             TileChangedEvent,
         )
-
+        from game_engine.worlds.tile.tile_world import MapChangedEvent
+        
         if isinstance(ev, EntitySpawnedEvent):
             self.request_entities_redraw()
         elif isinstance(ev, EntityDespawnedEvent):
@@ -206,13 +213,19 @@ class TileMapView(BaseMapView):
             self.request_entities_redraw()
         elif isinstance(ev, TileChangedEvent):
             self.request_terrain_redraw()
+        elif isinstance(ev, MapChangedEvent):
+            self._last_visual_version = -1
+            self._on_map_geometry_changed() # с этим работает
+
 
     def _on_map_geometry_changed(self, *_args: Any) -> None:
+        self._tile_players_cache.clear()
         self._built_terrain_bounds = None
         self._fit_camera_if_needed()
         self.request_redraw()
 
     def _on_viewport_resized(self, *_args: Any) -> None:
+        self._tile_players_cache.clear()
         self._built_terrain_bounds = None
         self._fit_camera_if_needed()
         self.request_redraw()
@@ -227,6 +240,32 @@ class TileMapView(BaseMapView):
     #  Style API
     # ------------------------------------------------------------------ #
 
+    def _resolve_tile_stack(
+        self,
+        tmap: TileMap,
+        layer_name: str,
+        tid: int,
+    ) -> list[CanvasLayerPlayer] | None:
+        tileset = tmap.get_layer_tileset(layer_name) if hasattr(tmap, 'get_layer_tileset') else {}
+        if tid not in tileset:
+            fb_map = self._fallback_styles.get(layer_name)
+            return fb_map.get(tid) if fb_map else None
+
+        ver = tmap.get_tileset_version(layer_name) if hasattr(tmap, 'get_tileset_version') else 0
+        cache_key = (layer_name, tid)
+        cached = self._tile_players_cache.get(cache_key)
+        if cached is not None and cached == ver:
+            return cached
+
+        visual_spec = extract_visual_spec(tileset[tid])
+        if visual_spec is None or (tid == 0 and visual_spec == ''):
+            return None
+
+        pref_px = max(8, int(round(self.cell_size)))
+        stack = compile_visual_stack(visual_spec, preferred_size=pref_px, auto_play=True)
+        self._tile_players_cache[cache_key] = (ver, stack)
+        return stack
+
     def set_layer_styles(
         self,
         layer_name: str,
@@ -234,17 +273,23 @@ class TileMapView(BaseMapView):
         *,
         clear_existing: bool = True,
     ) -> None:
-        target = {} if clear_existing else self._tile_styles.setdefault(layer_name, {})
-        pref_px = max(8, int(round(self.cell_size)))
+        tmap = self.active_map
+        if tmap is not None and hasattr(tmap, 'set_layer_tileset') and layer_name in tmap.visual_layers:
+            tmap.set_layer_tileset(layer_name, styles, clear_existing=clear_existing)
+            self.request_terrain_redraw()
+            return
 
+        target = {} if clear_existing else self._fallback_styles.setdefault(layer_name, {})
+        pref_px = max(8, int(round(self.cell_size)))
         for tile_id, spec in styles.items():
             tid = int(tile_id)
             if spec is None or (tid == 0 and spec == ''):
                 target.pop(tid, None)
                 continue
-            target[tid] = compile_visual_stack(spec, preferred_size=pref_px, auto_play=True)
-
-        self._tile_styles[layer_name] = target
+            vis = extract_visual_spec(spec)
+            if vis is not None:
+                target[tid] = compile_visual_stack(vis, preferred_size=pref_px, auto_play=True)
+        self._fallback_styles[layer_name] = target
         self.request_terrain_redraw()
 
     def set_hazard_colors(self, colors: dict[int, tuple[float, float, float]]) -> None:
@@ -355,7 +400,14 @@ class TileMapView(BaseMapView):
                 any_terrain = True
                 any_entities = True
 
-        for style_map in self._tile_styles.values():
+        for _, stack in self._tile_players_cache.values():
+            for player in stack:
+                if player.is_animated and player.playing:
+                    changed, _ = player.step(dt)
+                    if changed:
+                        any_terrain = True
+
+        for style_map in self._fallback_styles.values():
             for stack in style_map.values():
                 for player in stack:
                     if player.is_animated and player.playing:
@@ -651,12 +703,18 @@ class TileMapView(BaseMapView):
         height_slice: Any | None,
         fog_slice: Any | None = None,
     ) -> None:
-        style_map = self._tile_styles.get(layer_name)
-        if not style_map:
+        tmap = self.active_map
+        if tmap is None:
             return
 
-        tmap = self.active_map
-        total_rows = tmap.rows if tmap is not None else 1
+        has_tileset = (
+            (hasattr(tmap, 'get_layer_tileset') and bool(tmap.get_layer_tileset(layer_name)))
+            or (layer_name in self._fallback_styles)
+        )
+        if not has_tileset:
+            return
+
+        total_rows = tmap.rows
         csize = float(self.cell_size)
         batchable = self.projection == 'ortho'
 
@@ -669,9 +727,7 @@ class TileMapView(BaseMapView):
 
         for raw_tid in unique_tids.tolist():
             tid = int(raw_tid)
-            if tid == 0 and 0 not in style_map:
-                continue
-            stack = style_map.get(tid)
+            stack = self._resolve_tile_stack(tmap, layer_name, tid)
             if not stack:
                 continue
 
@@ -716,6 +772,7 @@ class TileMapView(BaseMapView):
                     elev = int(height_slice[r_off, c_off]) if height_slice is not None else 0
                     px, py = self.world_to_canvas_px(r, c, elevation=elev)
                     self._draw_player_stack(target, stack, px, py, csize, csize)
+
     
     def _draw_player_stack(
         self,
@@ -832,7 +889,7 @@ class TileMapView(BaseMapView):
         step = self._step_px()
         selected_ids = (
             self.world.selection.selected_ids
-            if self.world is not None and hasattr(self.world, 'selection')
+            if self.world is not None and getattr(self.world, 'selection', None) is not None
             else frozenset()
         )
 

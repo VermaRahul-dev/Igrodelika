@@ -1,0 +1,23 @@
+tileset:
+  id: ms_dark
+  background_color: [0.08, 0.10, 0.12, 1.0]
+
+  layers:
+    board:
+      0: { color: [0.24, 0.29, 0.35, 1.0] }   # Закрытая клетка
+      1: { color: [0.14, 0.17, 0.21, 1.0] }   # Открытая клетка
+      2: { color: [0.85, 0.20, 0.20, 1.0] }   # Взорванная мина
+
+    icons:
+      1:  { asset: "mdi:numeric-1", tint: [0.42, 0.68, 1.00, 1.0] }
+      2:  { asset: "mdi:numeric-2", tint: [0.40, 0.85, 0.50, 1.0] }
+      3:  { asset: "mdi:numeric-3", tint: [1.00, 0.42, 0.42, 1.0] }
+      4:  { asset: "mdi:numeric-4", tint: [0.60, 0.65, 1.00, 1.0] }
+      5:  { asset: "mdi:numeric-5", tint: [0.95, 0.48, 0.55, 1.0] }
+      6:  { asset: "mdi:numeric-6", tint: [0.35, 0.88, 0.90, 1.0] }
+      7:  { asset: "mdi:numeric-7", tint: [0.88, 0.88, 0.92, 1.0] }
+      8:  { asset: "mdi:numeric-8", tint: [0.65, 0.68, 0.72, 1.0] }
+      9:  { asset: "mdi:flag",      tint: [0.88, 0.16, 0.16, 1.0] }
+      10: { asset: "mdi:flag-off",  tint: [0.85, 0.15, 0.15, 1.0] }
+      11: { asset: "mdi:bomb",      tint: [0.88, 0.90, 0.94, 1.0] }
+      12: { asset: "mdi:bomb",      tint: [1.00, 1.00, 1.00, 1.0] }

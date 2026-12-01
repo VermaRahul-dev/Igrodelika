@@ -102,6 +102,7 @@ class BaseMapView(AutoSizeMixin, Widget):
             world=self._on_world_changed,
         )
         self._sync_tick_timer()
+        
 
     # ------------------------------------------------------------------ #
     #  Dirty / redraw API

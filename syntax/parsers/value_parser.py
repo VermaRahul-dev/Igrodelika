@@ -62,6 +62,27 @@ class ValueParser:
         if s == "{}":
             return ValueDict()
 
+        # 7. INLINE MAPPING: { color: [0.68, 0.74, 0.80, 1.0], tint: #FF0000 }
+        if cls._is_single_wrapped_mapping(s):
+            inner = s[1:-1].strip()
+            if not inner:
+                return ValueDict()
+
+            res = ValueDict()
+            for pair in cls._split_top_level(inner, ','):
+                pair = pair.strip()
+                if not pair:
+                    continue
+                colon_parts = cls._split_top_level(pair, ':')
+                if len(colon_parts) < 2:
+                    raise SyntaxError(f"Invalid mapping entry inside {{...}}: {pair!r}")
+                raw_k = colon_parts[0].strip()
+                raw_v = ":".join(colon_parts[1:]).strip()
+                k = cls.parse(raw_k, strip_quotes=True)
+                v = cls.parse(raw_v, strip_quotes=strip_quotes)
+                res[k] = v
+            return res
+
         # 8. LIST / TUPLE: [my1.png, my2.png, 100dp] or (100dp, 0)
         if cls._is_single_wrapped_seq(s):
             is_tuple = s.startswith('(')
@@ -196,3 +217,25 @@ class ValueParser:
             buf.append(ch)
         parts.append("".join(buf))
         return parts
+
+
+    @staticmethod
+    def _is_single_wrapped_mapping(s: str) -> bool:
+        """Checks that s is a single {...} block and not '{a: 1}, {b: 2}'."""
+        if not (s.startswith('{') and s.endswith('}')):
+            return False
+        depth = 0
+        in_s = in_d = False
+        for i, ch in enumerate(s):
+            if ch == "'" and not in_d:
+                in_s = not in_s
+            elif ch == '"' and not in_s:
+                in_d = not in_d
+            elif not in_s and not in_d:
+                if ch == '{':
+                    depth += 1
+                elif ch == '}':
+                    depth -= 1
+                    if depth == 0 and i < len(s) - 1:
+                        return False
+        return depth == 0

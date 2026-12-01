@@ -1,19 +1,19 @@
-# maps/archipelago_01.yaml
-map:
-  id: archipelago_01
-  tileset: rts_nature
-  rows: 64
-  cols: 64
-  fog_enabled: true
-  hazards_enabled: true
+  # maps/archipelago_01.yaml
+  map:
+    id: archipelago_01
+    tileset: rts_nature
+    rows: 64
+    cols: 64
+    fog_enabled: true
+    hazards_enabled: true
 
-  layers:
-    ground:
-      z_index: 0
-      default: 4          # Вся карта по умолчанию — глубокая вода (ID 4)
-    decor:
-      z_index: 1
-      default: 0
-    roof:
-      z_index: 10
-      default: 0
+    layers:
+      ground:
+        z_index: 0
+        default: 4          # Вся карта по умолчанию — глубокая вода (ID 4)
+      decor:
+        z_index: 1
+        default: 0
+      roof:
+        z_index: 10
+        default: 0

@@ -1,21 +1,19 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, field
-from enum import Enum
-from typing import Any, Callable, Iterable, Iterator, Protocol, Sequence
-from .protocols import *
-from .teams import *
-from .selection import *
-from .registry import *
 from collections import defaultdict
 from dataclasses import dataclass
 from typing import Any, Callable
+
+from .registry import EntityRegistry
+from .selection import SelectionManager
+from .teams import TeamManager
 
 
 @dataclass(frozen=True)
 class WorldCommand:
     """Базовая команда, поступающая в мир от игрока или ИИ."""
+
     team: int | str = 1
 
 
@@ -55,7 +53,7 @@ class World(ABC):
         scaled_dt = dt * self.time_scale
         self.time += scaled_dt
 
-        # 1. Исполняем все команды, пришедшие за кадр
+        # 1. Исполняем все команды, пришедшие за кадр (от игрока и от ИИ с прошлого тика)
         if self._commands:
             cmds, self._commands = self._commands, list()
             for cmd in cmds:
@@ -64,12 +62,13 @@ class World(ABC):
         # 2. Шаг симуляции мира
         self.update(scaled_dt)
 
-        # 3. Забираем и очищаем накопившиеся события перед рассылкой
-        events = self.drain_events()
-        for ev in events:
-            for cls in type(ev).__mro__:
-                for handler in self._listeners.get(cls, ()):
-                    handler(ev)
+        # 3. Забираем события и рассылаем их внешним слушателям (UI) и ИИ-контроллерам
+        self.flush_events()
+
+        # 4. ИИ-контроллеры команд формируют приказы на следующий тик
+        ai_commands = self.teams.collect_commands(scaled_dt, self)
+        if ai_commands:
+            self._commands.extend(ai_commands)
 
     def handle_command(self, command: WorldCommand) -> None:
         """Переопределяется в конкретных мирах (TileWorld, MinesweeperWorld)."""
@@ -84,3 +83,14 @@ class World(ABC):
     def drain_events(self) -> list[Any]:
         events, self._events = self._events, list()
         return events
+
+
+    def flush_events(self) -> None:
+        """Немедленно разослать накопившиеся события подписчикам (полезно для синхронных вызовов вне tick)."""
+        events = self.drain_events()
+        for ev in events:
+            for cls in type(ev).__mro__:
+                for handler in self._listeners.get(cls, ()):
+                    handler(ev)
+            self.teams.dispatch_event(ev, self)
+

@@ -1,311 +1,148 @@
-# Игровой модуль: Карта, Сущности мира и Спрайты (`TileMap`, `TileGameObject`, `StyledGameMap`, `UISprite`)
+# Архитектура игрового движка (`game_engine`)
 
-Игровой модуль разделён на два независимых слоя:
-1. **`game_engine` (симуляция мира без импорта Kivy):** `TileMap`, `TileGameObject`, `PhysicsGameObject`, поиск пути и туман войны по командам.
-2. **`ui.game` (визуализация и ввод на базе `StyledWidgetMixin`):** `StyledGameMap`, `TileMapAdapter`, `UISprite`, `StyledSprite`.
+Движок построен по принципу **Event-Driven Command Pattern** (событийно-ориентированная архитектура с очередью команд) и полностью отвязан от UI/рендерера (Kivy).
 
----
-
-## 1. Модель мира: `TileMap`
-
-`TileMap` хранит единый упорядоченный стек именованных слоёв (`kind='tile'` и `kind='object'`), реестр игровых сущностей, пространственную сетку занятости (`blocks_cell`), туман войны по командам и ленивый поиск пути.
-
-### Создание карты и слоёв
-Слои сортируются по `(z_index, порядок добавления)`. Тайловые слои (`kind='tile'`) выделяют 2D-сетку и участвуют в расчёте проходимости и обзора; объектные слои (`kind='object'`) хранят правила жизненного цикла для сущностей (например, `auto_clean=True` для эффектов).
-
-```python
-from game_engine.world import TileMap
-
-tmap = TileMap(rows=25, cols=45)
-
-# 1. Тайловые слои (проходимость и блокировка обзора настраиваются на уровне слоя)
-tmap.add_layer(
-    'terrain',
-    kind='tile',
-    default='grass',
-    z_index=0,
-    move_costs={'grass': 1.0, 'road': 0.5, 'swamp': 2.8},
-)
-tmap.add_layer(
-    'walls',
-    kind='tile',
-    default=0,
-    z_index=1,
-    blocks_move=True,
-    blocks_vision=True,
-)
-tmap.set_cell('walls', 5, 8, 1)
-
-# 2. Объектный слой с автоудалением завершённых анимаций (для VFX, взрывов, снарядов)
-tmap.add_layer('vfx', kind='object', z_index=10, auto_clean=True)
-```
-
-### Поиск пути (`tmap.find_path`)
-Поиск пути загружается лениво только при первом вызове `find_path` (в играх вроде «Сапёра» патфайндеры не тратят память).
-
-```python
-res = tmap.find_path(
-    start=(2, 2),
-    goal=(10, 20),
-    algo='astar',               # 'astar' | 'dijkstra' | 'bfs' | 'greedy'
-    diagonal=True,              # разрешить диагональные шаги
-    allow_corner_cutting=False,
-    team='player',              # учитывать туман войны команды (или None)
-    allow_unexplored=True,      # разрешить прокладку маршрута в неразведанную область
-    track_visited=False,        # сохранять проверенные клетки в res.visited
-)
-
-if res.found:
-    print(res.path, res.cost)
-```
-
-### Туман войны (Fog of War) и тик симуляции
-* Константы видимости: `FOG_UNEXPLORED = 0`, `FOG_EXPLORED = 1`, `FOG_VISIBLE = 2`.
-* Вызов `tmap.tick(dt)` автоматически очищает завершённые эффекты (`tmap.clean()`), двигает все объекты и инкрементально пересчитывает туман войны только для команд, чьи юниты сменили клетку:
-  ```python
-  fog_diffs = tmap.tick(dt)
-  fog = tmap.fog_grid(team='player')
-  ```
-
----
-
-## 2. Сущности мира: `TileGameObject` и `PhysicsGameObject`
-
-`TileGameObject` не зависит от Kivy-виджетов, накапливает изменения в битовой маске `_dirty_mask` (`DIRTY_POS`, `DIRTY_TRANSFORM`, `DIRTY_ANIM`, `DIRTY_VISUAL`), управляет состояниями анимаций (`assets`), накладными слоями (`overlay_layers`) и встроенной навигацией.
-
-### Пресеты типов объектов (`entity_type` и флаги `is_unit`, `is_building`, `is_effect`)
-
-| `entity_type` | Выделение кликом | Выделение в отряд | Блокирует клетку | Слой (`z_layer`) |
-| :--- | :---: | :---: | :---: | :---: |
-| `'unit'` | Да | Да | Нет | `1` |
-| `'building'` | Да | Нет (по 1 шт.) | Да | `1` |
-| `'resource'` | Да | Нет (по 1 шт.) | Да | `1` |
-| `'item'` | Да | Нет (по 1 шт.) | Нет | `0` |
-| `'decoration'` | Нет | Нет | Да | `1` |
-| `'effect'` | Нет | Нет | Нет | `2` |
-
-### Создание юнита, здания, дерева и эффекта
-```python
-from game_engine.world import TileGameObject, PhysicsGameObject
-
-# 1. Мобильный юнит со встроенным обходом препятствий и многослойными состояниями
-hero = TileGameObject(
-    entity_id='hero',
-    kind='duck',
-    is_unit=True,
-    row=2, col=2,
-    team='player',
-    speed=4.5,
-    vision_radius=7,
-    facing_mode='flip_tilt',        # 'none' | 'flip_x' | 'rotate' | 'flip_tilt' | 'directional_clips'
-    assets={'fly': 'duck'},
-    initial_state='fly',
-    pass_through_allies=True,       # проходит сквозь союзников (как рабочие в Warcraft)
-    lookahead=2,                    # проверка стоящих юнитов на 2 клетки вперёд
-)
-tmap.add_object(hero)
-
-# Динамическое наложение визуального слоя (например, бафф или щит)
-hero.add_overlay({'asset': 'shield_aura', 'scale': 1.2})
-
-# 2. Многоклеточное здание 3x3
-barracks = TileGameObject(
-    entity_id='barracks_1',
-    kind='barracks',
-    is_building=True,
-    footprint=(3, 3),
-    row=6, col=10,
-    team='player',
-    vision_radius=5,
-)
-tmap.add_object(barracks)
-
-# 3. Развесистое дерево 3x3: блокирует только ствол внизу по центру, под кроной можно ходить
-oak = TileGameObject(
-    entity_id='tree_1',
-    kind='oak',
-    entity_type='decoration',
-    footprint=(3, 3),
-    solid_cells=[(2, 1)],           # коллизия только в клетке ствола
-    row=4, col=15,
-)
-tmap.add_object(oak)
-
-# 4. Одноразовый эффект взрыва на 3x3 клетки (удаляется автоматически после завершения клипа)
-boom = TileGameObject(
-    entity_id='boom_1',
-    kind='explosion',
-    is_effect=True,
-    row=5.0, col=5.0,
-    scale=3.0,
-    assets={'boom': 'explosion'},
-    initial_state='boom',
-)
-tmap.add_object(boom, layer='vfx')
-
-# 5. Физический снаряд / частица
-fireball = PhysicsGameObject(
-    entity_id='fb_1',
-    kind='fireball',
-    is_effect=True,
-    row=5.0, col=5.0,
-    drag=0.5,
-    assets=['fireball_loop'],
-)
-fireball.apply_impulse(12.0, -3.0)
-tmap.add_object(fireball, layer='vfx')
+```text
+┌──────────────────────────────────────────────────────────────────────┐
+│                         UI / Renderer (Kivy)                         │
+│  TileMapView (рисует TileMap и EntityRegistry, ловит клики мыши)     │
+└───────────────┬──────────────────────────────────────▲───────────────┘
+                │ send_command(WorldCommand)           │ world.on(Event)
+                ▼                                      │
+┌──────────────────────────────────────────────────────────────────────┐
+│                     World / TileWorld (Ядро симуляции)               │
+│  1. Исполняет команды -> 2. Обновляет мир -> 3. Рассылает события    │
+├───────────────┬──────────────────────┬───────────────┬───────────────┤
+│   TileMap     │    EntityRegistry    │  TeamManager  │   Mixins      │
+│  (Слои NumPy, │ (Сущности, спавн,    │ (Дипломатия,  │ (Navigation,  │
+│   tileset,    │  пространственный    │  ресурсы, ИИ  │  Selection)   │
+│   туман, пути)│  индекс клеток)      │  контроллеры) │               │
+└───────────────┴──────────────────────┴───────────────┴───────────────┘
 ```
 
 ---
 
-## 3. Спрайты и многослойная анимация: `UISprite` и `StyledSprite`
+## 1. Базовый цикл мира (`game_engine/world.py`)
 
-Оба виджета построены на едином `AssetMixin` и используют универсальное входное свойство **`asset`** (`ObjectProperty`), которое принимает:
-- строку (`'duck'`, `'mdi:sword'`, `'banner.png'`),
-- нативную текстуру Kivy / `asset_kit.Texture`,
-- словарь с настройками воспроизведения (`{'asset': 'explosion', 'loop_count': 1, 'on_complete': 'hide'}`),
-- список слоёв (`['body', {'asset': 'fire_aura', 'scale': 1.2}]`), где каждый анимированный слой имеет собственный независимый таймер и цикл.
+Класс **`World`** управляет игровым временем, очередью входящих приказов и шиной исходящих событий.
 
-* **`UISprite`** — лёгкий спрайт с поддержкой 2D-трансформаций (`angle`, `flip_x`, `flip_y`, `scale_x`, `scale_y`), окрашивания (`tint_color`) и детерминированного обновления `update(dt)` (или `auto_update=True` для UI вне карты).
-* **`StyledSprite`** — интерактивный спрайт со всеми возможностями `StyledWidgetMixin` (`size_x`, `pos_x`, `border_radius`, `selected`, `selected_color`, `selected_border_color`, `track_hover`, `allow_ripple`).
-
-```python
-from ui.game import StyledSprite
-
-sprite = StyledSprite(
-    asset=['knight_walk', {'asset': 'hit_spark', 'loop_count': 1, 'on_complete': 'hide'}],
-    size_x='64dp',
-    size_y='64dp',
-    flip_x=False,
-    angle=0,
-    auto_update=True,
-    selected_border_color=(1.0, 0.85, 0.2, 1.0),
-)
-sprite.bind(on_animation_complete=lambda spr: print('Все конечные слои завершены'))
-```
+### Как проходит один тик (`world.tick(dt)`):
+1. **Исполнение команд (`handle_command`)**: Мир забирает все `WorldCommand`, накопленные с прошлого кадра от игрока и ИИ, и применяет их к состоянию мира.
+2. **Шаг симуляции (`update(dt)`)**: Обновляются опасные зоны, сущности, пространственный индекс и туман войны.
+3. **Рассылка событий (`emit` → `on` / `teams`)**: Накопленные `WorldEvent` отправляются:
+   * Внешним подписчикам (UI, звук, анимации) с поддержкой наследования классов (MRO).
+   * Контроллерам команд (`TeamManager.dispatch_event`), с фильтрацией по `event.target_team`.
+4. **Ход ИИ (`TeamManager.collect_commands`)**: Контроллеры команд обдумывают полученные события и возвращают новые `WorldCommand`, которые исполнятся на следующем тике.
 
 ---
 
-## 4. Виртуализированная карта: `StyledGameMap` и `TileMapAdapter`
+## 2. Тайловый мир и жизненный цикл (`game_engine/worlds/tile/`)
 
-`StyledGameMap` рендерит только видимые в окне тайлы и объекты (с пулингом виджетов `UISprite` и `StyledSprite`), поддерживает масштабирование колесом/жестом щипка, панорамирование, рамку выделения в стиле Warcraft и прямой игровой цикл `auto_tick=True`.
+Класс **`TileWorld`** наследуется от `World` и добавляет работу с двумерными сетками, несколькими картами и опциональными подсистемами.
 
-### Декларативная настройка карты через `TileMapAdapter`
-```python
-from ui.game.tilemap.styled_game_map import StyledGameMap
-from ui.game.tilemap.tile_map_adapter import TileMapAdapter
+### Модули пакета `tile/`:
+* **`tile_world.py` (`TileWorld`)** — ядро тайлового мира.
+* **`tile_map.py` (`TileMap`)** — хранение слоев в NumPy-массивах, туман войны (Bresenham), опасные зоны, сохранение/загрузка в `.npz`.
+* **`layer_rule.py` (`LayerRule`)** — правила слоя и привязка ассетов (`tileset`), предкомпиляция плоских кэшей стоимости (`_resolved_costs`) и блокировки обзора (`_vision_block_ids`).
+* **`navigation.py` (`TileNavigationMixin`)** — поиск пути (`query_path`, `find_path`) и групповое движение отрядов (`allocate_group_targets`, `move_units_to`).
+* **`selection_ops.py` (`TileSelectionMixin`)** — выделение юнитов точкой и рамкой (`select_at_point`, `select_in_world_rect`, `move_selected_to`). Отключается флагом `selection_enabled=False` (например, для Сапера).
 
-adapter = TileMapAdapter.create(
-    rows=25,
-    cols=45,
-    active_team='player',
-    fog_enabled=True,
-    path_algo='astar',
-    path_diagonal=True,
-    auto_replan=True,
-    squad_speed_mode='slowest',     # 'individual' | 'slowest'
-)
+### Жизненный цикл инициализации и мультикартность:
+`TileWorld` поддерживает несколько карт в одном мире (`self.maps: dict[str, TileMap]`), сохраняя свойство `world.map` для работы с активной картой.
 
-adapter.add_layer(
-    'terrain',
-    kind='tile',
-    default='grass',
-    z_index=0,
-    move_costs={'grass': 1.0, 'road': 0.5, 'swamp': 2.8},
-    colors={
-        'grass': (0.78, 0.91, 0.76, 1.0),
-        'road':  (0.86, 0.82, 0.72, 1.0),
-        'swamp': (0.62, 0.74, 0.56, 1.0),
-    },
-)
-adapter.add_layer(
-    'walls',
-    kind='tile',
-    default=0,
-    z_index=1,
-    blocks_move=True,
-    blocks_vision=True,
-    colors={1: (0.34, 0.38, 0.42, 1.0)},
-)
-adapter.add_layer('vfx', kind='object', z_index=10, auto_clean=True)
-
-game_map = StyledGameMap(
-    adapter=adapter,
-    cell_size='48dp',
-    min_cell_size='20dp',
-    max_cell_size='112dp',
-    spacing='1dp',
-    selection_mode='multiple',      # 'none' | 'single' | 'multiple'
-    box_select_button='left',       # 'left' | 'shift_left' | 'none'
-    auto_tick=True,                 # автоматический цикл симуляции 60 FPS
-    scale_on_resize=True,           # пропорциональное масштабирование при ресайзе окна
-)
-```
-
-### Основные свойства и события `StyledGameMap`
-
-| Параметр / коллбэк | Описание |
-| :--- | :--- |
-| `cell_size`, `min_cell_size`, `max_cell_size` | Текущий размер клетки и пределы зума |
-| `spacing` | Толщина зазора сетки (`'0dp'` отключает линии сетки) |
-| `auto_fit` | Автоматически вписать всю карту в область просмотра |
-| `auto_tick` | Включить встроенный тикер `update(dt)` для симуляции и анимаций |
-| `selection_mode` | `'none'` (без выделения), `'single'` (по одному), `'multiple'` (отряды и рамка) |
-| `box_select_button` | Какой кнопкой тянуть рамку выделения (`'left'`, `'shift_left'` или `'none'`) — см. ниже |
-| `cell_tap` | `fn(game_map, row, col)` — одиночный клик по пустой клетке |
-| `cell_long_press` | `fn(game_map, row, col)` — долгое нажатие на клетку |
-| `cell_right_click` | `fn(game_map, row, col)` — правый клик по клетке |
-| `object_tap` | `fn(game_map, obj)` — клик по игровому объекту |
-| `object_right_click` | `fn(game_map, obj)` — правый клик по объекту |
-
-
-
-| `object_tap` | `fn(game_map, obj)` — клик по игровому объекту |
-| `object_right_click` | `fn(game_map, obj)` — правый клик по объекту |
-| `box_select` | `fn(game_map, objs)` — завершение выделения прямоугольной рамкой |
-
-#### Режимы рамки и перетаскивания карты (`box_select_button`)
-* **`'left'`** *(по умолчанию, стиль RTS)*: ЛКМ тянет рамку выделения; скролл карты — зажатым колесом мыши (СКМ), `Space + ЛКМ` или скроллбарами.
-* **`'shift_left'`** *(удобно для тачпадов и больших карт)*: обычный ЛКМ перетаскивает карту рукой; `Shift + ЛКМ` тянет рамку выделения.
-* **`'none'`**: рамка выделения отключена (остаются только клики), ЛКМ всегда перетаскивает карту.
-
-### Управление камерой
-```python
-game_map.scroll_to_cell(10, 15, animate=True)
-game_map.zoom_at(new_cell_size=64, win_pos=(400, 300))
-game_map.fit_to_viewport()
-```
+* **`first_build_map()`** — переопределяется в наследнике для создания стартовых карт через `self.build_map(name, rows, cols, ...)`.
+* **`first_spawn()`** — переопределяется в наследнике для начальной расстановки объектов (`self.spawn(...)`) и подключения ИИ.
+* **`map_ready` / `spawn_ready`** — защитные флаги; `tick(dt)` не запустит симуляцию, пока оба флага не станут `True`.
+* **`initialize_world(rebuild=False)`** — единая точка запуска генерации или полного перезапуска мира.
 
 ---
 
-## 5. Управление отрядами (`SquadNavigationMixin` в `TileMapAdapter`)
+## 3. Слой карты и ассеты (`LayerRule` + `TileMap`)
 
-* **Выделение и команды движения:**
-  ```python
-  adapter.select_object(hero)                       # выбрать одного юнита
-  adapter.select_object(ally, additive=True)        # добавить/убрать союзника (Shift+клик)
-  adapter.select_in_box(objs, additive=False)       # выделение рамкой (пустая рамка не сбрасывает отряд)
-  adapter.move_selected_to((12, 18))                # отправить отряд с распределением по свободным клеткам
-  adapter.clear_selection()                         # снять выделение
-  ```
-* **Переключение перспективы и тумана войны:**
-  ```python
-  adapter.active_team = 'enemy'                     # переключить обзор на другую команду
-  adapter.fog_enabled = False                       # отключить туман войны (режим редактора/наблюдателя)
-  ```
+`TileMap` сама хранит и визуальные ассеты тайлов, и их физические свойства в едином словаре `tileset`.
+
+### Пример настройки слоя:
+```python
+tmap = self.build_map('overworld', rows=32, cols=32, fog_enabled=True)
+
+tmap.add_visual_layer('ground', z_index=0, tileset={
+    1: {'asset': 'tile_grass', 'cost': 1.0},
+    2: {'asset': 'tile_road',  'cost': 0.6},
+    3: {'asset': 'tile_water', 'blocks_move': True},
+})
+
+tmap.add_visual_layer('objects', z_index=1, tileset={
+    10: {'asset': 'bush', 'cost': 1.5},
+    11: {'asset': 'wall', 'blocks_move': True, 'blocks_vision': True},
+})
+```
+* **Производительность:** При изменении тайлсета (`set_layer_tileset`) `LayerRule.rebuild_derived()` собирает плоские таблицы. Пересчет коллизий карты (`_recompute_cell_rules_rect`) запускается **только** если изменились `cost`, `blocks_move` или `blocks_vision` (смена цвета/скина происходит мгновенно).
+* **Виджет (`TileMapView`)**: Автоматически считывает `tileset` из `TileMap` и кэширует скомпилированные спрайты по версии слоя (`_tileset_version`). Ручной вызов `set_layer_styles` нужен только для переопределения темы поверх базовой.
 
 ---
 
-## 6. Рецепты для разных жанров
+## 4. Команды, дипломатия и ИИ (`game_engine/teams.py`)
 
-### Стратегия / Тактика (RTS / Turn-Based)
-* `selection_mode='multiple'`, `box_select_button='left'`, `fog_enabled=True`.
-* Командир и свита связываются по ID (`commander_id` / `minion_ids`) без циклических ссылок.
+* **`TeamConfig`** — параметры команды (ID, имя, цвет, ресурсы).
+* **`TeamManager`** — хранит матрицу отношений (`Relation.NEUTRAL`, `ALLY`, `ENEMY`) и управляет списком контроллеров каждой команды.
+* **`TeamController`** — базовый класс для ИИ или автоматического ассистента игрока:
+  * `on_event(event, world)` — обновляет внутреннюю память ИИ при получении событий.
+  * `think(dt, world) -> list[WorldCommand]` — формирует приказы на следующий тик.
+* **Совместное управление**: К одной команде можно прикрепить ИИ-помощника (например, для добычи ресурсов), в то время как игрок параллельно отправляет свои `WorldCommand` кликами из UI.
 
-### Головоломка / «Сапёр» / Рогалик на сетке
-* Отключите выделение рамкой и туман войны: `selection_mode='none'`, `fog_enabled=False`, `auto_fit=True`.
-* Добавьте слой `'vfx'` с `kind='object', auto_clean=True` и спавните взрыв через `adapter.add_object(boom, layer='vfx')` — анимация проиграется на 3×3 клетки и автоматически удалится с карты.
-* Обрабатывайте ходы игрока напрямую в `cell_tap` и `cell_right_click`, обновляя тайлы через `adapter.set_cell('board', r, c, val)`.
+---
 
-### Аркада / Физика в реальном времени
-* Используйте `PhysicsGameObject` (`apply_impulse`, `vx`, `vy`, `drag`) с `auto_tick=True` и `is_effect=True` на слое `'vfx'` для снарядов, частиц и взрывов.
+## 5. Сущности и пространственный индекс (`TileGameObject` + `EntityRegistry`)
+
+* **`TileGameObject`** — UI-независимый объект на сетке. Сам хранит свои ассеты по состояниям (`assets={'idle': ..., 'walk': ...}`), поддерживает многоклеточный размер (`footprint`), гладкое движение по маршруту (`move_along`) с авто-перепланированием при блокировке (`auto_replan`) и битовую маску изменений `_dirty_mask` для оптимизации рендера.
+* **`EntityRegistry`** — реестр всех объектов мира с двусторонним пространственным индексом (`_cell_index`), обеспечивающий выборку по клетке (`at_cell`) и прямоугольнику экрана (`query_rect`) за O(1).
+
+---
+
+## 6. Поиск пути (`game_engine/worlds/tile/pathfinding/`)
+
+* **`path_finder.py`** — базовый абстрактный класс `GridPathfinderA` (4/8 направлений, запрет срезания углов, учет тумана войны).
+* **`algorithms.py`** — готовые алгоритмы: `BFSPathfinder` (невзвешенный), `AStarPathfinder` (оптимальный по весам), `DijkstraPathfinder` (поиск в радиусе очков действия `reachable_cells`), `GreedyPathfinder` (быстрое преследование).
+* **`world_adapter.py` (`WorldPathfinder`)** — связывает алгоритмы с активной картой `TileWorld` и динамическими препятствиями из `EntityRegistry`.
+
+---
+
+## 7. Шпаргалка: как создать новую игру за 4 шага
+
+```python
+from dataclasses import dataclass
+from game_engine.protocols import WorldEvent
+from game_engine.world import WorldCommand
+from game_engine.worlds.tile.tile_world import TileWorld
+from game_engine.worlds.tile.tile_game_object import TileGameObject
+
+# 1. Описываем команды и события игры
+@dataclass(frozen=True)
+class MoveCommand(WorldCommand):
+    unit_id: str = ''
+    target: tuple[int, int] = (0, 0)
+
+# 2. Наследуемся от TileWorld
+class MyGameWorld(TileWorld):
+    def first_build_map(self) -> None:
+        tmap = self.build_map('main', rows=20, cols=20)
+        tmap.add_visual_layer('ground', default=1, tileset={
+            1: {'asset': 'grass', 'cost': 1.0},
+            2: {'asset': 'rock', 'blocks_move': True},
+        })
+
+    def first_spawn(self) -> None:
+        self.spawn(TileGameObject(
+            entity_id='hero', row=5, col=5, team_id=1, assets={'idle': 'hero_idle'}
+        ))
+
+    def handle_command(self, command: WorldCommand) -> None:
+        if isinstance(command, MoveCommand):
+            unit = self.entities.get(command.unit_id)
+            if unit and unit.team_id == command.team:
+                self.move_units_to([unit], command.target)
+
+# 3. Создаем мир и подключаем к TileMapView
+world = MyGameWorld(selection_enabled=True)
+view = TileMapView(world=world, cell_size=40.0)
+```

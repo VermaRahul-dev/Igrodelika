@@ -2,33 +2,187 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Callable
 
-from game_engine.world import World
-from game_engine.worlds.tile.pathfinding.path_finder import GridPathfinderA, PathResult
 from game_engine.registry import EntityRegistry
-from collections import deque
+from game_engine.selection import SelectionManager
+from game_engine.world import World
+from game_engine.worlds.tile.tile_navigation_mixin import TileNavigationMixin
+from game_engine.worlds.tile.tile_selection_mixin import TileSelectionMixin
+from game_engine.worlds.tile.tile_map import TileMap
+from dataclasses import dataclass
+from game_engine.protocols import WorldEvent
 
 if TYPE_CHECKING:
     from game_engine.worlds.tile.pathfinding.world_adapter import WorldPathfinder
 
+@dataclass(frozen=True, kw_only=True)
+class MapChangedEvent(WorldEvent):
+    """Событие смены активной карты или её размеров (виджет сам перестроит камеру и кэш)."""
+    map_name: str = ''
 
-class TileWorld(World):
-    """2D grid-based simulation world for RTS, RPG, TD, and tycoon games."""
+class TileWorld(TileNavigationMixin, TileSelectionMixin, World):
+    """2D grid-based simulation world supporting multiple maps, fog, pathfinding, and AI teams."""
 
     def __init__(
         self,
-        tile_map: Any,
+        tile_map: TileMap | None = None,
         *,
         team_count: int = 2,
+        selection_enabled: bool = True,
         pathfinder: WorldPathfinder | None = None,
         hazard_updater: Callable[[Any, float, TileWorld], None] | None = None,
+        auto_initialize: bool = True,
     ) -> None:
-        """Bind a 2D tile map and optional pathfinding and hazard subsystems."""
+        """Initialize a TileWorld with an optional pre-built map or declarative lifecycle."""
         super().__init__(team_count=team_count)
-        self.map = tile_map
+
+        self.maps: dict[str, TileMap] = {}
+        self.active_map_name: str = 'default'
+
+        self.map_ready: bool = False
+        self.spawn_ready: bool = False
+
+        self.selection_enabled: bool = bool(selection_enabled)
+        self.selection: SelectionManager | None = (
+            SelectionManager() if self.selection_enabled else None
+        )
+
         self.entities = EntityRegistry()
         self.pathfinder = pathfinder
         self.hazard_updater = hazard_updater
         self.last_fog_diffs: dict[int | str, set[tuple[int, int]]] = {}
+        self._last_fog_signatures: dict[int | str, tuple[Any, ...]] = {}
+
+        # Обратная совместимость: если карту передали сразу в конструктор
+        if tile_map is not None:
+            self.register_map('default', tile_map, set_active=True)
+            self.map_ready = True
+            self.spawn_ready = True
+        elif auto_initialize:
+            self.initialize_world()
+
+    # ------------------------------------------------------------------ #
+    #  Multi-Map Management & Lifecycle (build_map, first_build_map, first_spawn)
+    # ------------------------------------------------------------------ #
+
+    @property
+    def map(self) -> TileMap:
+        """Active TileMap instance (preserves backward compatibility with ``world.map``)."""
+        if self.active_map_name not in self.maps:
+            raise RuntimeError(
+                f'Active map {self.active_map_name!r} is not built yet. '
+                'Call initialize_world() or pass tile_map to TileWorld().'
+            )
+        return self.maps[self.active_map_name]
+
+    @map.setter
+    def map(self, value: TileMap) -> None:
+        """Allow direct assignment ``world.map = ...`` for legacy demos."""
+        self.register_map(self.active_map_name, value, set_active=True)
+        self.map_ready = True
+
+    def register_map(self, name: str, tile_map: TileMap, *, set_active: bool = False) -> TileMap:
+        """Attach an existing ``TileMap`` under ``name``."""
+        self.maps[name] = tile_map
+        if set_active or len(self.maps) == 1:
+            self.active_map_name = name
+        return tile_map
+
+    def build_map(
+        self,
+        name: str,
+        rows: int,
+        cols: int,
+        *,
+        set_active: bool = False,
+        **map_kwargs: Any,
+    ) -> TileMap:
+        """Create, register, and return a new ``TileMap`` by ``name``."""
+        tmap = TileMap(rows, cols, **map_kwargs)
+        return self.register_map(name, tmap, set_active=set_active)
+
+    def get_map(self, name: str | None = None) -> TileMap:
+        """Retrieve a registered map by name, or the currently active map if ``None``."""
+        target = name or self.active_map_name
+        if target not in self.maps:
+            raise KeyError(f'TileMap {target!r} not found in world.maps')
+        return self.maps[target]
+
+    def set_active_map(self, name: str) -> TileMap:
+        """Switch active map by name and invalidate fog cache."""
+        if name not in self.maps:
+            raise KeyError(f'Cannot switch to unknown map {name!r}')
+        self.active_map_name = name
+        self._last_fog_signatures.clear()
+        self.last_fog_diffs.clear()
+        self.emit(MapChangedEvent(map_name=name))
+        self.flush_events()
+        return self.maps[name]
+
+    def resize_map(
+        self,
+        rows: int,
+        cols: int,
+        *,
+        map_name: str | None = None,
+        respawn: bool = True,
+    ) -> TileMap:
+        """Пересоздать указанную (или активную) карту с новым размером, сохранив все слои и tileset."""
+        target_name = map_name or self.active_map_name
+        old_map = self.get_map(target_name)
+
+        # 1. Клонируем карту с сохранением слоёв, правил и ассетов
+        new_map = old_map.clone_with_size(rows, cols)
+        is_active = (target_name == self.active_map_name)
+        self.register_map(target_name, new_map, set_active=is_active)
+
+        # 2. Если ресайзили активную карту — сбрасываем кэш тумана войны
+        if is_active:
+            self._last_fog_signatures.clear()
+            self.last_fog_diffs.clear()
+
+        # 3. Опционально перезапускаем спавн сущностей (если карта сбрасывается целиком)
+        if respawn:
+            self.spawn_ready = False
+            for ent in list(self.entities):
+                self.despawn(ent.entity_id)
+            if self.selection is not None:
+                self.selection.clear()
+            self.first_spawn()
+            self.spawn_ready = True
+
+        self.emit(MapChangedEvent(map_name=target_name))
+        self.flush_events()
+        return new_map
+
+    def initialize_world(self, *, rebuild: bool = False) -> None:
+        """Run ``first_build_map()`` and ``first_spawn()`` respecting readiness flags."""
+        if rebuild:
+            self.map_ready = False
+            self.spawn_ready = False
+            self.entities.clear()
+            self._last_fog_signatures.clear()
+            self.last_fog_diffs.clear()
+            if self.selection is not None:
+                self.selection.clear()
+
+        if not self.map_ready:
+            self.first_build_map()
+            if self.maps:
+                self.map_ready = True
+
+        if self.map_ready and not self.spawn_ready:
+            self.first_spawn()
+            self.spawn_ready = True
+
+    def first_build_map(self) -> None:
+        """Override in subclasses to construct initial map(s) via ``self.build_map(...)``."""
+
+    def first_spawn(self) -> None:
+        """Override in subclasses to populate initial entities via ``self.spawn(...)``."""
+
+    # ------------------------------------------------------------------ #
+    #  Entity Lifecycle & Simulation Step
+    # ------------------------------------------------------------------ #
 
     def spawn(self, entity: Any) -> Any:
         """Register an entity in the world and return it."""
@@ -36,258 +190,28 @@ class TileWorld(World):
         return entity
 
     def despawn(self, entity_id: str) -> None:
-        """Remove an entity from selection and unregister it from the world."""
-        self.selection.remove(entity_id)
+        """Remove an entity from selection (if enabled) and unregister it from the world."""
+        if self.selection is not None:
+            self.selection.remove(entity_id)
         self.entities.remove(entity_id)
 
-    def query_path(
-        self,
-        start: tuple[int, int],
-        goal: tuple[int, int],
-        *,
-        domain: str = 'ground',
-        solver: GridPathfinderA | None = None,
-        fog: Any = None,
-        ignore_entity_id: str | None = None,
-        respect_entities: bool = True,
-        min_step_cost: float = 1.0,
-    ) -> PathResult:
-        """Compute a full ``PathResult`` considering map terrain, domain, and blocking entities."""
-        if self.pathfinder is None:
-            return PathResult()
-        return self.pathfinder.find_path(
-            start,
-            goal,
-            domain=domain,
-            solver=solver,
-            fog=fog,
-            ignore_entity_id=ignore_entity_id,
-            respect_entities=respect_entities,
-            min_step_cost=min_step_cost,
-        )
-
-    def find_path(
-        self,
-        start: tuple[int, int],
-        goal: tuple[int, int],
-        *,
-        domain: str = 'ground',
-        solver: GridPathfinderA | None = None,
-        fog: Any = None,
-        ignore_entity_id: str | None = None,
-        respect_entities: bool = True,
-    ) -> list[tuple[int, int]]:
-        """Convenience wrapper returning only the ordered coordinate list."""
-        return self.query_path(
-            start,
-            goal,
-            domain=domain,
-            solver=solver,
-            fog=fog,
-            ignore_entity_id=ignore_entity_id,
-            respect_entities=respect_entities,
-        ).path
-
-    
-
-    def allocate_group_targets(
-        self,
-        target: tuple[int, int],
-        count: int,
-        *,
-        domain: str = 'ground',
-        fog: Any = None,
-        ignore_ids: set[str] | None = None,
-    ) -> list[tuple[int, int]]:
-        """Find ``count`` nearest passable, unreserved cells around ``target`` via BFS."""
-        if not (count > 0):
-            return list()
-
-        tr, tc = target
-        picked: list[tuple[int, int]] = list()
-        visited: set[tuple[int, int]] = {(tr, tc)}
-        queue = deque([(tr, tc)])
-
-        while queue and len(picked) != count:
-            r, c = queue.popleft()
-            if self.map.in_bounds(r, c):
-                is_unexplored = (
-                    fog is not None
-                    and int(fog[r, c]) == getattr(self.map, 'FOG_UNEXPLORED', 0)
-                )
-                passable = is_unexplored or self.map.is_passable(r, c, domain=domain)
-                occupied = any(
-                    o.entity_id not in (ignore_ids or set())
-                    and not getattr(o, 'is_moving', False)
-                    and not getattr(o, 'is_effect', False)
-                    for o in self.entities.at_cell(r, c)
-                )
-                if passable and not occupied:
-                    picked.append((r, c))
-
-            for dr in (-1, 0, 1):
-                for dc in (-1, 0, 1):
-                    if dr == 0 and dc == 0:
-                        continue
-                    nxt = (r + dr, c + dc)
-                    if nxt not in visited and self.map.in_bounds(*nxt):
-                        visited.add(nxt)
-                        queue.append(nxt)
-
-        return picked
-
-    def move_units_to(
-        self,
-        units: list[Any],
-        target: tuple[int, int],
-        *,
-        fog: Any = None,
-        sync_speed: bool = False,
-        on_arrive: Callable[[Any], None] | None = None,
-    ) -> tuple[int, set[tuple[int, int]]]:
-        """Command a squad of units to move toward ``target`` with automatic goal spreading."""
-        if not units:
-            return 0, set()
-
-        first_unit, *_ = units
-        primary_domain = getattr(first_unit, 'movement_domain', 'ground')
-        unit_ids = {u.entity_id for u in units}
-
-        goals = self.allocate_group_targets(
-            target,
-            len(units),
-            domain=primary_domain,
-            fog=fog,
-            ignore_ids=unit_ids,
-        )
-
-        squad_speed = min(u.speed for u in units) if sync_speed else None
-        all_visited: set[tuple[int, int]] = set()
-        moved = 0
-
-        for unit, dest in zip(units, goals):
-            res = self.query_path(
-                unit.cell,
-                dest,
-                domain=getattr(unit, 'movement_domain', 'ground'),
-                fog=fog,
-                ignore_entity_id=unit.entity_id,
-            )
-            if res.visited:
-                all_visited.update(res.visited)
-            if not res.found:
-                continue
-            if squad_speed is not None:
-                unit.speed = squad_speed
-            unit.move_along(res.path, goal_cell=dest, on_arrive=on_arrive)
-            moved += 1
-
-        return moved, all_visited
-
-    def select_at_point(
-        self,
-        row: float,
-        col: float,
-        *,
-        team_id: int | None = None,
-        clear_if_empty: bool = False,
-    ) -> str | None:
-        """Select the top-most ``selectable`` entity at ``(row, col)``."""
-        cr, cc = int(row), int(col)
-        candidates = self.entities.query_rect(cr - 1, cc - 1, cr + 1, cc + 1)
-        for obj in reversed(candidates):
-            if getattr(obj, 'is_effect', False) or getattr(obj, 'destroyed', False):
-                continue
-            if not getattr(obj, 'selectable', True):
-                continue
-            if team_id is not None and getattr(obj, 'team_id', 0) != team_id:
-                continue
-            if not (abs(obj.row - cr) > 0.65 or abs(obj.col - cc) > 0.65):
-                self.selection.select_one(obj.entity_id)
-                return obj.entity_id
-
-        if clear_if_empty:
-            self.selection.clear()
-        return None
-
-    def move_selected_to(
-        self,
-        target: tuple[int, int],
-        *,
-        team_id: int | None = None,
-        fog: Any = None,
-        sync_speed: bool = False,
-        on_arrive: Callable[[Any], None] | None = None,
-    ) -> Any:
-        """Command all currently selected entities to move toward ``target``."""
-        units: list[Any] = list()
-        for eid in self.selection.selected_ids:
-            ent = self.entities.get(eid)
-            if ent is None or getattr(ent, 'destroyed', False):
-                continue
-            if team_id is not None and getattr(ent, 'team_id', 0) != team_id:
-                continue
-            units.append(ent)
-
-        if not units:
-            return 0, set()
-
-        return self.move_units_to(
-            units,
-            target,
-            fog=fog,
-            sync_speed=sync_speed,
-            on_arrive=on_arrive,
-        )
-
-
-
-    def select_in_world_rect(
-        self,
-        r0: float,
-        c0: float,
-        r1: float,
-        c1: float,
-        *,
-        team_id: int | None = 1,
-        additive: bool = False,
-    ) -> list[str]:
-        """Select ``group_selectable`` entities within a world-space bounding box."""
-        min_r, max_r = min(r0, r1), max(r0, r1)
-        min_c, max_c = min(c0, c1), max(c0, c1)
-
-        candidates = self.entities.query_rect(
-            int(min_r) - 1,
-            int(min_c) - 1,
-            int(max_r) + 1,
-            int(max_c) + 1,
-        )
-        matched_ids: list[str] = list()
-        for obj in candidates:
-            if getattr(obj, 'is_effect', False) or getattr(obj, 'destroyed', False):
-                continue
-            if not getattr(obj, 'selectable', True):
-                continue
-            if not getattr(obj, 'group_selectable', True):
-                continue
-            if team_id is not None and getattr(obj, 'team_id', 0) != team_id:
-                continue
-            if min_r <= obj.row <= max_r and min_c <= obj.col <= max_c:
-                matched_ids.append(obj.entity_id)
-
-        self.selection.select_many(matched_ids, additive=additive)
-        return matched_ids
+    def tick(self, dt: float) -> None:
+        """Advance world simulation only after map and initial spawn are ready."""
+        if not (self.map_ready and self.spawn_ready):
+            return
+        super().tick(dt)
 
     def _update_team_fog(self) -> None:
         """Recompute per-team Fog of War only when unit cells or vision radii change."""
-        if not getattr(self.map, 'fog_enabled', False):
+        if not self.maps or not getattr(self.map, 'fog_enabled', False):
             return
 
+        tmap = self.map
         sources_by_team: dict[int | str, list[tuple[int, int, int]]] = {
-            tid: list() for tid in self.map.fog_layers.keys()
+            tid: list() for tid in tmap.fog_layers.keys()
         }
         sig_by_team: dict[int | str, list[tuple[str, int, int, int]]] = {
-            tid: list() for tid in self.map.fog_layers.keys()
+            tid: list() for tid in tmap.fog_layers.keys()
         }
 
         for entity in self.entities:
@@ -303,21 +227,19 @@ class TileWorld(World):
             sources_by_team.setdefault(team_key, list()).append((r, c, radius))
             sig_by_team.setdefault(team_key, list()).append((entity.entity_id, r, c, radius))
 
-        prev_sigs = getattr(self, '_last_fog_signatures', {})
         next_sigs: dict[int | str, tuple[Any, ...]] = {}
         diffs: dict[int | str, set[tuple[int, int]]] = {}
 
         for team_key, sources in sources_by_team.items():
             cur_sig = tuple(sorted(sig_by_team.get(team_key, list())))
             next_sigs[team_key] = cur_sig
-            if prev_sigs.get(team_key) == cur_sig:
+            if self._last_fog_signatures.get(team_key) == cur_sig:
                 continue
-            changed, _ = self.map.update_fog(sources, team=team_key)
+            changed, _ = tmap.update_fog(sources, team=team_key)
             diffs[team_key] = changed
 
         self._last_fog_signatures = next_sigs
         self.last_fog_diffs = diffs
-
 
     def update(self, dt: float) -> None:
         """Advance hazards, update entities, sync spatial index, prune dead, and update fog."""

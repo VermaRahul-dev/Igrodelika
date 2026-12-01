@@ -940,6 +940,41 @@ class AssetManager:
         )
         callback(tex)
 
+
+    # ------------------------------------------------------------------ #
+    #  TileMaps & Tilesets
+    # ------------------------------------------------------------------ #
+
+    def load_tileset(
+        self,
+        name: str | Path,
+        scope: CacheScope = CacheScope.LOCAL,
+        force: bool = False,
+    ) -> dict[str, Any]:
+        """Загрузить YAML/JSON-тайлсет по имени из папки 'tilesets' или вернуть из кэша."""
+        key = str(name).strip()
+        if not force:
+            cached = self.cache.get('tilesets', key)
+            if cached is not None:
+                return cached.value
+        raw = self.load_data('tilesets', name, scope=scope, force=force)
+        return raw.get('tileset', raw) if isinstance(raw, dict) else {}
+
+    def load_map_spec(
+        self,
+        name: str | Path,
+        scope: CacheScope = CacheScope.LOCAL,
+        force: bool = False,
+    ) -> dict[str, Any]:
+        """Загрузить YAML/JSON-описание карты по имени из папки 'maps' или вернуть из кэша."""
+        key = str(name).strip()
+        if not force:
+            cached = self.cache.get('maps', key)
+            if cached is not None:
+                return cached.value
+        raw = self.load_data('maps', name, scope=scope, force=force)
+        return raw.get('map', raw) if isinstance(raw, dict) else {}
+
 __all__ = [
     'AssetManager',
 ]

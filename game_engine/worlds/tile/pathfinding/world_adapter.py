@@ -64,14 +64,24 @@ class WorldPathfinder:
 
     def __init__(
         self,
-        tile_map: PathfindingGridA,
+        map_or_world: Any,
         entities: EntityRegistry,
         default_solver: GridPathfinderA,
     ) -> None:
-        """Initialize the pathfinder with a map, entity index, and default algorithm."""
-        self._map = tile_map
+        """Initialize with a TileMap, a TileWorld (tracks active map), or a map getter."""
+        self._source = map_or_world
         self._entities = entities
         self.solver = default_solver
+
+    def _resolve_map(self, override_map: PathfindingGridA | None = None) -> PathfindingGridA:
+        if override_map is not None:
+            return override_map
+        if callable(self._source):
+            return self._source()
+        # Если передан TileWorld — всегда берем актуальную активную карту
+        if hasattr(self._source, 'map'):
+            return self._source.map
+        return self._source
 
     def find_path(
         self,
@@ -84,11 +94,13 @@ class WorldPathfinder:
         ignore_entity_id: str | None = None,
         respect_entities: bool = True,
         min_step_cost: float = 1.0,
+        tile_map: PathfindingGridA | None = None,
     ) -> PathResult:
         """Compute a ``PathResult`` from ``start`` to ``goal`` considering map and entities."""
         active_solver = solver or self.solver
+        active_map = self._resolve_map(tile_map)
         grid_view = WorldGridView(
-            self._map,
+            active_map,
             self._entities,
             domain=domain,
             ignore_entity_id=ignore_entity_id,

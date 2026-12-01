@@ -5,14 +5,14 @@ from typing import Any
 
 from .asset_cache import AssetCache, CacheScope
 from .bundle_context import BundleContext, BundleSectionHandler
-from .handlers import AnimationSectionHandler, TextureSectionHandler
+from .handlers import AnimationSectionHandler, TextureSectionHandler, MapSectionHandler,TilesetSectionHandler
 from .io.asset_io import AssetIO
 
 
 class BundleLoader:
     """Orchestrates bundle manifest loading by delegating sections to registered handlers."""
 
-    DEFAULT_MANIFEST_KINDS: tuple[str, ...] = ('textures', 'animations', 'images', 'styles')
+    DEFAULT_MANIFEST_KINDS: tuple[str, ...] = ('textures', 'animations', 'images', 'styles', 'maps', 'tilesets')
 
     def __init__(
         self,
@@ -28,6 +28,9 @@ class BundleLoader:
         default_handlers = handlers if handlers is not None else [
             TextureSectionHandler(),
             AnimationSectionHandler(),
+            TilesetSectionHandler(),
+            MapSectionHandler(),
+        
         ]
         for h in default_handlers:
             self.register_handler(h)

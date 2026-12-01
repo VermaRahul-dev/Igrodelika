@@ -1,0 +1,185 @@
+# ==============================================================================
+# ЭТАЛОННЫЙ ФОРМАТ КАРТЫ (YAML -> dict -> TileWorld)
+# Фиксирует все поддерживаемые поля TileMap, LayerRule, VisualCompiler и Entities
+# ==============================================================================
+
+map:
+  name: "overworld"                 # Уникальное имя карты в world.maps
+  rows: 16                          # Высота карты в клетках (Y / row)
+  cols: 20                          # Ширина карты в клетках (X / col)
+  fog_enabled: true                 # Включить 3-состояния тумана войны (0=unexplored, 1=explored, 2=visible)
+  hazards_enabled: true             # Включить сетки опасных зон (hazard_type, hazard_ttl, hazard_power)
+  default_move_cost: 1.0            # Базовая стоимость прохода для домена 'ground' (null = не создавать ground)
+
+  # Дополнительные домены передвижения (помимо 'ground')
+  movement_domains:
+    naval: 1.0                      # По умолчанию вода проходима для кораблей за 1.0
+    air: 1.0                        # Воздух проходим за 1.0
+
+  # ----------------------------------------------------------------------------
+  # 1. ВИЗУАЛЬНЫЕ СЛОИ (рендерятся в порядке возрастания z_index)
+  #    Если z_index >= roof_z_threshold (по умолчанию 10), слой рисуется ПОВЕРХ юнитов
+  # ----------------------------------------------------------------------------
+  layers:
+    ground:
+      z_index: 0
+      dtype: "uint16"               # uint8 / uint16
+      default: 1                    # Значение заполнения по умолчанию
+      domain: "ground"              # Домен, для которого действуют cost из этого слоя
+      blocks_move: false            # Глобальная блокировка всего слоя (опционально)
+      blocks_vision: false          # Глобальная блокировка обзора всего слоя (опционально)
+
+      # Тайлсет: объединяет визуал (для TileMapView) и физику (для LayerRule)
+      tileset:
+        1:
+          asset: "tile_grass"       # Строковый ключ ассета из AssetManager
+          cost: 1.0                 # Обычная стоимость движения
+        2:
+          asset: "tile_road"
+          cost: 0.6                 # Ускоряет юнитов (speed / 0.6)
+        3:
+          asset: "tile_swamp"
+          cost: 2.5                 # Замедляет юнитов (speed / 2.5)
+        4:
+          # Вариант со сложным визуалом (поддерживает все ключи compile_visual_stack)
+          asset: "tile_water_anim"
+          tint: [0.85, 0.95, 1.0, 1.0]
+          scale: 1.0
+          offset: [0.0, 0.0]
+          blocks_move: true         # Блокирует 'ground' (в get_move_cost вернет inf)
+        5:
+          # Вариант с простой сплошной заливкой RGBA (как в Сапере)
+          color: [0.35, 0.32, 0.28, 1.0]
+          cost: 1.2
+
+      # Переопределение стоимости для других доменов на конкретных клетках/прямоугольниках
+      domain_overrides:
+        naval:
+          default: .inf             # По умолчанию корабли не плавают по суше
+          rects:
+            - { r0: 10, c0: 0, r1: 15, c1: 19, cost: 1.0 }  # Река внизу карты проходима для флота
+
+      # Сетка тайлов (rows x cols) или компактные примитивы заполнения
+      fill_rects:
+        - { r0: 10, c0: 0, r1: 15, c1: 19, value: 4 }       # Залить реку водой (tid=4)
+      grid:
+        - [1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+        - [1, 1, 2, 1, 3, 3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+        # ... остальные строки (если grid не задан, используется default + fill_rects)
+
+    objects:
+      z_index: 1
+      default: 0                    # 0 = пустая клетка (не рисуется и не блокирует)
+      domain: "ground"
+      tileset:
+        10:
+          asset: "bush_green"
+          cost: 1.5                 # Можно пройти, но медленнее; обзор НЕ блокирует
+        11:
+          asset: "stone_wall"
+          blocks_move: true         # Стена: нельзя пройти
+          blocks_vision: true       # И нельзя видеть сквозь нее (Bresenham LOS)
+        12:
+          # Многослойный композитный тайл (например, пол + ковер/руна сверху)
+          layers:
+            - { asset: "stone_floor" }
+            - { asset: "magic_rune", scale: 0.75, offset: [0.0, 2.0] }
+          cost: 0.8
+      cells:                        # Точечная расстановка без описания всей матрицы grid
+        - { row: 4, col: 6, value: 11 }
+        - { row: 4, col: 7, value: 11 }
+        - { row: 5, col: 6, value: 10 }
+
+    roofs:
+      z_index: 10                   # >= roof_z_threshold (10): рендерится ПОВЕРХ персонажей
+      default: 0
+      tileset:
+        20:
+          asset: "tavern_roof"
+          tint: [1.0, 1.0, 1.0, 0.9]
+      fill_rects:
+        - { r0: 2, c0: 12, r1: 5, c1: 16, value: 20 }
+
+  # ----------------------------------------------------------------------------
+  # 2. СЛОИ ДАННЫХ СИМУЛЯЦИИ (не рендерятся напрямую, влияют на физику/проекцию)
+  # ----------------------------------------------------------------------------
+  data_layers:
+    height:                         # Уровни высоты (влияют на elevation_step_px и клифы)
+      dtype: "uint8"
+      default: 0
+      fill_rects:
+        - { r0: 1, c0: 1, r1: 4, c1: 4, value: 1 }          # Возвышенность высотой 1
+
+  # ----------------------------------------------------------------------------
+  # 3. БИТОВЫЕ МАСКИ (8 клеток на 1 байт)
+  # ----------------------------------------------------------------------------
+  bit_layers:
+    ramps:                          # Пандусы: разрешают переход между разными уровнями height
+      cells:
+        - [4, 2]
+    air_collision:                  # Бесполетные зоны (блокируют domain: 'air')
+      rects:
+        - { r0: 0, c0: 18, r1: 3, c1: 19, value: true }
+
+  # ----------------------------------------------------------------------------
+  # 4. НАЧАЛЬНЫЕ ОПАСНЫЕ ЗОНЫ (если hazards_enabled: true)
+  # ----------------------------------------------------------------------------
+  hazards:
+    - r0: 7
+      c0: 8
+      r1: 9
+      c1: 10
+      hazard_type: 2                # 1=POISON, 2=FIRE, 3=SMOKE, 4=ACID
+      ttl: 120                      # Время жизни в тиках/секундах (0..255)
+      power: 200                    # Интенсивность урона и альфа-канала (1..255)
+
+  # ----------------------------------------------------------------------------
+  # 5. НАЧАЛЬНЫЙ СПАВН СУЩНОСТЕЙ (для first_spawn -> TileGameObject)
+  # ----------------------------------------------------------------------------
+  entities:
+    - entity_id: "mine_gold_1"
+      kind: "gold_mine"
+      entity_type: "resource"       # unit | building | resource | item | decoration | effect
+      row: 8.0
+      col: 14.0
+      team: "neutral"
+      team_id: 0
+      footprint: [2, 2]             # Размер в клетках (rows, cols)
+      blocks_cell: true
+      selectable: true
+      group_selectable: false
+      assets:
+        idle: "building_gold_mine"
+        depleted: "building_gold_mine_empty"
+      initial_state: "idle"
+      props:                        # Попадут в _TrackedProps (авто-трекинг изменений для UI)
+        gold_left: 5000
+
+    - entity_id: "worker_1"
+      kind: "worker"
+      entity_type: "unit"
+      row: 3.0
+      col: 2.0
+      team: "team_1"
+      team_id: 1
+      movement_domain: "ground"     # ground | naval | submarine | air
+      speed: 4.5
+      scale: 0.85
+      vision_radius: 6              # Радиус обзора для тумана войны
+      facing_mode: "directional_clips" # none | flip_x | rotate | flip_tilt | directional_clips
+      anim_prefix: "walk"
+      idle_prefix: "idle"
+      auto_replan: true
+      path_algo: "astar"            # astar | bfs | dijkstra | greedy
+      path_diagonal: true
+      allow_unexplored: true
+      use_fog_for_path: true
+      pass_through_allies: false
+      assets:
+        idle_down: "worker_idle_down"
+        walk_down: "worker_walk_down"
+        walk_right: "worker_walk_right"
+      props:
+        hp: 100
+        max_hp: 100
+        cargo: 0

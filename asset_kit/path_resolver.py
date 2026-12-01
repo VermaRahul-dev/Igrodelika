@@ -22,6 +22,8 @@ class AssetPathResolver:
         'animations': ('.anim', '.json', '.txt'),
         'levels':     ('.json', '.lvl', '.map', '.txt'),
         'lang':       ('.json', '.lang', '.txt'),
+        'tilesets':    ('.tileset', '.json', 'txt'),
+        'tilemaps':    ('.tilemap', '.json', 'txt'),
         # UI & theming
         'themes':     ('.theme', '.json', '.txt'),
         'styles':     ('.style', '.json', '.txt'),

@@ -146,7 +146,41 @@ def compile_visual_entry(
     preferred_size: int | None = None,
     auto_play: bool = True,
 ) -> CanvasLayerPlayer:
-    """Compile a color tuple, asset name, dict spec, or Texture into a ``CanvasLayerPlayer``."""
+    """Compile a declarative visual specification into a ``CanvasLayerPlayer``.
+
+    Translates any supported asset, color, or animation definition into a uniform
+    playback object ready for rendering in ``TileMapView``.
+
+    Supported input formats for ``item``:
+        * **Solid RGB/RGBA sequence**: ``(0.68, 0.74, 0.80, 1.0)`` or ``[1.0, 0.0, 0.0]``.
+          Produces a solid-color player (``is_solid_color=True``) without a texture.
+        * **Tinted pair**: ``('mdi:flag', (0.88, 0.16, 0.16, 1.0))`` — combines an
+          asset identifier with an RGBA tint multiplier.
+        * **Asset identifier string**: ``'grass_01'``, ``'atlas:tile_01'``,
+          ``'mdi:bomb'``, or a registered animation clip name (e.g. ``'explosion'``).
+        * **Configuration dictionary**: Supports keys ``asset`` / ``source`` / ``clip``
+          / ``animation``, ``color`` / ``tint``, ``frames``, ``fps``, ``frame_duration``,
+          ``frame_durations``, ``loop``, ``loop_count``, ``on_complete``, ``offset``,
+          and ``scale``. If ``color``/``tint`` is provided without an asset source,
+          compiles into a solid-color player.
+        * **Direct Texture object**: A pre-loaded Kivy or ``asset_kit.Texture`` instance.
+
+    Resolution priority for string sources:
+        1. Blank string -> returns a solid-color player if ``color``/``tint`` was set
+           in a dict, otherwise returns a hidden player (``visible=False``).
+        2. Registered animation clip in ``AssetManager`` (``mgr.has_animation``).
+        3. Static texture, atlas sub-region, or rendered MDI glyph (``mgr.resolve_visual``).
+
+    Args:
+        item: Raw visual definition from a tileset, entity state map, or UI style.
+        preferred_size: Optional target pixel size hint used when rasterizing vector
+            glyphs (e.g., ``mdi:*`` icons).
+        auto_play: Whether animated clips should begin playing immediately upon creation.
+
+    Returns:
+        A configured ``CanvasLayerPlayer`` instance holding resolved textures,
+        tint RGBA values, transform offsets, and animation playback state.
+    """
     # 1. Solid RGBA/RGB color tuple (e.g., for Minesweeper cells)
     if (
         isinstance(item, (tuple, list))
@@ -165,7 +199,7 @@ def compile_visual_entry(
     scale = 1.0
 
     if isinstance(item, dict):
-        src = item.get('asset') or item.get('source') or item.get('clip') or ''
+        src = item.get('asset') or item.get('source') or item.get('clip') or item.get('animation') or ''
         if 'color' in item or 'tint' in item:
             rgba = norm_rgba(item.get('color') or item.get('tint'))
         if 'loop_count' in item:
@@ -176,6 +210,8 @@ def compile_visual_entry(
             complete_act = str(item['on_complete'])
         if 'frame_duration' in item:
             dur = float(item['frame_duration'])
+        elif 'fps' in item and float(item['fps']) > 0:
+            dur = 1.0 / float(item['fps'])
         if 'frame_durations' in item:
             frame_durs = list(item['frame_durations'])
         if 'offset' in item:
@@ -183,16 +219,39 @@ def compile_visual_entry(
             offset = (float(ox), float(oy))
         if 'scale' in item:
             scale = float(item['scale'])
+
+        # Поддержка inline-списка кадров прямо в словаре тайла (например, frames: [water_01, water_02])
+        if not src and 'frames' in item and item['frames']:
+            compiled = compile_frame_list(item['frames'])
+            return CanvasLayerPlayer(
+                frames=compiled,
+                base_rgba=rgba,
+                loop_count=loops,
+                on_complete=complete_act,
+                default_dur=dur,
+                frame_durations=frame_durs,
+                offset=offset,
+                scale=scale,
+                playing=bool(compiled and auto_play),
+            )
+
     elif isinstance(item, (tuple, list)) and len(item) == 2:
         src, raw_col = item
         rgba = norm_rgba(raw_col)
 
     mgr = AssetManager.default()
 
-    # 2. Animated clip lookup in AssetManager
+    # 2. Animated clip lookup or solid color dict
     if isinstance(src, str):
         key = src.strip()
         if not key:
+            if isinstance(item, dict) and ('color' in item or 'tint' in item):
+                return CanvasLayerPlayer(
+                    base_rgba=rgba,
+                    is_solid_color=True,
+                    offset=offset,
+                    scale=scale,
+                )
             return CanvasLayerPlayer(visible=False)
 
         if mgr is not None and mgr.has_animation(key):
@@ -241,6 +300,7 @@ def compile_visual_entry(
         offset=offset,
         scale=scale,
     )
+
 
 
 def compile_visual_stack(

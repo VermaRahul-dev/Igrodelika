@@ -7,9 +7,38 @@ if TYPE_CHECKING:
     from game_engine.world import World
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class WorldEvent:
     """Base immutable event emitted during a simulation tick."""
+
+    target_team: int | str | None = None
+
+
+@dataclass(frozen=True, kw_only=True)
+class EntitySpawnedEvent(WorldEvent):
+    entity_id: str = ''
+
+
+@dataclass(frozen=True, kw_only=True)
+class EntityDespawnedEvent(WorldEvent):
+    entity_id: str = ''
+
+
+@dataclass(frozen=True, kw_only=True)
+class FogUpdatedEvent(WorldEvent):
+    team: int | str = 1
+
+
+@dataclass(frozen=True, kw_only=True)
+class SelectionChangedEvent(WorldEvent):
+    selected_ids: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, kw_only=True)
+class TileChangedEvent(WorldEvent):
+    layer: str = ''
+    row: int = 0
+    col: int = 0
 
 
 class EntityProtocol(Protocol):
