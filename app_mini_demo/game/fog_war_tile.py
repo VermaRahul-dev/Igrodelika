@@ -178,7 +178,9 @@ class StrategyMapDemoApp(App):
         self.game_map = TileMapView(
             world=self.world,
             cell_size=44,
-            spacing=1,
+            spacing=0,
+            show_grid=True,
+            grid_color=(0.0, 0.0, 0.0, 0.25),
             min_zoom=0.45,
             max_zoom=2.5,
             background_color=(0.06, 0.08, 0.10, 1.0),
@@ -445,9 +447,8 @@ class StrategyMapDemoApp(App):
         self.squad_btn.text = f'Squad: {"Sync" if self._squad_sync_speed else "Indiv"}'
 
     def _on_toggle_grid(self) -> None:
-        has_grid = float(self.game_map.spacing) > 0
-        self.game_map.spacing = 0 if has_grid else dp(1)
-        self.grid_btn.text = f'Grid: {"OFF" if has_grid else "ON"}'
+        self.game_map.show_grid = not self.game_map.show_grid
+        self.grid_btn.text = f'Grid: {"ON" if self.game_map.show_grid else "OFF"}'
 
     def _on_toggle_visited(self) -> None:
         self._show_visited = not self._show_visited

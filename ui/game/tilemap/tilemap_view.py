@@ -7,7 +7,8 @@ from kivy.graphics import (
     Rectangle, Rotate,
 )
 from kivy.properties import (
-    BooleanProperty, ListProperty, NumericProperty, ObjectProperty, OptionProperty,
+    BooleanProperty, ListProperty, NumericProperty, ObjectProperty, 
+    OptionProperty, ColorProperty
 )
 
 from game_engine.hazards import HAZARD_ACID, HAZARD_FIRE, HAZARD_NONE, HAZARD_POISON, HAZARD_SMOKE
@@ -42,6 +43,8 @@ class TileMapView(BaseMapView):
     viewer_team = ObjectProperty(1, allownone=True)
 
     show_route = ListProperty([])
+    show_grid = BooleanProperty(False)
+    grid_color =  ListProperty((0.0, 0.0, 0.0, 0.25))
 
     selection_ring_color = ListProperty((0.25, 0.85, 0.35, 0.85))
     fog_unexplored_color = ListProperty((0.04, 0.05, 0.07, 1.0))
@@ -54,6 +57,7 @@ class TileMapView(BaseMapView):
         self._hazard_colors: dict[int, tuple[float, float, float]] = dict(DEFAULT_HAZARD_COLORS)
 
         self._terrain_dirty = True
+        self._grid_dirty = True
         self._entities_dirty = True
         self._roof_dirty = True
         self._fog_dirty = True
@@ -65,12 +69,14 @@ class TileMapView(BaseMapView):
         super().__init__(**kwargs)
 
         self._terrain_group = InstructionGroup()
+        self._grid_group = InstructionGroup()
         self._entities_group = InstructionGroup()
         self._roof_group = InstructionGroup()
         self._fog_group = InstructionGroup()
         self._overlay_group = InstructionGroup()
 
         self.canvas.add(self._terrain_group)
+        self.canvas.add(self._grid_group)
         self.canvas.add(self._entities_group)
         self.canvas.add(self._roof_group)
         self.canvas.add(self._fog_group)
@@ -88,6 +94,8 @@ class TileMapView(BaseMapView):
             camera_x=lambda *_: self._invalidate_geometry(),
             camera_y=lambda *_: self._invalidate_geometry(),
             zoom=lambda *_: self._invalidate_geometry(),
+            show_grid=lambda *_: self._invalidate_grid(),
+            grid_color=lambda *_: self._invalidate_grid(),
         )
 
         if self.world is not None:
@@ -122,6 +130,10 @@ class TileMapView(BaseMapView):
     def _invalidate_overlay(self) -> None:
         self._overlay_dirty = True
         self._dirty_render = True
+
+    def _invalidate_grid(self) -> None:
+        self._grid_dirty = True
+        self.request_redraw()
 
     def _invalidate_geometry(self) -> None:
         tmap = self.active_map
@@ -159,6 +171,7 @@ class TileMapView(BaseMapView):
             self._roof_dirty = True
             self._fog_dirty = True
             self._dirty_render = True
+            self._grid_dirty = True
 
     # ------------------------------------------------------------------ #
     #  Map / viewport changes
@@ -221,6 +234,7 @@ class TileMapView(BaseMapView):
     def _on_map_geometry_changed(self, *_args: Any) -> None:
         self._tile_players_cache.clear()
         self._built_terrain_bounds = None
+        self._grid_dirty = True
         self._fit_camera_if_needed()
         self.request_redraw()
 
@@ -494,6 +508,7 @@ class TileMapView(BaseMapView):
         tmap = self.active_map
         if tmap is None:
             self._terrain_group.clear()
+            self._grid_group.clear()
             self._entities_group.clear()
             self._roof_group.clear()
             self._fog_group.clear()
@@ -503,6 +518,7 @@ class TileMapView(BaseMapView):
         bounds = self._compute_visible_bounds(tmap)
         if bounds is None:
             self._terrain_group.clear()
+            self._grid_group.clear()
             self._entities_group.clear()
             self._roof_group.clear()
             self._fog_group.clear()
@@ -549,6 +565,10 @@ class TileMapView(BaseMapView):
             )
             self._terrain_dirty = False
 
+        if self._grid_dirty:
+            self._rebuild_grid(tmap, min_r, min_c, max_r, max_c)
+            self._grid_dirty = False
+
         if self._entities_dirty:
             self._rebuild_entities(tmap, sub_entities, surface_entities, air_entities)
             self._entities_dirty = False
@@ -564,6 +584,7 @@ class TileMapView(BaseMapView):
         if self._overlay_dirty:
             self._rebuild_overlay(tmap, surface_entities, air_entities)
             self._overlay_dirty = False
+
 
     # ------------------------------------------------------------------ #
     #  Terrain, Roof & Fog builders
@@ -973,3 +994,72 @@ class TileMapView(BaseMapView):
             if len(pts) >= 4:
                 self._overlay_group.add(Color(1, 1, 1, 0.85))
                 self._overlay_group.add(Line(points=pts, width=1.5))
+
+
+    def _rebuild_grid(
+        self,
+        tmap: TileMap,
+        min_r: int,
+        min_c: int,
+        max_r: int,
+        max_c: int,
+    ) -> None:
+        self._grid_group.clear()
+        if not self.show_grid:
+            return
+
+        csize = float(self.cell_size)
+        step = csize + float(self.spacing)
+        vertices: list[float] = []
+        indices: list[int] = []
+        v_idx = 0
+
+        if self.projection == 'ortho':
+            total_rows = tmap.rows
+            x0 = min_c * step
+            x1 = max_c * step + csize
+            # Верхняя и нижняя Y-границы для строк [min_r .. max_r]
+            y_top = (total_rows - 1 - min_r) * step + csize
+            y_bot = (total_rows - 1 - max_r) * step
+
+            # Горизонтальные линии границ ячеек
+            for r in range(min_r, max_r + 1):
+                y_cell_bot = (total_rows - 1 - r) * step
+                y_cell_top = y_cell_bot + csize
+                for y in (y_cell_top, y_cell_bot):
+                    vertices.extend((x0, y, 0.0, 0.0, x1, y, 0.0, 0.0))
+                    indices.extend((v_idx, v_idx + 1))
+                    v_idx += 2
+
+            # Вертикальные линии границ ячеек
+            for c in range(min_c, max_c + 1):
+                x_left = c * step
+                x_right = x_left + csize
+                for x in (x_left, x_right):
+                    vertices.extend((x, y_bot, 0.0, 0.0, x, y_top, 0.0, 0.0))
+                    indices.extend((v_idx, v_idx + 1))
+                    v_idx += 2
+        else:
+            # Изометрия: контур ромба для каждой видимой ячейки
+            hw = csize * 0.5
+            hh = csize * 0.25
+            for r in range(min_r, max_r + 1):
+                for c in range(min_c, max_c + 1):
+                    px, py = self.world_to_canvas_px(r, c, elevation=0)
+                    cx, cy = px + hw, py + hh
+                    pts = (
+                        (cx, cy + hh),
+                        (cx + hw, cy),
+                        (cx, cy - hh),
+                        (cx - hw, cy),
+                    )
+                    for i in range(4):
+                        x_a, y_a = pts[i]
+                        x_b, y_b = pts[(i + 1) % 4]
+                        vertices.extend((x_a, y_a, 0.0, 0.0, x_b, y_b, 0.0, 0.0))
+                        indices.extend((v_idx, v_idx + 1))
+                        v_idx += 2
+
+        if vertices:
+            self._grid_group.add(Color(*self.grid_color))
+            self._grid_group.add(Mesh(vertices=vertices, indices=indices, mode='lines'))
