@@ -7,7 +7,7 @@ import pytest
 from asset_kit.io.asset_io import AssetIO
 from asset_kit.io.backends import TextureBackend
 from asset_kit.path_resolver import AssetPathResolver
-from asset_kit.texture import Texture
+from asset_kit.types.texture import Texture
 
 
 @dataclass

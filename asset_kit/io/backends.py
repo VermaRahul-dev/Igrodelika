@@ -4,7 +4,7 @@ from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Any
 
-from ..texture import Texture
+from ..types.texture import Texture
 
 
 class TextureBackend(ABC):

@@ -8,7 +8,7 @@ from .io.asset_io import AssetIO
 from .localization import LocalizationStore
 from .path_resolver import AssetPathResolver
 from .screen_metrics import ScreenMetrics
-from .texture import Texture
+from .types.texture import Texture
 
 __all__ = [
     'AssetManager',

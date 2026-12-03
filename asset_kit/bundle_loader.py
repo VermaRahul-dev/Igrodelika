@@ -13,7 +13,7 @@ from .handlers import (
     TilesetSectionHandler,
 )
 from .io.asset_io import AssetIO
-from .texture import Texture
+from .types.texture import Texture
 
 
 class BundleLoader:

@@ -6,7 +6,7 @@ from typing import Any, Protocol
 
 from .asset_cache import CacheScope
 from .io.asset_io import AssetIO
-from .texture import Texture
+from .types.texture import Texture
 
 
 @dataclass

@@ -12,7 +12,7 @@ from kivy.core.audio import SoundLoader
 from kivy.core.image import Image as CoreImage
 
 from asset_kit.io.backends import FontBackend, GlyphBackend, SoundBackend, TextureBackend
-from asset_kit.texture import Texture
+from asset_kit.types.texture import Texture
 from kivy.core.text import LabelBase
 
 class KivyTextureBackend(TextureBackend):

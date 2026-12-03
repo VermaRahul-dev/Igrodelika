@@ -13,8 +13,9 @@ from .io.backends import FontBackend, GlyphBackend, SoundBackend, TextureBackend
 from .localization import LocalizationStore
 from .screen_metrics import ScreenMetrics
 from .path_resolver import AssetPathResolver
-from .texture import Texture
-from .sound_pool import SoundPool
+from .types.texture import Texture
+from .types.sound_pool import SoundPool
+from .types.model import Model, ModelPart
 
 _MDI_BARE_NAME_RE = re.compile(r'^[a-zA-Z][a-zA-Z0-9-]*$')
 
@@ -605,6 +606,100 @@ class AssetManager:
             allow_ambiguous=True,
         )
         return path
+
+
+    # ------------------------------------------------------------------ #
+    #  Audio (SFX & Music)
+    # ------------------------------------------------------------------ #
+    def load_model(
+        self,
+        target: str | Path,
+        *,
+        flip_v: bool = True,
+        scope: CacheScope = CacheScope.LOCAL,
+        force: bool = False,
+    ) -> Model:
+        """
+        Loads a 3D model (.obj + optional .mtl) from the `models/` folder,
+        loads its textures via `load_texture`, and caches the `Model` in `AssetCache`.
+        """
+        import numpy as np
+        from .types.mesh import Mesh, VertexFormat
+        from .types.model import Model, ModelPart
+        from syntax.parsers.obj_parser import ObjParser
+
+        key = str(target).strip()
+        if not force:
+            cached = self.cache.get('models', key)
+            if cached is not None:
+                return cached.value
+
+        obj_path = target if isinstance(target, Path) else self.resolve_path('models', target)
+        obj_text = obj_path.read_text(encoding='utf-8')
+
+        parsed = ObjParser.parse(obj_text, mtl_text=None, file_label=obj_path.name, flip_v=flip_v)
+
+        mtl_path: Path | None = None
+        if parsed.mtl_lib:
+            candidate = obj_path.parent / parsed.mtl_lib
+            if candidate.is_file():
+                mtl_path = candidate
+        if mtl_path is None:
+            sibling_mtl = obj_path.with_suffix('.mtl')
+            if sibling_mtl.is_file():
+                mtl_path = sibling_mtl
+
+        if mtl_path is not None:
+            mtl_text = mtl_path.read_text(encoding='utf-8')
+            parsed = ObjParser.parse(obj_text, mtl_text=mtl_text, file_label=obj_path.name, flip_v=flip_v)
+
+        parts: list[ModelPart] = []
+        for sub in parsed.submeshes:
+            vertices = np.asarray(sub.vertices, dtype=np.float32)
+            indices = np.asarray(sub.indices, dtype=np.uint16)
+            mesh = Mesh(
+                vertices=vertices,
+                indices=indices,
+                format=VertexFormat.POS3_NORM_UV,
+            )
+
+            tex: Texture | None = None
+            tex_name = sub.material.diffuse_map
+            if tex_name:
+                local_tex = obj_path.parent / tex_name
+                if local_tex.is_file():
+                    tex = self.load_texture(local_tex, scope=scope, force=force)
+                else:
+                    tex = self.load_texture(tex_name, scope=scope, force=force)
+
+            parts.append(
+                ModelPart(
+                    name=sub.material_name,
+                    mesh=mesh,
+                    texture=tex,
+                    texture_name=tex_name,
+                    color=sub.material.diffuse_color,
+                    draw_mode='triangles',
+                )
+            )
+
+        model_name = parsed.name if parsed.name != 'Model' else obj_path.stem
+        model = Model(name=model_name, parts=parts)
+        model.compute_culling_radius()
+
+        aliases = tuple(dict.fromkeys((key, obj_path.stem, str(obj_path))))
+        self.cache.put(
+            AssetEntry(
+                kind='models',
+                origin=AssetOrigin.FILE,
+                value=model,
+                aliases=aliases,
+                source_path=obj_path,
+            ),
+            scope=scope,
+            allow_ambiguous=True,
+        )
+        return model
 
 
     # ------------------------------------------------------------------ #

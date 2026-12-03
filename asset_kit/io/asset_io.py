@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any, TypeVar
 
 from ..path_resolver import AssetPathResolver
-from ..texture import Texture
+from ..types.texture import Texture
 from .backends import FontBackend, GlyphBackend, SoundBackend, TextureBackend
 from .text_asset_io import TextAssetIO
 

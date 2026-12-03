@@ -20,7 +20,8 @@ THIRD-PARTY RESOURCES & CREDITS
    Author: Kenney (https://kenney.nl)
    License: Creative Commons Zero v1.0 Universal (CC0) (https://creativecommons.org/publicdomain/zero/1.0/)
 
-5. Game Icons (2D UI Icons)
+5. Other from Kenny
    Source: https://kenney.nl/assets/game-icons
+           https://kenney.nl/assets/furniture-kit
    Author: Kenney (https://kenney.nl)
    License: Creative Commons Zero v1.0 Universal (CC0) (https://creativecommons.org/publicdomain/zero/1.0/)

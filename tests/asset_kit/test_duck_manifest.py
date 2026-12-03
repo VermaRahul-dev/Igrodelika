@@ -17,7 +17,7 @@ from asset_kit.io.backends import TextureBackend
 from asset_kit.localization import LocalizationStore
 from asset_kit.screen_metrics import ScreenMetrics
 from asset_kit.path_resolver import AssetPathResolver
-from asset_kit.texture import Texture
+from asset_kit.types.texture import Texture
 
 
 class DummyTextureBackend(TextureBackend):
