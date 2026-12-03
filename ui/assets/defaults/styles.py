@@ -82,6 +82,7 @@ BUILTIN_STYLES: dict[str, dict[str, Any]] = {
         'font_size': 'title_large',
         'bold': True,
     },
+    'body': {'extends': 'label', 'font_size': 'body_large'},
     'body-large':   {'extends': 'label', 'font_size': 'body_large'},
     'body-medium':  {'extends': 'label', 'font_size': 'body_medium'},
     'body-small':   {'extends': 'label', 'font_size': 'body_small'},
@@ -150,6 +151,11 @@ BUILTIN_STYLES: dict[str, dict[str, Any]] = {
     },
     'card-title': {'color': 'on_surface', 'font_size': 'title_medium', 'bold': True},
     'card-body':  {'color': 'on_surface_variant', 'font_size': 'body_medium', 'bold': False},
+    'surface-card': {
+        'extends': 'card',
+        'background_color': 'surface_container_low',
+    },
+
 
     # --- list & recycle-view ---
     'list': {

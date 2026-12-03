@@ -52,6 +52,14 @@
       "no": "否"
     }
   },
+
+  "font_dialog.title": "选择字体",
+  "font_dialog.label.location": "字体文件夹：",
+  "font_dialog.option.family": "加载字体家族（Regular / Bold / Italic）",
+  "font_dialog.hint.font_name": "项目中的字体名称",
+  "font_dialog.hint.select_preview": "选择字体文件以预览",
+
+
   "file_dialog": {
     "title": {
       "open_file": "打开文件",

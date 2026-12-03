@@ -21,6 +21,20 @@ class Texture:
     def size(self) -> tuple[int, int]:
         return (self.width, self.height)
 
+    @property
+    def tex_coords(self) -> tuple[float, ...]:
+        """8 UV-координат (u0, v0, u1, v0, u1, v1, u0, v1) из native или uv_rect."""
+        if self.native is not None and hasattr(self.native, 'tex_coords'):
+            return tuple(self.native.tex_coords)
+        u0, v0, u1, v1 = self.uv_rect
+        return (u0, v0, u1, v0, u1, v1, u0, v1)
+
+    def set_wrap(self, mode: str = 'repeat') -> None:
+        """Устанавливает режим повторения текстуры на бэкенде (если поддерживается)."""
+        if self.native is not None and getattr(self.native, 'parent', None) is None:
+            if hasattr(self.native, 'wrap'):
+                self.native.wrap = mode
+
     def clone(self, **kwargs: Any) -> Texture:
         """Create a lightweight copy with overridden fields."""
         return replace(self, **kwargs)

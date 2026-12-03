@@ -1,7 +1,3 @@
-"""
-StyledFileDialog & StyledDirDialog — Material 3 file/directory chooser dialogs
-built on StyledPopup, StyledToolBar, and FileNavigator (VFS).
-"""
 from __future__ import annotations
 
 import shlex
@@ -34,8 +30,9 @@ class StyledFileDialog(StyledPopup):
 
     def __init__(
         self,
-        engine,
+        engine=None,
         *,
+        initial_path=None,
         mode: str = 'open_file',
         multiple: bool = False,
         allow_create_dir: bool | None = None,
@@ -107,6 +104,24 @@ class StyledFileDialog(StyledPopup):
             spacing=dp(8),
         )
 
+        # Объявляем заранее, т.к. FileNavigator вызывает on_selection_changed прямо в __init__
+        self.navigator = None
+        self._name_input: StyledTextInput | None = None
+
+        # Center VFS FileNavigator (сам создаёт LocalFileEngine, если engine=None)
+        self.navigator = FileNavigator(
+            initial_path=initial_path,
+            engine=engine,
+            allow_operations=self.allow_file_operations,
+            confirm_delete=True,
+            selection_mode='multiple' if self.multiple else 'single',
+            size_x='fill',
+            size_y='fill',
+            on_selection_changed=self._on_nav_selection,
+            on_file_activated=self._on_nav_file_activated,
+            on_directory_changed=self._on_nav_dir_changed,
+        )
+
         # Top StyledToolBar: [Up] | [Current Path] | [+ Folder] [Delete]
         toolbar = StyledToolBar(
             height=dp(44),
@@ -120,7 +135,7 @@ class StyledFileDialog(StyledPopup):
         )
         toolbar.add_divider()
         self._path_lbl = toolbar.add_text(
-            text=self._current_dir_str(engine),
+            text=self._current_dir_str(self.navigator.engine),
             auto_translate=False,
             font_size='13sp',
             shorten=True,
@@ -141,21 +156,6 @@ class StyledFileDialog(StyledPopup):
                 on_release=lambda _id: self.navigator.request_delete_selected(),
             )
         root_body.add_widget(toolbar)
-
-        self._name_input: StyledTextInput | None = None
-
-        # Center VFS FileNavigator
-        self.navigator = FileNavigator(
-            engine=engine,
-            allow_operations=self.allow_file_operations,
-            confirm_delete=True,
-            selection_mode='multiple' if self.multiple else 'single',
-            size_x='fill',
-            size_y='fill',
-            on_selection_changed=self._on_nav_selection,
-            on_file_activated=self._on_nav_file_activated,
-            on_directory_changed=self._on_nav_dir_changed,
-        )
         root_body.add_widget(self.navigator)
 
         # Bottom filename input (for open_file / save_file)
@@ -186,7 +186,6 @@ class StyledFileDialog(StyledPopup):
             root_body.add_widget(bottom_bar)
 
         self.set_content(root_body)
-
     def open(self, *largs, **kwargs):
         super().open(*largs, **kwargs)
         if self._name_input is not None and self.mode == 'save_file':
@@ -305,19 +304,19 @@ class StyledFileDialog(StyledPopup):
     # ------------------------------------------------------------------ #
 
     @classmethod
-    def open_file(cls, engine, *, on_select: Callable[[str], None], **kwargs) -> StyledFileDialog:
+    def open_file(cls, engine=None, *, on_select: Callable[[str], None], **kwargs) -> StyledFileDialog:
         dlg = cls(engine, mode='open_file', multiple=False, on_select=on_select, **kwargs)
         dlg.open()
         return dlg
 
     @classmethod
-    def open_files(cls, engine, *, on_select: Callable[[list[str]], None], **kwargs) -> StyledFileDialog:
+    def open_files(cls, engine=None, *, on_select: Callable[[list[str]], None], **kwargs) -> StyledFileDialog:
         dlg = cls(engine, mode='open_file', multiple=True, on_select=on_select, **kwargs)
         dlg.open()
         return dlg
 
     @classmethod
-    def save_file(cls, engine, *, on_select: Callable[[str], None], **kwargs) -> StyledFileDialog:
+    def save_file(cls, engine=None, *, on_select: Callable[[str], None], **kwargs) -> StyledFileDialog:
         dlg = cls(engine, mode='save_file', on_select=on_select, **kwargs)
         dlg.open()
         return dlg
@@ -326,12 +325,12 @@ class StyledFileDialog(StyledPopup):
 class StyledDirDialog(StyledFileDialog):
     """Modal directory chooser dialog."""
 
-    def __init__(self, engine, **kwargs):
+    def __init__(self, engine=None, **kwargs):
         kwargs['mode'] = 'select_dir'
         super().__init__(engine, **kwargs)
 
     @classmethod
-    def select_dir(cls, engine, *, on_select: Callable[[str], None], **kwargs) -> StyledDirDialog:
+    def select_dir(cls, engine=None, *, on_select: Callable[[str], None], **kwargs) -> StyledDirDialog:
         dlg = cls(engine, on_select=on_select, **kwargs)
         dlg.open()
         return dlg

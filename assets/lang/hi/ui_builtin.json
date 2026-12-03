@@ -52,6 +52,14 @@
       "no": "नहीं"
     }
   },
+
+  "font_dialog.title": "फ़ॉन्ट चुनें",
+  "font_dialog.label.location": "फ़ॉन्ट फ़ोल्डर:",
+  "font_dialog.option.family": "फ़ॉन्ट फ़ैमिली लोड करें (Regular / Bold / Italic)",
+  "font_dialog.hint.font_name": "प्रोजेक्ट में फ़ॉन्ट का नाम",
+  "font_dialog.hint.select_preview": "पूर्वावलोकन के लिए फ़ॉन्ट फ़ाइल चुनें",
+
+
   "file_dialog": {
     "title": {
       "open_file": "फ़ाइल खोलें",
@@ -64,6 +72,9 @@
       "confirm_delete_one": "\"{name}\" को हटाएं?\nयह क्रिया पूर्ववत नहीं की जा सकती।",
       "confirm_delete_many": "चयनित आइटम ({count}) हटाएं?\nयह क्रिया पूर्ववत नहीं की जा सकती।"
     },
+
+   
+
     "btn": {
       "open": "खोलें",
       "save": "सहेजें",

@@ -96,7 +96,24 @@ class KivyGlyphBackend(GlyphBackend):
 class KivyFontBackend(FontBackend):
     """Kivy implementation of FontBackend using LabelBase."""
 
-    def register(self, font_name: str, path: Path) -> None:
+    def register(
+        self,
+        font_name: str,
+        path: Path,
+        *,
+        bold: Path | None = None,
+        italic: Path | None = None,
+        bold_italic: Path | None = None,
+    ) -> None:
         if not path.is_file():
             raise FileNotFoundError(f'Font file not found: {path}')
-        LabelBase.register(name=font_name, fn_regular=str(path))
+
+        kw: dict[str, str] = {'fn_regular': str(path)}
+        if bold is not None and bold.is_file():
+            kw['fn_bold'] = str(bold)
+        if italic is not None and italic.is_file():
+            kw['fn_italic'] = str(italic)
+        if bold_italic is not None and bold_italic.is_file():
+            kw['fn_bolditalic'] = str(bold_italic)
+
+        LabelBase.register(name=font_name, **kw)

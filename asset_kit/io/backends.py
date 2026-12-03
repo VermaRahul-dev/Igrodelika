@@ -53,11 +53,17 @@ class GlyphBackend(ABC):
         raise NotImplementedError
 
 class FontBackend(ABC):
-    """Abstract driver for registering custom fonts (e.g. Kivy LabelBase)."""
+    """Abstract font registration backend."""
 
-    @abstractmethod
-    def register(self, font_name: str, path: Path) -> None:
-        """Register a font file under `font_name`."""
+    def register(
+        self,
+        font_name: str,
+        path: Path,
+        *,
+        bold: Path | None = None,
+        italic: Path | None = None,
+        bold_italic: Path | None = None,
+    ) -> None:
         raise NotImplementedError
 
 

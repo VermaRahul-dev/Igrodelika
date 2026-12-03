@@ -53,6 +53,13 @@
       "no": "Нет"
     }
   },
+    "font_dialog.title": "Выбор шрифта",
+    "font_dialog.label.location": "Папка шрифтов:",
+    "font_dialog.option.family": "Загрузить семейство (Regular / Bold / Italic)",
+    "font_dialog.hint.font_name": "Имя шрифта в проекте",
+    "font_dialog.hint.select_preview": "Выберите файл шрифта для предпросмотра",
+
+  
   "file_dialog": {
     "title": {
       "open_file": "Открыть файл",
@@ -65,6 +72,11 @@
       "confirm_delete_one": "Удалить «{name}»?\nЭто действие нельзя отменить.",
       "confirm_delete_many": "Удалить выбранные объекты ({count} шт.)?\nЭто действие нельзя отменить."
     },
+
+  
+
+
+
     "btn": {
       "open": "Открыть",
       "save": "Сохранить",

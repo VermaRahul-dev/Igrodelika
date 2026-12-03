@@ -557,16 +557,41 @@ class AssetManager:
     def invalidate_menu(self, name: str | None = None) -> None:
         self._evict_kind('menus', name)
 
-    def load_font(self, font_name: str, path_or_name: str | Path | None = None) -> Path:
-        cached = self.cache.get('fonts', font_name)
-        if cached is not None:
-            return cached.value
+    def load_font(
+        self,
+        font_name: str,
+        path_or_name: str | Path | None = None,
+        *,
+        bold: str | Path | None = None,
+        italic: str | Path | None = None,
+        bold_italic: str | Path | None = None,
+        scope: CacheScope = CacheScope.SHARED,
+        force: bool = False,
+    ) -> Path:
+        if not force:
+            cached = self.cache.get('fonts', font_name)
+            if cached is not None:
+                return cached.value
 
         target = path_or_name if path_or_name is not None else font_name
         path = target if isinstance(target, Path) else self.resolve_path('fonts', target)
 
+        bold_p = (bold if isinstance(bold, Path) else self.resolve_path('fonts', bold)) if bold else None
+        italic_p = (italic if isinstance(italic, Path) else self.resolve_path('fonts', italic)) if italic else None
+        bi_p = (
+            (bold_italic if isinstance(bold_italic, Path) else self.resolve_path('fonts', bold_italic))
+            if bold_italic
+            else None
+        )
+
         if getattr(self.io, 'fonts', None) is not None:
-            self.io.fonts.register(font_name, path)
+            self.io.fonts.register(
+                font_name,
+                path,
+                bold=bold_p,
+                italic=italic_p,
+                bold_italic=bi_p,
+            )
 
         self.cache.put(
             AssetEntry(
@@ -576,10 +601,11 @@ class AssetManager:
                 aliases=(font_name,),
                 source_path=path,
             ),
-            scope=CacheScope.SHARED,
+            scope=scope,
             allow_ambiguous=True,
         )
         return path
+
 
     # ------------------------------------------------------------------ #
     #  Audio (SFX & Music)
