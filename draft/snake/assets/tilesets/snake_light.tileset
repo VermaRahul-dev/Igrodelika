@@ -1,0 +1,12 @@
+tileset:
+  id: snake_light
+  background_color: [0.88, 0.92, 0.89, 1.0]
+
+  layers:
+    board:
+      0: { color: [0.78, 0.86, 0.80, 1.0] }   # Светлая зелёно-серая клетка
+      1: { color: [0.68, 0.78, 0.71, 1.0] }   # Вторая шахматная клетка
+
+    icons:
+      2: { asset: "mdi:circle",     tint: [0.16, 0.62, 0.26, 1.0], scale: 0.78 }  # Тело
+      3: { asset: "mdi:food-apple", tint: [0.88, 0.18, 0.18, 1.0], scale: 0.88 }  # Яблоко

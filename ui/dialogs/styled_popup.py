@@ -47,7 +47,7 @@ class StyledPopup(StyledWidgetMixin, ModalView):
 
         super().__init__(**kwargs)
         self.background_color = (0, 0, 0, 0)
-
+        self._init_style(theme, explicit)
         palette = self._palette()
         surface = tuple(
             palette.get('surface')
@@ -139,7 +139,7 @@ class StyledPopup(StyledWidgetMixin, ModalView):
         if self.content_widget is not None:
             self._body_box.add_widget(self.content_widget)
         self._rebuild_actions()
-        self._init_style(theme, explicit)
+       
         self.background_color = (0, 0, 0, 0)
 
     def _sync_modal_height(self, _inst, card_h: float):

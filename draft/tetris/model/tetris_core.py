@@ -2,119 +2,223 @@ from __future__ import annotations
 
 import random
 
-# Классические 7 фигур Тетриса (тетрамино) и их коды цветов (1..7)
-SHAPES: dict[int, list[tuple[int, int]]] = {
-    1: [(0, -1), (0, 0), (0, 1), (0, 2)],   # I (Голубой)
-    2: [(0, 0), (0, 1), (1, 0), (1, 1)],    # O (Жёлтый)
-    3: [(0, -1), (0, 0), (0, 1), (1, 0)],   # T (Фиолетовый)
-    4: [(0, 0), (0, 1), (1, -1), (1, 0)],   # S (Зелёный)
-    5: [(0, -1), (0, 0), (1, 0), (1, 1)],   # Z (Красный)
-    6: [(0, -1), (0, 0), (0, 1), (1, -1)],  # J (Синий)
-    7: [(0, -1), (0, 0), (0, 1), (1, 1)],   # L (Оранжевый)
+# 7 классических фигур: (tile_id, список вращений как кортежи локальных (dr, dc))
+SHAPES: dict[str, tuple[int, tuple[tuple[tuple[int, int], ...], ...]]] = {
+    'I': (1, (
+        ((1, 0), (1, 1), (1, 2), (1, 3)),
+        ((0, 2), (1, 2), (2, 2), (3, 2)),
+        ((2, 0), (2, 1), (2, 2), (2, 3)),
+        ((0, 1), (1, 1), (2, 1), (3, 1)),
+    )),
+    'O': (2, (
+        ((0, 1), (0, 2), (1, 1), (1, 2)),
+    )),
+    'T': (3, (
+        ((0, 1), (1, 0), (1, 1), (1, 2)),
+        ((0, 1), (1, 1), (1, 2), (2, 1)),
+        ((1, 0), (1, 1), (1, 2), (2, 1)),
+        ((0, 1), (1, 0), (1, 1), (2, 1)),
+    )),
+    'S': (4, (
+        ((0, 1), (0, 2), (1, 0), (1, 1)),
+        ((0, 1), (1, 1), (1, 2), (2, 2)),
+        ((1, 1), (1, 2), (2, 0), (2, 1)),
+        ((0, 0), (1, 0), (1, 1), (2, 1)),
+    )),
+    'Z': (5, (
+        ((0, 0), (0, 1), (1, 1), (1, 2)),
+        ((0, 2), (1, 1), (1, 2), (2, 1)),
+        ((1, 0), (1, 1), (2, 1), (2, 2)),
+        ((0, 1), (1, 0), (1, 1), (2, 0)),
+    )),
+    'J': (6, (
+        ((0, 0), (1, 0), (1, 1), (1, 2)),
+        ((0, 1), (0, 2), (1, 1), (2, 1)),
+        ((1, 0), (1, 1), (1, 2), (2, 2)),
+        ((0, 1), (1, 1), (2, 0), (2, 1)),
+    )),
+    'L': (7, (
+        ((0, 2), (1, 0), (1, 1), (1, 2)),
+        ((0, 1), (1, 1), (2, 1), (2, 2)),
+        ((1, 0), (1, 1), (1, 2), (2, 0)),
+        ((0, 0), (0, 1), (1, 1), (2, 1)),
+    )),
 }
+
+LINE_SCORES: dict[int, int] = {1: 100, 2: 300, 3: 500, 4: 800}
 
 
 class TetrisCore:
-    """Чистая модель логики Тетриса (поле 20x10)."""
+    """Чистая модель логики Тетриса (стакан 20x10, 7-bag, wall-kick, ghost piece)."""
 
     def __init__(self, rows: int = 20, cols: int = 10) -> None:
         self.rows = rows
         self.cols = cols
-        self.grid: list[list[int]] = []
-        self.piece_id: int = 1
-        self.piece_cells: list[tuple[int, int]] = []
-        self.pivot_r: int = 0
-        self.pivot_c: int = 0
+
+        self.locked: dict[tuple[int, int], int] = {}
+        self._bag: list[str] = []
+
+        self.current_kind: str = 'T'
+        self.rotation: int = 0
+        self.anchor_r: int = 0
+        self.anchor_c: int = 3
+
         self.score: int = 0
         self.lines: int = 0
+        self.level: int = 1
         self.game_over: bool = False
         self.reset()
 
     def reset(self) -> None:
-        self.grid = [[0] * self.cols for _ in range(self.rows)]
+        self.locked.clear()
+        self._bag.clear()
         self.score = 0
         self.lines = 0
+        self.level = 1
         self.game_over = False
-        self._spawn_piece()
+        self._spawn_next()
 
-    def _spawn_piece(self) -> None:
-        self.piece_id = random.randint(1, 7)
-        self.pivot_r = 0
-        self.pivot_c = self.cols // 2 - 1
-        self.piece_cells = [(self.pivot_r + dr, self.pivot_c + dc) for dr, dc in SHAPES[self.piece_id]]
+    @property
+    def drop_interval(self) -> float:
+        """Интервал падения в секундах (ускоряется с каждым уровнем)."""
+        return max(0.10, 0.72 * (0.86 ** (self.level - 1)))
 
-        if not self._is_valid(self.piece_cells):
-            self.game_over = True
+    @property
+    def current_tile_id(self) -> int:
+        return SHAPES[self.current_kind][0]
 
-    def _is_valid(self, cells: list[tuple[int, int]]) -> bool:
-        for r, c in cells:
-            if not (0 <= r < self.rows and 0 <= c < self.cols):
-                return False
-            if self.grid[r][c] != 0:
-                return False
-        return True
+    def get_active_cells(
+        self,
+        anchor_r: int | None = None,
+        anchor_c: int | None = None,
+        rotation: int | None = None,
+    ) -> list[tuple[int, int]]:
+        ar = self.anchor_r if anchor_r is None else anchor_r
+        ac = self.anchor_c if anchor_c is None else anchor_c
+        rot = self.rotation if rotation is None else rotation
+        variants = SHAPES[self.current_kind][1]
+        offsets = variants[rot % len(variants)]
+        return [(ar + dr, ac + dc) for dr, dc in offsets]
 
-    def move(self, dr: int, dc: int) -> bool:
-        """Сдвигает фигуру. Возвращает True, если сдвиг удался."""
+    def get_ghost_cells(self) -> list[tuple[int, int]]:
+        """Возвращает координаты тени (куда приземлится фигура при жёстком сбросе)."""
+        if self.game_over:
+            return []
+        ghost_r = self.anchor_r
+        while self._is_valid(ghost_r + 1, self.anchor_c, self.rotation):
+            ghost_r += 1
+        return self.get_active_cells(anchor_r=ghost_r)
+
+    def move_horizontal(self, dc: int) -> bool:
         if self.game_over:
             return False
-        candidate = [(r + dr, c + dc) for r, c in self.piece_cells]
-        if self._is_valid(candidate):
-            self.piece_cells = candidate
-            self.pivot_r += dr
-            self.pivot_c += dc
+        if self._is_valid(self.anchor_r, self.anchor_c + dc, self.rotation):
+            self.anchor_c += dc
             return True
         return False
 
-    def rotate(self) -> bool:
-        """Поворачивает фигуру на 90° по часовой стрелке с wall-kick (сдвигом от стен)."""
-        if self.game_over or self.piece_id == 2:  # Квадрат O не вращаем
+    def rotate_cw(self) -> bool:
+        """Поворот по часовой стрелке с базовым сдвигом от стен (wall-kick)."""
+        if self.game_over:
             return False
-
-        rotated = [
-            (self.pivot_r + (c - self.pivot_c), self.pivot_c - (r - self.pivot_r))
-            for r, c in self.piece_cells
-        ]
-        # Пробуем поворот на месте и небольшие сдвиги влево/вправо от стен
+        variants = SHAPES[self.current_kind][1]
+        next_rot = (self.rotation + 1) % len(variants)
         for kick_c in (0, -1, 1, -2, 2):
-            candidate = [(r, c + kick_c) for r, c in rotated]
-            if self._is_valid(candidate):
-                self.piece_cells = candidate
-                self.pivot_c += kick_c
+            if self._is_valid(self.anchor_r, self.anchor_c + kick_c, next_rot):
+                self.anchor_c += kick_c
+                self.rotation = next_rot
                 return True
         return False
 
-    def hard_drop(self) -> str:
+    def step_down(self, *, soft_drop: bool = False) -> tuple[str, list[int]]:
+        """
+        Опускает фигуру на 1 строку.
+        Возвращает (event, cleared_rows), где event: 'moved' | 'locked' | 'over'.
+        """
+        if self.game_over:
+            return 'over', []
+
+        if self._is_valid(self.anchor_r + 1, self.anchor_c, self.rotation):
+            self.anchor_r += 1
+            if soft_drop:
+                self.score += 1
+            return 'moved', []
+
+        return self._lock_and_spawn()
+
+    def hard_drop(self) -> tuple[str, list[int]]:
         """Мгновенно роняет фигуру вниз и фиксирует её."""
         if self.game_over:
-            return 'over'
-        while self.move(1, 0):
-            self.score += 1
-        return self._lock_and_clear()
+            return 'over', []
 
-    def step(self) -> str:
-        """Один тик гравитации. Возвращает 'fall' | 'lock' | 'clear' | 'over'."""
-        if self.game_over:
-            return 'over'
-        if self.move(1, 0):
-            return 'fall'
-        return self._lock_and_clear()
+        dropped = 0
+        while self._is_valid(self.anchor_r + 1, self.anchor_c, self.rotation):
+            self.anchor_r += 1
+            dropped += 1
+        self.score += dropped * 2
+        return self._lock_and_spawn()
 
-    def _lock_and_clear(self) -> str:
-        for r, c in self.piece_cells:
+    # ------------------------------------------------------------------ #
+    #  Внутренние методы
+    # ------------------------------------------------------------------ #
+
+    def _is_valid(self, anchor_r: int, anchor_c: int, rotation: int) -> bool:
+        for r, c in self.get_active_cells(anchor_r, anchor_c, rotation):
+            if c < 0 or c >= self.cols or r >= self.rows:
+                return False
+            if r >= 0 and (r, c) in self.locked:
+                return False
+        return True
+
+    def _spawn_next(self) -> None:
+        if not self._bag:
+            self._bag = list(SHAPES.keys())
+            random.shuffle(self._bag)
+
+        self.current_kind = self._bag.pop()
+        self.rotation = 0
+        self.anchor_r = 0
+        self.anchor_c = (self.cols // 2) - 2
+
+        if not self._is_valid(self.anchor_r, self.anchor_c, self.rotation):
+            self.game_over = True
+
+    def _lock_and_spawn(self) -> tuple[str, list[int]]:
+        tile_id = self.current_tile_id
+        for r, c in self.get_active_cells():
             if 0 <= r < self.rows and 0 <= c < self.cols:
-                self.grid[r][c] = self.piece_id
+                self.locked[(r, c)] = tile_id
 
-        # Проверяем заполненные горизонтальные линии
-        new_grid = [row for row in self.grid if any(cell == 0 for cell in row)]
-        cleared = self.rows - len(new_grid)
+        cleared_rows = self._clear_full_lines()
+        if cleared_rows:
+            cnt = len(cleared_rows)
+            self.lines += cnt
+            self.score += LINE_SCORES.get(cnt, cnt * 200) * self.level
+            self.level = 1 + (self.lines // 10)
 
-        if cleared > 0:
-            self.grid = [[0] * self.cols for _ in range(cleared)] + new_grid
-            self.lines += cleared
-            self.score += (0, 100, 300, 500, 800)[min(cleared, 4)]
-
-        self._spawn_piece()
+        self._spawn_next()
         if self.game_over:
-            return 'over'
-        return 'clear' if cleared > 0 else 'lock'
+            return 'over', cleared_rows
+        return 'locked', cleared_rows
+
+    def _clear_full_lines(self) -> list[int]:
+        full_rows = [
+            r for r in range(self.rows)
+            if all((r, c) in self.locked for c in range(self.cols))
+        ]
+        if not full_rows:
+            return []
+
+        full_set = set(full_rows)
+        new_locked: dict[tuple[int, int], int] = {}
+        shift = 0
+        for r in range(self.rows - 1, -1, -1):
+            if r in full_set:
+                shift += 1
+            else:
+                for c in range(self.cols):
+                    if (r, c) in self.locked:
+                        new_locked[(r + shift, c)] = self.locked[(r, c)]
+
+        self.locked = new_locked
+        return full_rows

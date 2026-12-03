@@ -45,6 +45,7 @@ class MinesweeperScreen(StyledBoxLayout):
             hint_text='toolbar.size_hint',
             trailing_icon='chevron-down',
             style='outlined-dropdown',
+            color='primary',
             size_hint=(None, None),
             width=dp(245),
             height=dp(38),
@@ -73,6 +74,7 @@ class MinesweeperScreen(StyledBoxLayout):
         self.lang_dropdown = StyledDropdown(
             trailing_icon='chevron-down',
             style='outlined-dropdown',
+            color="primary",
             auto_translate=False,
             size_hint=(None, None),
             width=dp(88),

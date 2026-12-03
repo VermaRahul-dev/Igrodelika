@@ -1,0 +1,18 @@
+{
+   "tanks.toolbar.rules": "Rules",
+  "tanks.toolbar.theme": "Theme",
+  "tanks.status.playing": "Armor (lives): {lives}",
+  "tanks.status.win": "Victory! Enemy division defeated • Score: {score}",
+  "tanks.status.over": "Game Over • Score: {score}",
+  "tanks.popup.win.title": "Victory!",
+  "tanks.popup.over.title": "Game Over",
+  "tanks.popup.result.score": "Your final score: {score}",
+  "tanks.popup.btn.close": "Close",
+  "tanks.popup.btn.play_again": "Play Again",
+  "tanks.popup.btn.ok": "Got it",
+  "tanks.popup.rules.title": "Tank Battle Rules",
+  "tanks.popup.rules.body": "Drive your tank with Arrow keys, WASD, or touch drag, and fire with Space or a tap. Blast brick walls, take cover in forest tiles, defend your eagle headquarters at the bottom, and destroy all 12 enemy tanks!"
+
+
+
+}

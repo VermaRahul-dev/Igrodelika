@@ -36,6 +36,7 @@ OPPOSITE_DIR: dict[str, str] = {
     'right': 'left',
 }
 
+BUFFER_TTL: int = 5
 
 class Ghost:
     def __init__(self, row: int, col: int, color: tuple[float, float, float, float]) -> None:
@@ -76,6 +77,7 @@ class PacmanCore:
         self.walls.clear()
         self.dots.clear()
         self.energizers.clear()
+        self._buffer_age = 0
 
         for r, row_str in enumerate(DEFAULT_MAP):
             for c, ch in enumerate(row_str):
@@ -99,16 +101,20 @@ class PacmanCore:
         self._reset_positions()
 
     def _reset_positions(self) -> None:
+        self._buffer_age = 0
+
         self.player = (11, 7)
         self.direction = None
         self._next_direction = None
         self.fright_ticks = 0
+        
         for ghost in self.ghosts:
             ghost.reset()
 
     def set_direction(self, new_dir: str) -> None:
         if new_dir in DIRECTIONS:
             self._next_direction = new_dir
+            self._buffer_age = 0
 
     def _can_move(self, r: int, c: int, direction: str | None) -> tuple[bool, tuple[int, int]]:
         if not direction:
@@ -130,10 +136,17 @@ class PacmanCore:
         if can_turn:
             self.direction = self._next_direction
             self.player = next_pos
+            self._next_direction = None
+            self._buffer_age = 0
         else:
             can_go, next_pos = self._can_move(*self.player, self.direction)
             if can_go:
                 self.player = next_pos
+            if self._next_direction is not None:
+                self._buffer_age += 1
+                if self._buffer_age > BUFFER_TTL:
+                    self._next_direction = None
+                    self._buffer_age = 0
 
         event = 'move'
 

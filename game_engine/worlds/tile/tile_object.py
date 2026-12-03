@@ -6,6 +6,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import math
 from typing import Any, Callable, Iterable
+import numpy as np
 
 # Bitmask flags for batching visual property updates per frame
 DIRTY_POS       = 1   # row, col, scale_x, scale_y, footprint
@@ -139,6 +140,8 @@ class TileGameObject:
         'solid_cells',
         'auto_remove',
         '_timers',
+        'bound_type',
+        'bound_value'
     )
 
     def __init__(
@@ -188,8 +191,15 @@ class TileGameObject:
         pass_through_allies: bool = False,
         lookahead: int = 2,
         solid_cells: Iterable[tuple[int, int]] | None = None,
-        auto_remove: bool | None = None,
+        auto_remove: bool | None = None,          
+        bound_type: str = 'rect',
+        bound_value: Any = None,
     ):
+
+        
+        self.bound_type: str = str(bound_type).strip().lower()
+        self.bound_value: Any = bound_value
+
         self.entity_id = str(entity_id)
         self.kind = str(kind)
         self.team = str(team)
@@ -219,6 +229,7 @@ class TileGameObject:
 
         fp_r, fp_c = footprint
         self.footprint: tuple[int, int] = (max(1, int(fp_r)), max(1, int(fp_c)))
+        '''size of object in cells'''
 
         self._dirty_mask: int = DIRTY_ALL
         self._view: Any = None
@@ -573,6 +584,47 @@ class TileGameObject:
     def cell(self) -> tuple[int, int]:
         """Current integer `(row, col)` anchor cell occupied by the entity."""
         return (round(self._row), round(self._col))
+
+    @property
+    def center_xy(self) -> tuple[float, float]:
+        """Центр объекта в координатах сетки (x = col, y = row)."""
+        fp_r, fp_c = self.footprint
+        return (self._col + 0.5 * fp_c, self._row + 0.5 * fp_r)
+
+    @property
+    def bounding_radius(self) -> float:
+        """Описывающий радиус для Broadphase и типа 'circle' (в клетках)."""
+        if self.bound_type == 'circle' and isinstance(self.bound_value, (int, float)):
+            return float(self.bound_value) * max(self._scale_x, self._scale_y)
+        fp_r, fp_c = self.footprint
+        hw = 0.5 * fp_c * self._scale_x
+        hh = 0.5 * fp_r * self._scale_y
+        if self.bound_type == 'rect' and isinstance(self.bound_value, (tuple, list)) and len(self.bound_value) == 2:
+            hw = float(self.bound_value[0]) * self._scale_x
+            hh = float(self.bound_value[1]) * self._scale_y
+        return math.hypot(hw, hh)
+
+    def get_world_polygon(self) -> np.ndarray:
+        """Возвращает (N, 2) вершины коллайдера (x=col, y=row) с учётом позиции, масштаба и angle."""
+        cx, cy = self.center_xy
+        if self.bound_type == 'polygon' and self.bound_value is not None:
+            pts = np.asarray(self.bound_value, dtype=np.float64) * np.array([self._scale_x, self._scale_y])
+        else:
+            fp_r, fp_c = self.footprint
+            hw = 0.5 * fp_c * self._scale_x
+            hh = 0.5 * fp_r * self._scale_y
+            if self.bound_type == 'rect' and isinstance(self.bound_value, (tuple, list)) and len(self.bound_value) == 2:
+                hw = float(self.bound_value[0]) * self._scale_x
+                hh = float(self.bound_value[1]) * self._scale_y
+            pts = np.array([[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]], dtype=np.float64)
+
+        if abs(self._angle) > 1e-4:
+            rad = math.radians(self._angle)
+            cos_a, sin_a = math.cos(rad), math.sin(rad)
+            rot = np.array([[cos_a, -sin_a], [sin_a, cos_a]])
+            pts = pts @ rot.T
+
+        return pts + np.array([cx, cy])
 
     @property
     def is_moving(self) -> bool:

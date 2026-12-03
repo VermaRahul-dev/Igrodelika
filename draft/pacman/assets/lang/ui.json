@@ -1,0 +1,17 @@
+{
+ "pacman.toolbar.restart": "Restart",
+  "pacman.toolbar.rules": "Rules",
+  "pacman.status.ready": "Press Arrows / WASD or swipe to start",
+  "pacman.status.playing": "Collect all dots! Lives: {lives}",
+  "pacman.status.power": "POWER MODE! Ticks left: {ticks}",
+  "pacman.status.win": "YOU WIN! Final score: {score}",
+  "pacman.status.over": "GAME OVER! Final score: {score}",
+  "pacman.popup.win.title": "Maze Cleared!",
+  "pacman.popup.over.title": "Game Over",
+  "pacman.popup.result.score": "Your final score: {score} pts",
+  "pacman.popup.rules.title": "Pac-Man Rules",
+  "pacman.popup.rules.body": "• Control Pac-Man (Arrows / WASD or swipes) and eat all the dots.\n• Small dot: +10 pts.\n• Energizer: +50 pts and ghost-hunting mode (+200 per ghost).\n• Avoid ghosts in normal mode!",
+  "pacman.popup.btn.close": "Close",
+  "pacman.popup.btn.play_again": "Play Again",
+  "pacman.popup.btn.ok": "Got it"
+}

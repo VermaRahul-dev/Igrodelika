@@ -6,6 +6,11 @@ from typing import TYPE_CHECKING, Protocol
 if TYPE_CHECKING:
     from game_engine.world import World
 
+@dataclass(frozen=True)
+class WorldCommand:
+    """Базовая команда, поступающая в мир от игрока или ИИ."""
+
+    team: int | str = 1
 
 @dataclass(frozen=True, kw_only=True)
 class WorldEvent:

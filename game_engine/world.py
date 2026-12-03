@@ -4,17 +4,11 @@ from abc import ABC, abstractmethod
 from collections import defaultdict
 from dataclasses import dataclass
 from typing import Any, Callable
-
+from .protocols import WorldCommand
 from .registry import EntityRegistry
 from .selection import SelectionManager
 from .teams import TeamManager
 
-
-@dataclass(frozen=True)
-class WorldCommand:
-    """Базовая команда, поступающая в мир от игрока или ИИ."""
-
-    team: int | str = 1
 
 
 class World(ABC):
@@ -93,4 +87,3 @@ class World(ABC):
                 for handler in self._listeners.get(cls, ()):
                     handler(ev)
             self.teams.dispatch_event(ev, self)
-

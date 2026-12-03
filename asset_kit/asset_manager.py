@@ -14,6 +14,7 @@ from .localization import LocalizationStore
 from .screen_metrics import ScreenMetrics
 from .path_resolver import AssetPathResolver
 from .texture import Texture
+from .sound_pool import SoundPool
 
 _MDI_BARE_NAME_RE = re.compile(r'^[a-zA-Z][a-zA-Z0-9-]*$')
 
@@ -630,6 +631,75 @@ class AssetManager:
         force: bool = False,
     ) -> Any:
         return self.load_sound(target, kind='music', streaming=True, scope=scope, force=force)
+
+
+    def load_sound_pool(
+        self,
+        target: str | Path,
+        channels: int = 4,
+        kind: str = 'sfx',
+        volume: float = 1.0,
+        scope: CacheScope = CacheScope.LOCAL,
+        force: bool = False,
+    ) -> SoundPool:
+        """
+        Загружает пул из N независимых экземпляров звука с кэшированием через AssetEntry.
+        Если звук не найден или звуковой бэкенд недоступен, возвращает пустой SoundPool([]).
+        """
+        if self.io.sounds is None:
+            return SoundPool([], volume=volume)
+
+        count = max(1, int(channels))
+        base_key = str(target).strip()
+        pool_key = f'pool:{count}:{base_key}'
+
+        if not force:
+            cached = self.cache.get(kind, pool_key)
+            if cached is not None:
+                pool: SoundPool = cached.value
+                pool.set_volume(volume)
+                return pool
+            if self.cache.is_missed(kind, base_key):
+                return SoundPool([], volume=volume)
+
+        instances: list[Any] = []
+        resolved_path: Path | None = None
+
+        try:
+            for _ in range(count):
+                snd, resolved_path = self.io.load_sound(target, kind=kind, streaming=False)
+                if snd is not None:
+                    instances.append(snd)
+        except Exception:
+            if not instances:
+                self.cache.mark_missed(kind, base_key)
+                return SoundPool([], volume=volume)
+
+        if not instances or resolved_path is None:
+            self.cache.mark_missed(kind, base_key)
+            return SoundPool([], volume=volume)
+
+        pool = SoundPool(instances, volume=volume)
+        aliases = tuple(
+            dict.fromkeys((
+                pool_key,
+                f'pool:{count}:{resolved_path.stem}',
+                f'pool:{count}:{resolved_path}',
+            ))
+        )
+        self.cache.put(
+            AssetEntry(
+                kind=kind,
+                origin=AssetOrigin.FILE,
+                value=pool,
+                aliases=aliases,
+                source_path=resolved_path,
+            ),
+            scope=scope,
+            allow_ambiguous=True,
+        )
+        return pool
+
 
     # ------------------------------------------------------------------ #
     #  Textures, Regions & MDI Icons

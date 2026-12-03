@@ -1,0 +1,13 @@
+{
+  "tetris.toolbar.rules": "Rules",
+  "tetris.toolbar.theme": "Theme",
+  "tetris.status.playing": "Level: {level}",
+  "tetris.status.over": "Game Over • Score: {score}",
+  "tetris.popup.over.title": "Game Over",
+  "tetris.popup.result.score": "Final score: {score} (lines: {lines})",
+  "tetris.popup.btn.close": "Close",
+  "tetris.popup.btn.play_again": "Play Again",
+  "tetris.popup.btn.ok": "Got it",
+  "tetris.popup.rules.title": "Tetris Rules",
+  "tetris.popup.rules.body": "Move pieces with Left/Right or A/D, rotate with Up/W or tap, soft drop with Down/S, and hard drop with Space."
+}

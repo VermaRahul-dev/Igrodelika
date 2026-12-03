@@ -1,0 +1,17 @@
+{
+  "pacman.toolbar.restart": "Заново",
+  "pacman.toolbar.rules": "Правила",
+  "pacman.status.ready": "Нажмите стрелки / WASD или проведите по экрану для старта",
+  "pacman.status.playing": "Соберите все точки! Жизней: {lives}",
+  "pacman.status.power": "РЕЖИМ ЭНЕРДЖАЙЗЕРА! Осталось ходов: {ticks}",
+  "pacman.status.win": "ПОБЕДА! Итоговый счёт: {score}",
+  "pacman.status.over": "ИГРА ОКОНЧЕНА! Итоговый счёт: {score}",
+  "pacman.popup.win.title": "Лабиринт пройден!",
+  "pacman.popup.over.title": "Игра окончена",
+  "pacman.popup.result.score": "Ваш итоговый счёт: {score} очков",
+  "pacman.popup.rules.title": "Правила Pac-Man",
+  "pacman.popup.rules.body": "• Управляйте Пэкманом (Стрелки / WASD или свайпы) и соберите все точки.\n• Маленькая точка: +10 очков.\n• Энерджайзер: +50 очков и режим охоты на привидений (+200 за каждое).\n• Избегайте привидений в обычном режиме!",
+  "pacman.popup.btn.close": "Закрыть",
+  "pacman.popup.btn.play_again": "Играть снова",
+  "pacman.popup.btn.ok": "Понятно"
+}

@@ -1,0 +1,16 @@
+{
+  "sokoban.toolbar.undo": "Undo",
+  "sokoban.toolbar.rules": "Rules",
+  "sokoban.toolbar.theme": "Theme",
+  "sokoban.status.playing": "Level {level} of {total}",
+  "sokoban.status.win": "Level {level} cleared in {moves} moves!",
+  "sokoban.popup.win.title": "Level Cleared!",
+  "sokoban.popup.win.body": "Level {level} completed!\nMoves: {moves} • Pushes: {pushes}",
+  "sokoban.popup.btn.close": "Close",
+  "sokoban.popup.btn.replay": "Replay",
+  "sokoban.popup.btn.next": "Next Level",
+  "sokoban.popup.btn.ok": "Got it",
+  "sokoban.popup.rules.title": "Sokoban Rules",
+  "sokoban.popup.rules.body": "Move the worker with Arrow keys, WASD, or swipes to push all boxes onto the target spots. You can only push one box at a time. Press Z or Undo to revert your last move."
+
+}

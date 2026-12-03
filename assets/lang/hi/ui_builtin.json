@@ -15,8 +15,16 @@
     "loading": "लोड हो रहा है...",
     "error": "त्रुटि",
     "warning": "चेतावनी",
-    "empty": "कोई परिणाम नहीं मिला"
+    "empty": "खाली"
   },
+
+  "theme.title": "प्रमुख रंग और थीम मोड",
+  "theme.cancel": "रद्द करें",
+  "theme.apply": "लागू करें",
+  "theme.light": "उजला",
+  "theme.dark": "गहरा",
+
+
   "menu": {
     "file": "फ़ाइल",
     "edit": "संपादन",

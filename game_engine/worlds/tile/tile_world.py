@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Callable
+from typing import TYPE_CHECKING, Any, Callable, Iterable
 
 from game_engine.registry import EntityRegistry
 from game_engine.selection import SelectionManager
@@ -263,3 +263,27 @@ class TileWorld(TileNavigationMixin, TileSelectionMixin, World):
             self.despawn(eid)
 
         self._update_team_fog()
+
+
+    def on_reset(self) -> None:
+        """Override in subclasses to reset custom world accumulators or state."""
+
+    def reset_world(self, *, clear_layers: Iterable[str] = ()) -> None:
+        """Reset entities, optional visual layers, fog cache, and re-run first_spawn()."""
+        for ent in list(self.entities):
+            self.despawn(ent.entity_id)
+
+        if self.selection is not None:
+            self.selection.clear()
+
+        self._last_fog_signatures.clear()
+        self.last_fog_diffs.clear()
+
+        for layer_name in clear_layers:
+            if self.maps and layer_name in self.map.visual_layers:
+                self.map.clear_layer(layer_name)
+
+        self.on_reset()
+        self.spawn_ready = False
+        self.first_spawn()
+        self.spawn_ready = True

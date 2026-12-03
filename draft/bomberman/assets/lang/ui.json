@@ -1,0 +1,18 @@
+{
+   "bomberman.toolbar.rules": "Rules",
+  "bomberman.toolbar.theme": "Theme",
+  "bomberman.status.playing": "Bombs: {bombs} • Fire: {range}",
+  "bomberman.status.door_open": "All enemies defeated! Reach the open door!",
+  "bomberman.status.win": "Victory! Score: {score}",
+  "bomberman.status.over": "Game Over • Score: {score}",
+  "bomberman.popup.win.title": "Victory!",
+  "bomberman.popup.over.title": "Game Over",
+  "bomberman.popup.result.score": "Your final score: {score}",
+  "bomberman.popup.btn.close": "Close",
+  "bomberman.popup.btn.play_again": "Play Again",
+  "bomberman.popup.btn.ok": "Got it",
+  "bomberman.popup.rules.title": "Bomberman Rules",
+  "bomberman.popup.rules.body": "Move with Arrow keys, WASD, or swipes, and plant bombs with Space or a tap. Blast soft blocks, collect bomb/fire upgrades, defeat all enemies, and enter the open door!"
+
+
+}

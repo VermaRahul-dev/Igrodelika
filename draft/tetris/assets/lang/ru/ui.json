@@ -1,0 +1,14 @@
+{
+  "tetris.toolbar.rules": "Правила",
+  "tetris.toolbar.theme": "Тема",
+  "tetris.status.playing": "Уровень: {level}",
+  "tetris.status.over": "Игра окончена • Счёт: {score}",
+  "tetris.popup.over.title": "Игра окончена",
+  "tetris.popup.result.score": "Итоговый счёт: {score} (линий: {lines})",
+  "tetris.popup.btn.close": "Закрыть",
+  "tetris.popup.btn.play_again": "Играть снова",
+  "tetris.popup.btn.ok": "Понятно",
+  "tetris.popup.rules.title": "Правила игры «Тетрис»",
+  "tetris.popup.rules.body": "Перемещайте фигуры стрелками или A/D, поворачивайте клавишей Вверх/W или касанием, ускоряйте падение клавишей Вниз/S и сбрасывайте мгновенно Пробелом."
+
+}

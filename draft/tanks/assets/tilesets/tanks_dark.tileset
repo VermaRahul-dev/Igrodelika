@@ -1,0 +1,15 @@
+tileset:
+  id: tanks_dark
+  background_color: [0.04, 0.05, 0.07, 1.0]
+
+  layers:
+    board:
+      0: { color: [0.09, 0.11, 0.14, 1.0] }                                    # Земля
+      1: { color: [0.68, 0.28, 0.18, 1.0], icon: 'mdi:wall', color_icon: [0.85, 0.42, 0.28, 0.6] }  # Кирпич
+      2: { color: [0.46, 0.50, 0.56, 1.0], icon: 'mdi:shield', color_icon: [0.75, 0.80, 0.86, 0.5] } # Бетон
+      3: { color: [0.10, 0.34, 0.62, 1.0], icon: 'mdi:waves', color_icon: [0.35, 0.68, 0.95, 0.7] }  # Вода
+      4: { color: [0.16, 0.22, 0.28, 1.0], icon: 'mdi:bird', color_icon: [0.98, 0.80, 0.18, 1.0] }   # Штаб (орёл)
+      5: { color: [0.35, 0.12, 0.14, 1.0], icon: 'mdi:skull-outline', color_icon: [0.90, 0.25, 0.30, 1.0] } # Разрушенный штаб
+    canopy:
+      0: {}
+      1: { color: [0.14, 0.45, 0.20, 0.78], icon: 'mdi:pine-tree', color_icon: [0.25, 0.75, 0.32, 0.85] } # Лес (поверх танков)

@@ -49,14 +49,12 @@ class ThemePickerDialog:
             spacing=dp(8),
         )
         btn_light = StyledButton(
-            text='Light',
-            auto_translate=False,
+            text='theme.light',            
             style='tonal-button' if current_mode == 'light' else 'outlined-button',
             size_hint=(1, 1),
         )
         btn_dark = StyledButton(
-            text='Dark',
-            auto_translate=False,
+            text='theme.dark',
             style='tonal-button' if current_mode == 'dark' else 'outlined-button',
             size_hint=(1, 1),
         )

@@ -17,6 +17,14 @@
     "warning": "Предупреждение",
     "empty": "Ничего не найдено"
   },
+
+"theme.title": "Цвет акцента и режим темы",
+"theme.cancel": "Отмена",
+"theme.apply": "Применить",
+"theme.light": "Светлая",
+"theme.dark": "Темная",
+"theme.ctrl_title": "Тема",
+
     "menu": {
     "file": "Файл",
     "edit": "Правка",

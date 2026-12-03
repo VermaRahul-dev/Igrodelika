@@ -1,0 +1,13 @@
+tileset:
+  id: snake_classic
+  background_color: [0.08, 0.11, 0.09, 1.0]
+
+  layers:
+    board:
+      0: { color: [0.14, 0.18, 0.15, 1.0] }   # Чётная клетка поля
+      1: { color: [0.17, 0.22, 0.18, 1.0] }   # Нечётная клетка поля
+
+    icons:
+      1: { asset: "mdi:snake",      tint: [0.30, 0.90, 0.40, 1.0], scale: 0.88 }  # Голова
+      2: { asset: "mdi:circle",     tint: [0.20, 0.72, 0.30, 1.0], scale: 0.76 }  # Тело
+      3: { asset: "mdi:food-apple", tint: [0.95, 0.25, 0.25, 1.0], scale: 0.85 }  # Еда

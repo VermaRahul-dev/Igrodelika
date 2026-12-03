@@ -32,5 +32,7 @@
   "confirm.size.no": "Остаться",
   "theme.title": "Цвет акцента и режим темы",
   "theme.cancel": "Отмена",
-  "theme.apply": "Применить"
+  "theme.apply": "Применить",
+  "theme.light": "Cветлая",
+  "theme.dark": "Темная"
 }

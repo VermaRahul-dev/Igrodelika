@@ -17,6 +17,15 @@
     "warning": "Warning",
     "empty": "No results found"
   },
+
+"theme.title": "Accent color & theme mode",
+"theme.cancel": "Cancel",
+"theme.apply": "Apply",
+"theme.light": "Light",
+"theme.dark": "Dark",
+"theme.ctrl_title": "Theme",
+
+
   "menu": {
     "file": "File",
     "edit": "Edit",

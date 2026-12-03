@@ -1,0 +1,17 @@
+{
+  "bomberman.toolbar.rules": "Правила",
+  "bomberman.toolbar.theme": "Тема",
+  "bomberman.status.playing": "Бомбы: {bombs} • Огонь: {range}",
+  "bomberman.status.door_open": "Все враги повержены! Идите к открытой двери!",
+  "bomberman.status.win": "Победа! Счёт: {score}",
+  "bomberman.status.over": "Игра окончена • Счёт: {score}",
+  "bomberman.popup.win.title": "Победа!",
+  "bomberman.popup.over.title": "Игра окончена",
+  "bomberman.popup.result.score": "Ваш итоговый счёт: {score}",
+  "bomberman.popup.btn.close": "Закрыть",
+  "bomberman.popup.btn.play_again": "Играть снова",
+  "bomberman.popup.btn.ok": "Понятно",
+  "bomberman.popup.rules.title": "Правила игры «Бомбермен»",
+  "bomberman.popup.rules.body": "Передвигайтесь стрелками, WASD или свайпами, ставьте бомбы Пробелом или коротким тапом. Взрывайте ящики, собирайте бонусы огня и бомб, уничтожьте всех врагов и войдите в открытую дверь!"
+
+}

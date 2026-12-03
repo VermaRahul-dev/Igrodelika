@@ -1,0 +1,14 @@
+tileset:
+  id: sokoban_dark
+  background_color: [0.05, 0.06, 0.09, 1.0]
+
+  layers:
+    board:
+      0: { color: [0.11, 0.13, 0.18, 1.0] }   # Пол
+      1: { color: [0.26, 0.30, 0.38, 1.0] }   # Кирпичная стена
+      2: { color: [0.16, 0.22, 0.30, 1.0] }   # Пол с точкой-целью
+    icons:
+      0: {}
+      1: { icon: 'mdi:target',              color: [0.95, 0.35, 0.40, 0.85] }  # Место под ящик
+      2: { icon: 'mdi:package-variant',     color: [0.85, 0.58, 0.24, 1.00] }  # Обычный ящик
+      3: { icon: 'mdi:package-variant-closed', color: [0.22, 0.82, 0.46, 1.00] }  # Ящик на цели (зелёный!)

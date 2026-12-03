@@ -1,0 +1,16 @@
+{
+   "sokoban.toolbar.undo": "Отмена",
+  "sokoban.toolbar.rules": "Правила",
+  "sokoban.toolbar.theme": "Тема",
+  "sokoban.status.playing": "Уровень {level} из {total}",
+  "sokoban.status.win": "Уровень {level} пройден за {moves} шагов!",
+  "sokoban.popup.win.title": "Уровень пройден!",
+  "sokoban.popup.win.body": "Уровень {level} пройден!\nШагов: {moves} • Сдвигов ящиков: {pushes}",
+  "sokoban.popup.btn.close": "Закрыть",
+  "sokoban.popup.btn.replay": "Заново",
+  "sokoban.popup.btn.next": "Следующий",
+  "sokoban.popup.btn.ok": "Понятно",
+  "sokoban.popup.rules.title": "Правила игры «Сокобан»",
+  "sokoban.popup.rules.body": "Передвигайте грузчика стрелками, WASD или свайпами и расставьте все ящики на отмеченные точки. Толкать можно только по одному ящику вперёд. Клавиша Z или кнопка «Отмена» возвращает последний ход."
+
+}

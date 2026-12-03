@@ -159,11 +159,7 @@ class MinesweeperWorld(TileWorld):
     def reset_board(self, mines: int) -> None:
         """Быстрый сброс доски того же размера без пересоздания TileMap и потери тем UI."""
         self._init_mines = int(mines)
-        for ent in list(self.entities):
-            self.despawn(ent.entity_id)
-        self.map.clear_layer('board')
-        self.map.clear_layer('icons')
-        self.first_spawn()
+        self.reset_world(clear_layers=('board', 'icons'))
 
     def resize_board(self, rows: int, cols: int, mines: int) -> None:
         """Пересоздать карту с новым размером, сохранив слои и текущую тему UI."""

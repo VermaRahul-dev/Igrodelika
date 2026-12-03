@@ -32,5 +32,7 @@
   "confirm.size.no": "Stay",
   "theme.title": "Accent color & theme mode",
   "theme.cancel": "Cancel",
-  "theme.apply": "Apply"
+  "theme.apply": "Apply",
+  "theme.light": "Light",
+  "theme.dark": "Dark"
 }

@@ -17,6 +17,14 @@
     "warning": "警告",
     "empty": "未找到结果"
   },
+
+  "theme.title": "强调色与主题模式",
+  "theme.cancel": "取消",
+  "theme.apply": "应用",
+  "theme.light": "浅色",
+  "theme.dark": "深色",
+
+
   "menu": {
     "file": "文件",
     "edit": "编辑",

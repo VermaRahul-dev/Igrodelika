@@ -1,0 +1,8 @@
+animations:
+    explosion:
+        frames: explosion00, explosion01, explosion02, explosion03, explosion04, explosion05, explosion06, explosion07
+        fps: 16
+        loop: False
+        on_complete: hide
+
+    
