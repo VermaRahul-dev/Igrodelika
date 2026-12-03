@@ -14,129 +14,17 @@ from kivy.properties import (
     OptionProperty,
     StringProperty,
 )
+from ui.game.tilemap.visual_compiler import (
+    CanvasLayerPlayer,
+    compile_frame_list,
+    compile_visual_entry,
+)
 
 from asset_kit.asset_manager import AssetManager
 
 
-def unwrap_kivy_texture(tex: Any) -> Any:
-    """Extract native Kivy Texture/TextureRegion from asset_kit.Texture wrapper."""
-    return getattr(tex, 'native', tex) if tex is not None else None
 
 
-def compile_frame_list(raw_frames: Any) -> list[tuple[Any, float | None]]:
-    """Normalize frame definitions into [(source_or_texture, duration_or_None), ...]."""
-    compiled: list[tuple[Any, float | None]] = []
-    if not raw_frames:
-        return compiled
-
-    for entry in raw_frames:
-        if isinstance(entry, str):
-            s = entry.strip()
-            if s:
-                compiled.append((s, None))
-        elif isinstance(entry, dict):
-            dur_val = entry.get('duration')
-            dur = float(dur_val) if dur_val is not None else None
-            if entry.get('texture') is not None:
-                compiled.append((entry['texture'], dur))
-            else:
-                src = str(entry.get('source') or entry.get('src') or '').strip()
-                if src:
-                    compiled.append((src, dur))
-        elif isinstance(entry, (list, tuple)) and len(entry) >= 1:
-            raw_target = entry[0]
-            dur = float(entry[1]) if len(entry) > 1 and entry[1] is not None else None
-            if isinstance(raw_target, str):
-                raw_target = raw_target.strip()
-            if raw_target:
-                compiled.append((raw_target, dur))
-        elif entry is not None:
-            compiled.append((entry, None))
-
-    return compiled
-
-
-@dataclass
-class _LayerPlayer:
-    """Independent playback state for a single static or animated layer."""
-    frames: list[tuple[Any, float | None]] = field(default_factory=list)
-    static_texture: Any = None
-    base_rgba: tuple[float, float, float, float] = (1.0, 1.0, 1.0, 1.0)
-    is_solid_color: bool = False
-
-    loop_count: int = 0
-    on_complete: str = 'last'  # 'last' | 'first' | 'hide'
-    default_dur: float = 0.1
-    frame_durations: list[float] = field(default_factory=list)
-
-    offset: tuple[float, float] = (0.0, 0.0)
-    scale: float = 1.0
-    visible: bool = True
-
-    frame_idx: int = 0
-    loops_done: int = 0
-    elapsed: float = 0.0
-    playing: bool = False
-
-    @property
-    def is_animated(self) -> bool:
-        return bool(self.frames)
-
-    def current_texture(self) -> Any:
-        if not self.visible:
-            return None
-        if not self.frames:
-            return self.static_texture
-        target, _ = self.frames[self.frame_idx]
-        if isinstance(target, str):
-            return unwrap_kivy_texture(AssetManager.default().resolve_texture(target))
-        return unwrap_kivy_texture(target)
-
-    def _frame_dur(self, idx: int) -> float:
-        _, per_dur = self.frames[idx]
-        if per_dur is not None:
-            return max(0.005, per_dur)
-        if self.frame_durations and 0 <= idx < len(self.frame_durations):
-            return max(0.005, float(self.frame_durations[idx]))
-        return max(0.005, self.default_dur)
-
-    def step(self, dt: float) -> tuple[bool, bool]:
-        """Advance playback by dt. Returns (visual_changed, completed_now)."""
-        if not self.playing or not self.frames:
-            return False, False
-
-        self.elapsed += max(0.0, float(dt))
-        cur_dur = self._frame_dur(self.frame_idx)
-        changed = False
-        completed = False
-
-        while self.elapsed >= cur_dur:
-            self.elapsed -= cur_dur
-            next_idx = self.frame_idx + 1
-
-            if next_idx >= len(self.frames):
-                self.loops_done += 1
-                if self.loop_count <= 0 or self.loops_done < self.loop_count:
-                    self.frame_idx = 0
-                    changed = True
-                else:
-                    self.playing = False
-                    completed = True
-                    changed = True
-                    if self.on_complete == 'first':
-                        self.frame_idx = 0
-                    elif self.on_complete == 'hide':
-                        self.visible = False
-                    else:
-                        self.frame_idx = len(self.frames) - 1
-                    break
-            else:
-                self.frame_idx = next_idx
-                changed = True
-
-            cur_dur = self._frame_dur(self.frame_idx)
-
-        return changed, completed
 class AssetMixin:
     """Unified static, animated, and multi-layer asset mixin backed by AssetManager."""
 
@@ -170,7 +58,7 @@ class AssetMixin:
         if 'source' in kwargs and 'asset' not in kwargs:
             kwargs['asset'] = kwargs.pop('source')
 
-        self._layer_players: list[_LayerPlayer] = []
+        self._layer_players: list[CanvasLayerPlayer] = []
         self._layer_canvas_slots: list[tuple[Color, Rectangle]] = []
         self._clock_ev = None
         self._syncing_clip: bool = False
@@ -357,107 +245,21 @@ class AssetMixin:
     #  Compilation & Rendering
     # ------------------------------------------------------------------ #
 
-    def _compile_entry(self, item: Any, is_primary: bool = False) -> _LayerPlayer:
-        # 1. Сплошной цвет (r, g, b, a) — только внутри списка слоёв
-        if (
-            not is_primary
-            and isinstance(item, (tuple, list))
-            and len(item) in (3, 4)
-            and all(isinstance(c, (int, float)) and not isinstance(c, bool) for c in item)
-        ):
-            rgba = self._norm_rgba(item)
-            return _LayerPlayer(base_rgba=rgba, is_solid_color=True)
-
-        src = item
-        rgba = (1.0, 1.0, 1.0, 1.0)
-        loops = int(self.loop_count)
-        complete_act = str(self.on_complete_action)
-        dur = float(self.frame_duration)
-        frame_durs = list(self.frame_durations) if is_primary else []
-        offset = (0.0, 0.0)
-        scale = 1.0
-
-        if isinstance(item, dict):
-            src = item.get('asset') or item.get('source') or item.get('clip') or ''
-            if 'color' in item or 'tint' in item:
-                rgba = self._norm_rgba(item.get('color') or item.get('tint'))
-            if 'loop_count' in item:
-                loops = int(item['loop_count'])
-            elif 'loop' in item:
-                loops = 0 if item['loop'] else 1
-            if 'on_complete' in item:
-                complete_act = str(item['on_complete'])
-            if 'frame_duration' in item:
-                dur = float(item['frame_duration'])
-            if 'frame_durations' in item:
-                frame_durs = list(item['frame_durations'])
-            if 'offset' in item:
-                ox, oy = item['offset']
-                offset = (float(ox), float(oy))
-            if 'scale' in item:
-                scale = float(item['scale'])
-        elif not is_primary and isinstance(item, (tuple, list)) and len(item) == 2:
-            src, raw_col = item
-            rgba = self._norm_rgba(raw_col)
-
-        # 2. Проверка на анимационный клип
-        if isinstance(src, str):
-            key = src.strip()
-            clip_data = None
-            if isinstance(self.animations, dict) and key in self.animations:
-                clip_data = self.animations[key]
-            elif AssetManager.default().has_animation(key):
-                clip_data = AssetManager.default().get_animation(key)
-
-            if clip_data is not None:
-                raw_frames = clip_data.get('frames', []) if isinstance(clip_data, dict) else clip_data
-                if isinstance(clip_data, dict):
-                    if 'loop_count' in clip_data:
-                        loops = int(clip_data['loop_count'])
-                    elif 'loop' in clip_data:
-                        loops = 0 if clip_data['loop'] else 1
-                    if 'on_complete' in clip_data:
-                        complete_act = str(clip_data['on_complete'])
-                    if 'default_duration' in clip_data:
-                        dur = float(clip_data['default_duration'])
-                    elif 'duration' in clip_data:
-                        dur = float(clip_data['duration'])
-
-                compiled = compile_frame_list(raw_frames)
-                return _LayerPlayer(
-                    frames=compiled,
-                    base_rgba=rgba,
-                    loop_count=loops,
-                    on_complete=complete_act,
-                    default_dur=dur,
-                    frame_durations=frame_durs,
-                    offset=offset,
-                    scale=scale,
-                    playing=bool(compiled and self.auto_play),
-                )
-
-            # 3. Статический ассет (текстура, регион, MDI)
-            px_getter = getattr(self, '_get_preferred_asset_px', None)
-            pref_px = px_getter() if callable(px_getter) else None
-            wrapped = AssetManager.default().resolve_visual(
-                key,
-                region=self.region if is_primary else None,
-                origin=self.region_origin,
-                preferred_size=pref_px,
-                fallback=self.fallback_asset or None,
-            )
-            return _LayerPlayer(
-                static_texture=unwrap_kivy_texture(wrapped),
-                base_rgba=rgba,
-                offset=offset,
-                scale=scale,
-            )
-
-        return _LayerPlayer(
-            static_texture=unwrap_kivy_texture(src),
-            base_rgba=rgba,
-            offset=offset,
-            scale=scale,
+    def _compile_entry(self, item: Any, is_primary: bool = False) -> CanvasLayerPlayer:
+        px_getter = getattr(self, '_get_preferred_asset_px', None)
+        pref_px = px_getter() if callable(px_getter) else None
+        return compile_visual_entry(
+            item,
+            preferred_size=pref_px,
+            auto_play=bool(self.auto_play),
+            local_animations=self.animations if isinstance(self.animations, dict) else None,
+            region=self.region if is_primary else None,
+            region_origin=self.region_origin,
+            fallback=self.fallback_asset or None,
+            default_loop_count=int(self.loop_count),
+            default_on_complete=str(self.on_complete_action),
+            default_duration=float(self.frame_duration),
+            default_frame_durations=list(self.frame_durations) if is_primary else None,
         )
 
     def _on_asset_changed(self, *a) -> None:
@@ -515,7 +317,7 @@ class AssetMixin:
             player = self._compile_entry(self.current_clip, is_primary=True)
         elif self.frames:
             compiled = compile_frame_list(self.frames)
-            player = _LayerPlayer(
+            player = CanvasLayerPlayer(
                 frames=compiled,
                 loop_count=int(self.loop_count),
                 on_complete=str(self.on_complete_action),
@@ -541,11 +343,22 @@ class AssetMixin:
             self._render_single_mode()
 
     def _render_single_mode(self) -> None:
-        tex = self._layer_players[0].current_texture() if self._layer_players else None
+        p = self._layer_players[0] if self._layer_players else None
+        tex = p.current_texture() if p is not None else None
+
         hook = getattr(self, '_on_asset_texture', None)
         if callable(hook):
             hook(tex)
-        if self._layer_players and not self._layer_players[0].visible:
+
+        # Поддержка UV-анимации для одиночного Image / UISprite
+        if p is not None and tex is not None and p.is_uv_animated:
+            uv_coords = p.current_tex_coords(tex)
+            for instr in self.canvas.children:
+                if isinstance(instr, Rectangle) and instr.texture is tex:
+                    instr.tex_coords = uv_coords
+                    break
+
+        if p is not None and not p.visible:
             hide_hook = getattr(self, '_on_asset_hidden', None)
             if callable(hide_hook):
                 hide_hook()
@@ -560,6 +373,9 @@ class AssetMixin:
         p = self._layer_players[idx]
         tex = p.current_texture()
         rect_i.texture = tex
+        if tex is not None and p.is_uv_animated:
+            rect_i.tex_coords = p.current_tex_coords(tex)
+
         rect_i.pos, rect_i.size = self._compute_layer_rect(tex, p.offset, p.scale)
 
         global_tint = tuple(getattr(self, 'tint_color', (1.0, 1.0, 1.0, 1.0)))

@@ -54,14 +54,6 @@ class AnimationSectionHandler:
             loop_count = 0 if bool(clip_cfg.get('loop', True)) else 1
 
         on_complete = str(clip_cfg.get('on_complete', 'last')).strip()
-        seq = clip_cfg.get('frames', [])
-
-        if isinstance(seq, str):
-            seq = [s.strip() for s in seq.split(',') if s.strip()]
-        elif isinstance(seq, (int, float)):
-            seq = [int(seq)]
-        elif isinstance(seq, dict):
-            seq = list(seq.values())
 
         def _resolve_token(token: str) -> str:
             if ':' in token or not ctx.tex_names:
@@ -75,10 +67,64 @@ class AnimationSectionHandler:
                 return matches[0]
             if len(matches) > 1:
                 raise ValueError(
-                    f'Ambiguous frame {token!r} in animation {clip_name!r}: '
+                    f'Ambiguous token {token!r} in animation {clip_name!r}: '
                     f'found in {matches}. Specify explicit "texture_name:region_name".'
                 )
             return token
+
+        # --- Ветка 1: UV-анимация (признак — наличие 'uv_size') ---
+        if 'uv_size' in clip_cfg and clip_cfg['uv_size'] is not None:
+            raw_size = clip_cfg['uv_size']
+            uv_size = (float(raw_size[0]), float(raw_size[1]))
+
+            raw_scroll = clip_cfg.get('uv_scroll')
+            uv_scroll = (
+                (float(raw_scroll[0]), float(raw_scroll[1]))
+                if raw_scroll is not None
+                else (0.0, 0.0)
+            )
+
+            raw_step = clip_cfg.get('uv_step')
+            uv_step = (
+                (float(raw_step[0]), float(raw_step[1]))
+                if raw_step is not None
+                else (0.0, 0.0)
+            )
+
+            raw_offset = clip_cfg.get('uv_offset')
+            uv_offset = (
+                (float(raw_offset[0]), float(raw_offset[1]))
+                if raw_offset is not None
+                else (0.0, 0.0)
+            )
+
+            raw_asset = str(
+                clip_cfg.get('asset') or clip_cfg.get('source') or clip_cfg.get('texture') or ''
+            ).strip()
+            ref_str = _resolve_token(raw_asset) if raw_asset else ''
+            resolved_tex = ctx.resolve_texture(ref_str) if ref_str else None
+
+            return {
+                'loop_count': loop_count,
+                'on_complete': on_complete,
+                'default_duration': default_dur,
+                'texture': resolved_tex,
+                'source': ref_str,
+                'uv_size': uv_size,
+                'uv_scroll': uv_scroll,
+                'uv_step': uv_step,
+                'uv_offset': uv_offset,
+            }
+
+        # --- Ветка 2: Покадровая анимация (признак — наличие 'frames') ---
+        seq = clip_cfg.get('frames', [])
+
+        if isinstance(seq, str):
+            seq = [s.strip() for s in seq.split(',') if s.strip()]
+        elif isinstance(seq, (int, float)):
+            seq = [int(seq)]
+        elif isinstance(seq, dict):
+            seq = list(seq.values())
 
         compiled_frames: list[dict[str, Any]] = []
         for entry in seq:

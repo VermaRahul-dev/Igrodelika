@@ -513,6 +513,7 @@ class TileMapView(BaseMapView):
             self._roof_group.clear()
             self._fog_group.clear()
             self._overlay_group.clear()
+            self._last_grid_bounds = None
             return
 
         bounds = self._compute_visible_bounds(tmap)
@@ -523,6 +524,7 @@ class TileMapView(BaseMapView):
             self._roof_group.clear()
             self._fog_group.clear()
             self._overlay_group.clear()
+            self._last_grid_bounds = None
             return
         min_r, min_c, max_r, max_c = bounds
 
@@ -565,8 +567,9 @@ class TileMapView(BaseMapView):
             )
             self._terrain_dirty = False
 
-        if self._grid_dirty:
+        if self._grid_dirty or getattr(self, '_last_grid_bounds', None) != bounds:
             self._rebuild_grid(tmap, min_r, min_c, max_r, max_c)
+            self._last_grid_bounds = bounds
             self._grid_dirty = False
 
         if self._entities_dirty:
@@ -831,7 +834,12 @@ class TileMapView(BaseMapView):
 
             pr, pg, pb, pa = player.base_rgba
             target.add(Color(pr * tr, pg * tg, pb * tb, pa * ta))
-            target.add(Rectangle(texture=tex, pos=(rx, ry), size=(sw, sh)))
+
+            rect = Rectangle(texture=tex, pos=(rx, ry), size=(sw, sh))
+            if tex is not None and player.is_uv_animated:
+                rect.tex_coords = player.current_tex_coords(tex)
+            target.add(rect)
+
 
     def _paint_hazards(
         self,
@@ -1009,36 +1017,41 @@ class TileMapView(BaseMapView):
             return
 
         csize = float(self.cell_size)
-        step = csize + float(self.spacing)
-        vertices: list[float] = []
-        indices: list[int] = []
-        v_idx = 0
+        spacing = float(self.spacing)
+        step = csize + spacing
+
+        lines: list[tuple[float, float, float, float]] = list()
 
         if self.projection == 'ortho':
             total_rows = tmap.rows
             x0 = min_c * step
             x1 = max_c * step + csize
-            # Верхняя и нижняя Y-границы для строк [min_r .. max_r]
             y_top = (total_rows - 1 - min_r) * step + csize
             y_bot = (total_rows - 1 - max_r) * step
 
-            # Горизонтальные линии границ ячеек
+            # Горизонтальные линии (без дублирования при spacing == 0)
+            y_coords: list[float] = list()
             for r in range(min_r, max_r + 1):
                 y_cell_bot = (total_rows - 1 - r) * step
                 y_cell_top = y_cell_bot + csize
-                for y in (y_cell_top, y_cell_bot):
-                    vertices.extend((x0, y, 0.0, 0.0, x1, y, 0.0, 0.0))
-                    indices.extend((v_idx, v_idx + 1))
-                    v_idx += 2
+                if not y_coords or abs(y_coords[-1] - y_cell_top) > 1e-4:
+                    y_coords.append(y_cell_top)
+                y_coords.append(y_cell_bot)
 
-            # Вертикальные линии границ ячеек
+            for y in y_coords:
+                lines.append((x0, y, x1, y))
+
+            # Вертикальные линии (без дублирования при spacing == 0)
+            x_coords: list[float] = list()
             for c in range(min_c, max_c + 1):
                 x_left = c * step
                 x_right = x_left + csize
-                for x in (x_left, x_right):
-                    vertices.extend((x, y_bot, 0.0, 0.0, x, y_top, 0.0, 0.0))
-                    indices.extend((v_idx, v_idx + 1))
-                    v_idx += 2
+                if not x_coords or abs(x_coords[-1] - x_left) > 1e-4:
+                    x_coords.append(x_left)
+                x_coords.append(x_right)
+
+            for x in x_coords:
+                lines.append((x, y_bot, x, y_top))
         else:
             # Изометрия: контур ромба для каждой видимой ячейки
             hw = csize * 0.5
@@ -1056,10 +1069,23 @@ class TileMapView(BaseMapView):
                     for i in range(4):
                         x_a, y_a = pts[i]
                         x_b, y_b = pts[(i + 1) % 4]
-                        vertices.extend((x_a, y_a, 0.0, 0.0, x_b, y_b, 0.0, 0.0))
-                        indices.extend((v_idx, v_idx + 1))
-                        v_idx += 2
+                        lines.append((x_a, y_a, x_b, y_b))
 
-        if vertices:
-            self._grid_group.add(Color(*self.grid_color))
+        if not lines:
+            return
+
+        self._grid_group.add(Color(*self.grid_color))
+
+        # Разбиваем линии на батчи по 30 000 отрезков (60 000 вершин),
+        # чтобы не превышать лимит uint16 (65 535) в Kivy Mesh
+        max_lines_per_mesh = 30000
+        for start in range(0, len(lines), max_lines_per_mesh):
+            chunk = lines[start : start + max_lines_per_mesh]
+            vertices: list[float] = list()
+            indices: list[int] = list()
+            v_idx = 0
+            for x_a, y_a, x_b, y_b in chunk:
+                vertices.extend((x_a, y_a, 0.0, 0.0, x_b, y_b, 0.0, 0.0))
+                indices.extend((v_idx, v_idx + 1))
+                v_idx += 2
             self._grid_group.add(Mesh(vertices=vertices, indices=indices, mode='lines'))

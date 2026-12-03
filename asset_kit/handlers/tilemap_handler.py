@@ -37,7 +37,7 @@ class TilesetSectionHandler:
                 compiled_tiles: dict[int, Any] = {}
                 for raw_tid, spec in tiles.items():
                     tid = int(raw_tid)
-                    if isinstance(spec, dict) and 'frames' in spec:
+                    if isinstance(spec, dict) and ('frames' in spec or 'uv_size' in spec):
                         clip_name = f'tile_anim:{ts_id}:{tid}'
                         side_anims[clip_name] = AnimationSectionHandler._compile_clip(
                             spec, clip_name=clip_name, ctx=ctx
