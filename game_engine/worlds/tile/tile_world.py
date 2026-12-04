@@ -287,3 +287,131 @@ class TileWorld(TileNavigationMixin, TileSelectionMixin, World):
         self.spawn_ready = False
         self.first_spawn()
         self.spawn_ready = True
+
+
+    def load_world_bundle(
+        self,
+        spec: dict[str, Any],
+        *,
+        clear_existing: bool = True,
+        set_active: bool = True,
+    ) -> Any:
+        """Развернуть загруженный через AssetManager словарь `.world` в TileMap и сущности."""
+        from game_engine.worlds.tile.tile_object import TileGameObject
+
+        wcfg = spec.get('world', spec)
+        map_id = str(wcfg.get('id') or wcfg.get('name') or 'world_map')
+        rows = int(wcfg.get('rows', 10))
+        cols = int(wcfg.get('cols', 10))
+        fog_enabled = bool(wcfg.get('fog_enabled', False))
+        hazards_enabled = bool(wcfg.get('hazards_enabled', False))
+        default_move_cost = wcfg.get('default_move_cost', 1.0)
+
+        tmap = self.build_map(
+            map_id,
+            rows=rows,
+            cols=cols,
+            fog_enabled=fog_enabled,
+            hazards_enabled=hazards_enabled,
+            default_move_cost=default_move_cost,
+            set_active=set_active,
+        )
+
+        if clear_existing:
+            self.clear_objects()
+
+        tilesets_map = wcfg.get('tilesets')
+        if not isinstance(tilesets_map, dict):
+            tilesets_map = {}
+
+        # Если передан одиночный тайлсет без привязки к слоям — запоминаем как дефолтный
+        fallback_ts = next(iter(tilesets_map.values()), None) if len(tilesets_map) == 1 else None
+
+        layers_cfg = wcfg.get('layers')
+        if isinstance(layers_cfg, dict):
+            for layer_name, lcfg in layers_cfg.items():
+                if not isinstance(lcfg, dict):
+                    continue
+                lname = str(layer_name)
+                z_idx = int(lcfg.get('z_index', 0))
+                default_val = lcfg.get('default', 0)
+                visible = bool(lcfg.get('visible', True))
+                blocks_move = bool(lcfg.get('blocks_move', False))
+                blocks_vision = bool(lcfg.get('blocks_vision', False))
+                move_costs = lcfg.get('move_costs')
+
+                if hasattr(tmap, 'add_visual_layer'):
+                    tmap.add_visual_layer(
+                        lname,
+                        z_index=z_idx,
+                        default=default_val,
+                        visible=visible,
+                        blocks_move=blocks_move,
+                        blocks_vision=blocks_vision,
+                        move_costs=move_costs,
+                    )
+                else:
+                    tmap.add_layer(
+                        lname,
+                        z_index=z_idx,
+                        default=default_val,
+                        visible=visible,
+                        blocks_move=blocks_move,
+                        blocks_vision=blocks_vision,
+                        move_costs=move_costs,
+                    )
+
+                # Подключаем тайлы слоя из указанного в слое тайлсета или единственного доступного
+                ts_ref = lcfg.get('tileset')
+                ts_spec = tilesets_map.get(str(ts_ref)) if ts_ref is not None else fallback_ts
+                if isinstance(ts_spec, dict) and hasattr(tmap, 'set_layer_tileset'):
+                    layer_tiles = ts_spec.get('layers', {}).get(lname)
+                    if isinstance(layer_tiles, dict):
+                        tmap.set_layer_tileset(
+                            lname,
+                            {int(tid): val for tid, val in layer_tiles.items()},
+                        )
+
+                # Заполняем 2D-матрицу клеток (grid / data)
+                grid = lcfg.get('grid') if 'grid' in lcfg else lcfg.get('data')
+                if isinstance(grid, list):
+                    for r, row_vals in enumerate(grid):
+                        if r >= rows or not isinstance(row_vals, (list, tuple)):
+                            continue
+                        for c, val in enumerate(row_vals):
+                            if c >= cols:
+                                continue
+                            if hasattr(tmap, 'set_tile'):
+                                tmap.set_tile(lname, r, c, val)
+                            else:
+                                tmap.set_cell(lname, r, c, val)
+
+        # Спавн стартовых объектов мира
+        objects_cfg = wcfg.get('objects')
+        if isinstance(objects_cfg, list):
+            for idx, ocfg in enumerate(objects_cfg):
+                if not isinstance(ocfg, dict):
+                    continue
+                eid = str(ocfg.get('id') or ocfg.get('entity_id') or f'obj_{idx}')
+                kind = str(ocfg.get('kind') or 'entity')
+                team = str(ocfg.get('team') or 'neutral')
+                row = float(ocfg.get('row', 0))
+                col = float(ocfg.get('col', 0))
+
+                obj = TileGameObject(
+                    entity_id=eid,
+                    kind=kind,
+                    team=team,
+                    row=row,
+                    col=col,
+                    layer=str(ocfg.get('layer', '')),
+                    blocks_cell=bool(ocfg.get('blocks_cell', False)),
+                    vision_radius=int(ocfg.get('vision_radius', 0)),
+                    scale=float(ocfg.get('scale', 1.0)),
+                    assets=dict(ocfg.get('assets')) if isinstance(ocfg.get('assets'), dict) else {},
+                    initial_state=str(ocfg.get('initial_state') or ocfg.get('state') or 'idle'),
+                )
+                self.spawn(obj)
+
+        return tmap
+

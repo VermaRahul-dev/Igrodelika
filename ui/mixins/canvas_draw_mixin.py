@@ -1,5 +1,5 @@
 from __future__ import annotations
-
+import weakref
 from kivy.clock import Clock
 from kivy.core.image import Image as CoreImage
 from kivy.graphics import (
@@ -10,6 +10,7 @@ from kivy.graphics import (
     Line,
     Rectangle,
     RoundedRectangle,
+    RenderContext
 )
 from kivy.graphics.stencil_instructions import (
     StencilPop,
@@ -22,6 +23,7 @@ from kivy.properties import (
     NumericProperty,
     StringProperty,
     VariableListProperty,
+    BooleanProperty,
 )
 
 from asset_kit.asset_manager import AssetManager
@@ -79,6 +81,9 @@ class CanvasDrawMixin:
     """Canvas rendering via isolated CanvasBase groups (backgrounds in before, borders & ripple in after)."""
 
     # --- background / border ---
+    background_shader = StringProperty('')
+    shader_auto_play = BooleanProperty(True)
+    shader_fps = NumericProperty(60.0)
     background_color = ColorProperty([0, 0, 0, 0])
     border_color = ColorProperty([0, 0, 0, 0])
     border_width = VariableListProperty([0, 0, 0, 0])
@@ -104,6 +109,9 @@ class CanvasDrawMixin:
     _before_sig = None
     _after_sig = None
 
+    _active_shader_widgets: weakref.WeakSet = weakref.WeakSet()
+    _shared_shader_clock_ev = None
+
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self._draw_before_group = CanvasBase()
@@ -121,6 +129,9 @@ class CanvasDrawMixin:
             pos=self._request_redraw,
             size=self._request_redraw,
             border_width=self._on_border_width_changed,
+            background_shader = self._request_redraw,
+            shader_auto_play=self._sync_shader_timer,
+            shader_fps=self._sync_shader_timer,
             background_color=self._request_redraw,
             border_color=self._request_redraw,
             border_radius=self._request_redraw,
@@ -147,13 +158,34 @@ class CanvasDrawMixin:
     def _reset_before_refs(self) -> None:
         self._shadow_color = None
         self._shadow_rect = None
+        self._shader_ctx = None
+        self._sync_shader_timer()
         self._bg_color = None
         self._bg_rect = None
         self._state_color = None
         self._state_rect = None
         self._hover_color = None
         self._hover_rect = None
+        self._shader_time: float = 0.0
         self._before_sig = None
+
+    def _sync_shader_timer(self, *_args) -> None:
+        ev = getattr(self, '_shader_clock_ev', None)
+        if ev is not None:
+            ev.cancel()
+            self._shader_clock_ev = None
+        if self._shader_ctx is not None and bool(self.shader_auto_play):
+            interval = 1.0 / max(1.0, float(self.shader_fps))
+            self._shader_clock_ev = Clock.schedule_interval(self.update_shader_time, interval)
+
+    def update_shader_time(self, dt: float) -> bool:
+        """Продвигает `u_time` для анимированного фонового шейдера виджета."""
+        if self._shader_ctx is None:
+            return False
+        self._shader_time += max(0.0, float(dt))
+        self._shader_ctx['u_time'] = self._shader_time
+        self._shader_ctx.ask_update()
+        return True
 
     def _reset_after_refs(self) -> None:
         self._border_color = None
@@ -288,10 +320,13 @@ class CanvasDrawMixin:
 
         state = self._state_name()
         img_path = self._resolve_image_path(state)
+        
         has_image = bool(img_path)
+        shader_name = str(getattr(self, 'background_shader', '') or '').strip()
+        has_shader = (not has_image) and bool(shader_name) and (op > 0)
         has_shadow = (not has_image) and (self.elevation > 0) and (state != 'disabled') and (op > 0)
         bg = self.background_color
-        has_bg = (not has_image) and (bg is not None and bg[3] > 0) and (op > 0)
+        has_bg = (not has_image) and (not has_shader) and (bg is not None and bg[3] > 0) and (op > 0)
 
         state_rgba, hover_rgba = self._resolve_state_colors(state)
         if state == 'disabled':
@@ -316,6 +351,7 @@ class CanvasDrawMixin:
 
         before_sig = (
             has_image,
+            shader_name,
             has_shadow,
             has_bg,
             state_rgba is not None,
@@ -328,6 +364,7 @@ class CanvasDrawMixin:
 
         if (
             not has_image
+            and not has_shader
             and not has_custom_extra
             and self._before_sig == before_sig
         ):
@@ -340,8 +377,9 @@ class CanvasDrawMixin:
             self._rebuild_before_canvas(
                 sig=before_sig,
                 has_image=has_image,
+                shader_name=shader_name,
                 has_shadow=has_shadow,
-                bg_rgba=tuple(bg) if has_bg else None,
+                bg_rgba=tuple(bg) if (has_bg or has_shader) else None,
                 state_rgba=state_rgba,
                 hover_rgba=hover_rgba,
                 is_rounded=is_rounded,
@@ -398,10 +436,53 @@ class CanvasDrawMixin:
             self._hover_rect.pos = p
             self._hover_rect.size = s
 
+        if self._shader_ctx is not None:
+            self._shader_ctx['u_resolution'] = (float(self.width or 1), float(self.height or 1))
+
+
+    def _draw_shader_bg(
+        self,
+        shader_name: str,
+        bg_rgba: tuple[float, float, float, float],
+        bg_pos: tuple[float, float],
+        bg_size: tuple[float, float],
+        is_rounded: bool,
+        bg_radius: list[float],
+    ) -> bool:
+        try:
+            shader = AssetManager.default().load_shader(shader_name)
+        except Exception:
+            return False
+
+        ctx = RenderContext(
+            use_parent_projection=True,
+            use_parent_modelview=True,
+            vs=shader.vertex_source,
+            fs=shader.fragment_source,
+        )
+        if not ctx.shader.success:
+            return False
+
+        with ctx:
+            self._bg_color = Color(*bg_rgba)
+            self._bg_rect = self._make_rect_instr(bg_pos, bg_size, is_rounded, bg_radius)
+
+        for k, v in shader.uniforms.items():
+            ctx[k] = v
+        ctx['u_time'] = self._shader_time
+        ctx['u_resolution'] = (float(self.width or 1), float(self.height or 1))
+
+        self._shader_ctx = ctx
+        self._draw_before_group.add(ctx)
+        self._sync_shader_timer()
+        return True
+
+
     def _rebuild_before_canvas(
         self,
         sig,
         has_image: bool,
+        shader_name: str,
         has_shadow: bool,
         bg_rgba,
         state_rgba,
@@ -424,7 +505,13 @@ class CanvasDrawMixin:
                     self._shadow_rect = self._make_rect_instr(
                         (self.x, self.y - self.elevation), s, is_rounded, radius
                     )
-                if bg_rgba is not None:
+                drew_shader = False
+                if shader_name:
+                    tint_col = bg_rgba if (bg_rgba is not None and bg_rgba[3] > 0) else (1.0, 1.0, 1.0, float(self.opacity))
+                    drew_shader = self._draw_shader_bg(
+                        shader_name, tint_col, bg_pos, bg_size, is_rounded, bg_radius
+                    )
+                if not drew_shader and bg_rgba is not None and bg_rgba[3] > 0:
                     self._bg_color = Color(*bg_rgba)
                     self._bg_rect = self._make_rect_instr(bg_pos, bg_size, is_rounded, bg_radius)
 
@@ -688,3 +775,41 @@ class CanvasDrawMixin:
             inner_r = [max(0.0, r - inset) for r in radius]
             return pos, size, inner_r
         return tuple(self.pos), tuple(self.size), radius
+
+    #----------------------------------------------------------
+    @classmethod
+    def _tick_all_shaders(cls, dt: float) -> None:
+        if not cls._active_shader_widgets:
+            if cls._shared_shader_clock_ev is not None:
+                cls._shared_shader_clock_ev.cancel()
+                cls._shared_shader_clock_ev = None
+            return
+        for widget in list(cls._active_shader_widgets):
+            widget.update_shader_time(dt)
+
+    def _is_shader_visible(self) -> bool:
+        return (
+            self._shader_ctx is not None
+            and bool(self.shader_auto_play)
+            and self.get_root_window() is not None
+            and float(getattr(self, 'opacity', 1.0)) > 0.0
+        )
+
+    def _sync_shader_timer(self, *_args) -> None:
+        cls = CanvasDrawMixin
+        if self._is_shader_visible():
+            cls._active_shader_widgets.add(self)
+            if cls._shared_shader_clock_ev is None:
+                interval = 1.0 / max(1.0, float(self.shader_fps))
+                cls._shared_shader_clock_ev = Clock.schedule_interval(cls._tick_all_shaders, interval)
+        else:
+            cls._active_shader_widgets.discard(self)
+            if not cls._active_shader_widgets and cls._shared_shader_clock_ev is not None:
+                cls._shared_shader_clock_ev.cancel()
+                cls._shared_shader_clock_ev = None
+
+    def on_parent(self, instance, parent) -> None:
+        super_on_parent = getattr(super(), 'on_parent', None)
+        if callable(super_on_parent):
+            super_on_parent(instance, parent)
+        self._sync_shader_timer()

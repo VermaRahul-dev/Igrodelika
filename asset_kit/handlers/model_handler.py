@@ -5,6 +5,7 @@ from typing import Any
 from ..bundle_context import BundleContext
 from ..types.model import Model
 from ..types.texture import Texture
+from ..types.shader import ShaderAsset
 
 
 class ModelSectionHandler:
@@ -28,21 +29,25 @@ class ModelSectionHandler:
 
         out: dict[str, Any] = {}
         side_textures: dict[str, Texture] = {}
+        side_shaders: dict[str, ShaderAsset] = {}
         side_anims3d: dict[str, Any] = {}
 
         for model_id, cfg in items.items():
             if not isinstance(cfg, dict):
                 continue
             name = str(model_id).strip()
-            model = self._build_model(name, cfg, ctx, side_textures, side_anims3d)
+            model = self._build_model(name, cfg, ctx, side_textures, side_shaders, side_anims3d)
             out[name] = model
 
         if side_textures:
             out['__textures__'] = side_textures
+        if side_shaders:
+            out['__shaders__'] = side_shaders
         if side_anims3d:
             out['__animations3d__'] = side_anims3d
 
         return out
+
 
     def _build_model(
         self,
@@ -50,6 +55,7 @@ class ModelSectionHandler:
         cfg: dict[str, Any],
         ctx: BundleContext,
         side_textures: dict[str, Texture],
+        side_shaders: dict[str, ShaderAsset],
         side_anims3d: dict[str, Any],
     ) -> Model:
         mesh_ref = str(cfg.get('mesh') or cfg.get('source') or name).strip()
@@ -79,6 +85,18 @@ class ModelSectionHandler:
                     if part.texture is None:
                         part.texture = skin_tex
                         part.color = (1.0, 1.0, 1.0, 1.0)
+
+        shader_ref = cfg.get('shader')
+        if shader_ref:
+            shader_key = str(shader_ref).strip()
+            shader_obj, _ = ctx.io.load_shader(shader_key)
+            side_shaders[shader_key] = shader_obj
+            if shader_obj.name and shader_obj.name != shader_key:
+                side_shaders[shader_obj.name] = shader_obj
+            for part in model.iter_parts():
+                if part.shader is None:
+                    part.shader = shader_obj
+                    part.shader_name = shader_obj.name or shader_key
 
         model_wrap = cfg.get('wrap')
         if model_wrap:

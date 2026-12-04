@@ -217,7 +217,49 @@ class AssetIO:
         path = self._resolve_read(target, kind)
         return ModelLoader.load_animations(path), path
 
+# ------------------------------------------------------------------ #
+    #  Shaders
+    # ------------------------------------------------------------------ #
 
+    def load_shader(self, target: str | Path, kind: str = 'shaders') -> tuple[Any, Path]:
+        """Load a ShaderAsset from a `.shader` manifest or a pair of `.vert`/`.frag` files."""
+        from ..types.shader import ShaderAsset
+
+        if isinstance(target, Path):
+            path = self._resolve_read(target, kind)
+        else:
+            path = self.resolver.find(kind, f'{target}.shader') if self.resolver else None
+            if path is None:
+                path = self._resolve_read(f'{target}.vert', kind)
+
+        if path.suffix.lower() == '.shader':
+            cfg = TextAssetIO.load(path)
+            name = str(cfg.get('name') or path.stem).strip()
+            vert_ref = str(cfg.get('vertex') or cfg.get('vs') or f'{path.stem}.vert').strip()
+            frag_ref = str(cfg.get('fragment') or cfg.get('fs') or f'{path.stem}.frag').strip()
+
+            vert_path = (path.parent / vert_ref) if (path.parent / vert_ref).is_file() else self._resolve_read(vert_ref, kind)
+            frag_path = (path.parent / frag_ref) if (path.parent / frag_ref).is_file() else self._resolve_read(frag_ref, kind)
+
+            raw_uniforms = cfg.get('uniforms')
+            uniforms = dict(raw_uniforms) if isinstance(raw_uniforms, dict) else {}
+            asset = ShaderAsset(
+                name=name,
+                vertex_source=vert_path.read_text(encoding='utf-8'),
+                fragment_source=frag_path.read_text(encoding='utf-8'),
+                uniforms=uniforms,
+            )
+            return asset, path
+
+        stem = path.stem
+        vert_path = path if path.suffix.lower() == '.vert' else self._resolve_read(f'{stem}.vert', kind)
+        frag_path = path if path.suffix.lower() == '.frag' else self._resolve_read(f'{stem}.frag', kind)
+        asset = ShaderAsset(
+            name=stem,
+            vertex_source=vert_path.read_text(encoding='utf-8'),
+            fragment_source=frag_path.read_text(encoding='utf-8'),
+        )
+        return asset, vert_path
 
 __all__ = [
     'AssetIO',

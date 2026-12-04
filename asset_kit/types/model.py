@@ -7,7 +7,7 @@ import numpy as np
 
 from .mesh import Mesh, VertexFormat
 from .texture import Texture
-
+from .shader import ShaderAsset
 
 def _clone_bounding(bounding_type: str | None, bounding: Any) -> Any:
     """Safely clone bounding data depending on its type."""
@@ -49,6 +49,8 @@ class ModelPart:
     mesh: Mesh | None = None
     texture: Texture | None = None
     texture_name: str | None = None
+    shader: ShaderAsset | None = None
+    shader_name: str | None = None
     color: tuple[float, float, float, float] = (1.0, 1.0, 1.0, 1.0)
     draw_mode: str = 'triangles'
     double_sided: bool = False
@@ -72,6 +74,8 @@ class ModelPart:
             mesh=self.mesh.clone() if (deep_mesh and self.mesh is not None) else self.mesh,
             texture=self.texture,
             texture_name=self.texture_name,
+            shader=self.shader,
+            shader_name=self.shader_name,
             color=self.color,
             draw_mode=self.draw_mode,
             double_sided=self.double_sided,

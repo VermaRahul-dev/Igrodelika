@@ -8,13 +8,17 @@ from kivy.clock import Clock
 from kivy.graphics import (
     Color, Line, PopMatrix, PushMatrix, Rectangle, Scale,
     StencilPop, StencilPush, StencilUnUse, StencilUse, Translate,
+    RenderContext
 )
 from kivy.properties import (
-    BooleanProperty, ListProperty, NumericProperty, ObjectProperty, OptionProperty,
+    BooleanProperty, ListProperty, NumericProperty, 
+    StringProperty, ObjectProperty, OptionProperty,
 )
 from kivy.uix.widget import Widget
 
 from ...mixins.auto_size_mixin import AutoSizeMixin
+from asset_kit.asset_manager import AssetManager
+
 
 
 class BaseMapView(AutoSizeMixin, Widget):
@@ -22,6 +26,7 @@ class BaseMapView(AutoSizeMixin, Widget):
 
     world = ObjectProperty(None, allownone=True)
     background_color = ListProperty([0.12, 0.14, 0.17, 1.0])
+    background_shader = StringProperty('')
 
     # Camera state in world-pixel coordinates
     camera_x = NumericProperty(0.0)
@@ -70,6 +75,11 @@ class BaseMapView(AutoSizeMixin, Widget):
 
         super().__init__(**kwargs)
 
+        self._bg_shader_ctx: RenderContext | None = None
+        self._bg_shader_color: Color | None = None
+        self._bg_shader_rect: Rectangle | None = None
+        self._bg_shader_time: float = 0.0
+
         with self.canvas.before:
             self._bg_color_instr = Color(*self.background_color)
             self._bg_rect_instr = Rectangle(pos=self.pos, size=self.size)
@@ -97,10 +107,12 @@ class BaseMapView(AutoSizeMixin, Widget):
             camera_y=self._sync_camera_transform,
             zoom=self._sync_camera_transform,
             background_color=self._sync_bg_color,
+            background_shader=self._rebuild_bg_shader,
             auto_tick=self._sync_tick_timer,
             target_fps=self._sync_tick_timer,
             world=self._on_world_changed,
         )
+        self._rebuild_bg_shader()
         self._sync_tick_timer()
         
 
@@ -121,7 +133,10 @@ class BaseMapView(AutoSizeMixin, Widget):
         self.request_redraw()
 
     def _sync_bg_color(self, *_args: Any) -> None:
-        self._bg_color_instr.rgba = tuple(self.background_color)
+        if self._bg_shader_color is not None:
+            self._bg_shader_color.rgba = tuple(self.background_color)
+        else:
+            self._bg_color_instr.rgba = tuple(self.background_color)
 
     def _sync_camera_transform(self, *_args: Any) -> None:
         self._bg_rect_instr.pos = self.pos
@@ -138,6 +153,12 @@ class BaseMapView(AutoSizeMixin, Widget):
         self._cam_translate.y = ty
         self._cam_scale.x = self.zoom
         self._cam_scale.y = self.zoom
+
+        if self._bg_shader_rect is not None and self._bg_shader_ctx is not None:
+            self._bg_shader_rect.pos = self.pos
+            self._bg_shader_rect.size = self.size
+            self._bg_shader_ctx['u_resolution'] = (float(self.width or 1), float(self.height or 1))
+            
         self.request_redraw()
 
     # ------------------------------------------------------------------ #
@@ -161,6 +182,11 @@ class BaseMapView(AutoSizeMixin, Widget):
         elif self.world is not None and hasattr(self.world, 'update'):
             self.world.update(dt)
         self.step_visual_animations(dt)
+        if self._bg_shader_ctx is not None:
+            self._bg_shader_time += dt
+            self._bg_shader_ctx['u_time'] = self._bg_shader_time
+            self._bg_shader_ctx.ask_update()
+            
         self._step_camera_follow(dt)
         if self._dirty_render:
             self.render_map()
@@ -516,3 +542,50 @@ class BaseMapView(AutoSizeMixin, Widget):
 
         self._gesture_kind = ''
         return True
+
+
+
+    def _rebuild_bg_shader(self, *_args: Any) -> None:
+        if self._bg_shader_ctx is not None:
+            if self._bg_shader_ctx in self.canvas.before.children:
+                self.canvas.before.remove(self._bg_shader_ctx)
+            self._bg_shader_ctx = None
+            self._bg_shader_color = None
+            self._bg_shader_rect = None
+
+        name = str(self.background_shader or '').strip()
+        if not name:
+            self._bg_color_instr.rgba = tuple(self.background_color)
+            return
+
+        try:
+            shader = AssetManager.default().load_shader(name)
+        except Exception as exc:
+            print(f'[BaseMapView] Не удалось загрузить шейдер {name!r}: {exc}')
+            self._bg_color_instr.rgba = tuple(self.background_color)
+            return
+
+        ctx = RenderContext(
+            use_parent_projection=True,
+            use_parent_modelview=True,
+            vs=shader.vertex_source,
+            fs=shader.fragment_source,
+        )
+        if not ctx.shader.success:
+            print(f'[BaseMapView] Ошибка компиляции шейдера {name!r}: {ctx.shader.log}')
+            self._bg_color_instr.rgba = tuple(self.background_color)
+            return
+
+        with ctx:
+            self._bg_shader_color = Color(*self.background_color)
+            self._bg_shader_rect = Rectangle(pos=self.pos, size=self.size)
+
+        for k, v in shader.uniforms.items():
+            ctx[k] = v
+        ctx['u_time'] = self._bg_shader_time
+        ctx['u_resolution'] = (float(self.width or 1), float(self.height or 1))
+
+        # Прячем сплошной фоновый прямоугольник и вставляем RenderContext в начало canvas.before
+        self._bg_color_instr.rgba = (0.0, 0.0, 0.0, 0.0)
+        self._bg_shader_ctx = ctx
+        self.canvas.before.insert(0, ctx)

@@ -16,6 +16,7 @@ from .path_resolver import AssetPathResolver
 from .types.texture import Texture
 from .types.sound_pool import SoundPool
 from .types.model import Model, ModelPart
+from .types.shader import ShaderAsset
 
 _MDI_BARE_NAME_RE = re.compile(r'^[a-zA-Z][a-zA-Z0-9-]*$')
 
@@ -1031,7 +1032,22 @@ class AssetManager:
             'tilemaps': AssetOrigin.FILE,
             'models': AssetOrigin.FILE,
             'animations3d': AssetOrigin.CLIP,
+            'worlds': AssetOrigin.FILE,
+            'shaders': AssetOrigin.FILE
         }
+
+        worlds_bucket = parsed.get('worlds')
+        if isinstance(worlds_bucket, dict):
+            for side_key, target_kind in (
+                ('__tilesets__', 'tilesets'),
+                ('__animations__', 'animations'),
+                ('__models__', 'models'),
+                ('__textures__', 'textures'),
+                ('__animations3d__', 'animations3d'),
+            ):
+                side_data = worlds_bucket.pop(side_key, None)
+                if isinstance(side_data, dict):
+                    parsed.setdefault(target_kind, {}).update(side_data)
 
         # Extract side-effect animations emitted inside tilesets
         tileset_bucket = parsed.get('tilesets')
@@ -1047,6 +1063,9 @@ class AssetManager:
             side_tex = models_bucket.pop('__textures__', None)
             if isinstance(side_tex, dict):
                 parsed.setdefault('textures', {}).update(side_tex)
+            side_sh = models_bucket.pop('__shaders__', None)
+            if isinstance(side_sh, dict):
+                parsed.setdefault('shaders', {}).update(side_sh)
             side_a3d = models_bucket.pop('__animations3d__', None)
             if isinstance(side_a3d, dict):
                 parsed.setdefault('animations3d', {}).update(side_a3d)
@@ -1122,6 +1141,62 @@ class AssetManager:
             cache=self.cache,
         )
         return self._commit_parsed_bundle(parsed, scope=scope)
+
+
+    def load_world_bundle(
+        self,
+        target: str | Path,
+        scope: CacheScope = CacheScope.LOCAL,
+        force: bool = False,
+    ) -> dict[str, Any]:
+        key = str(target).strip()
+        if not force:
+            cached = self.cache.get('worlds', key)
+            if cached is not None:
+                return cached.value
+        parsed = self.load_bundle(target, scope=scope, force=force)
+        worlds_bucket = parsed.get('worlds', {})
+        if key in worlds_bucket:
+            return worlds_bucket[key]
+        stem = Path(key).stem
+        if stem in worlds_bucket:
+            return worlds_bucket[stem]
+        if worlds_bucket:
+            return next(iter(worlds_bucket.values()))
+        raise FileNotFoundError(f'No world entries found in bundle {target!r}.')
+    
+    # ------------------------------------------------------------------ #
+    #  Shaders
+    # ------------------------------------------------------------------ #
+    def load_shader(
+        self,
+        target: str | Path,
+        *,
+        scope: CacheScope = CacheScope.SHARED,
+        force: bool = False,
+    ) -> ShaderAsset:
+        """Load and cache a ShaderAsset via `AssetIO`."""
+        key = str(target).strip()
+        if not force:
+            cached = self.cache.get('shaders', key)
+            if cached is not None:
+                return cached.value
+
+        shader, resolved_path = self.io.load_shader(target)
+        aliases = tuple(dict.fromkeys((key, shader.name, resolved_path.stem, str(resolved_path))))
+        self.cache.put(
+            AssetEntry(
+                kind='shaders',
+                origin=AssetOrigin.FILE,
+                value=shader,
+                aliases=aliases,
+                source_path=resolved_path,
+            ),
+            scope=scope,
+            allow_ambiguous=True,
+        )
+        return shader
+
     
     # ------------------------------------------------------------------ #
     #  Lifecycle & Eviction

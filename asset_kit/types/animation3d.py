@@ -48,6 +48,45 @@ def _quat_slerp(q0: np.ndarray, q1: np.ndarray, alpha: float) -> np.ndarray:
     s1 = np.sin(theta) / sin_theta_0
     return (s0 * q0 + s1 * q1).astype(np.float32)
 
+def _apply_skin_matrices_to_model(
+    source_model,
+    posed_model,
+    skin_mats: np.ndarray,
+) -> None:
+    """Деформирует вершины и нормали `posed_model` на CPU по готовым матрицам скиннинга."""
+    for src_part, dst_part in zip(source_model.iter_parts(), posed_model.iter_parts()):
+        src_mesh = src_part.mesh
+        dst_mesh = dst_part.mesh
+        if src_mesh is None or dst_mesh is None or not src_mesh.format.has_skin:
+            continue
+
+        src_v = src_mesh.vertices
+        dst_v = dst_mesh.vertices
+        joints = src_v[:, 8:12].astype(np.int32)
+        weights = src_v[:, 12:16]
+
+        m0 = skin_mats[joints[:, 0]]
+        m1 = skin_mats[joints[:, 1]]
+        m2 = skin_mats[joints[:, 2]]
+        m3 = skin_mats[joints[:, 3]]
+
+        blended = (
+            weights[:, 0, None, None] * m0
+            + weights[:, 1, None, None] * m1
+            + weights[:, 2, None, None] * m2
+            + weights[:, 3, None, None] * m3
+        )
+
+        pos_h = np.concatenate(
+            [src_v[:, 0:3], np.ones((len(src_v), 1), dtype=np.float32)],
+            axis=1,
+        )
+        dst_v[:, 0:3] = np.einsum('vij,vj->vi', blended, pos_h)[:, 0:3]
+
+        norm_transformed = np.einsum('vij,vj->vi', blended[:, 0:3, 0:3], src_v[:, 3:6])
+        n_len = np.linalg.norm(norm_transformed, axis=1, keepdims=True)
+        dst_v[:, 3:6] = np.where(n_len > 1e-8, norm_transformed / n_len, src_v[:, 3:6])
+
 
 @dataclass(slots=True)
 class Skeleton3D:
@@ -119,92 +158,147 @@ class AnimationChannel3D:
 
 @dataclass(slots=True)
 class AnimationClip3D:
-    """Named skeletal animation clip (e.g. 'idle', 'walk', 'run', 'death')."""
     name: str
     duration: float
     channels: list[AnimationChannel3D] = field(default_factory=list)
-    loop_count: int = 0             # 0 = бесконечно, 1 = один раз, N = N повторов
-    on_complete: str = 'last'       # 'last' | 'first' | '<next_clip_name>'
+    loop_count: int = 0
+    on_complete: str = 'last'
 
-
-    def evaluate_skin_matrices(self, skeleton: Skeleton3D, time: float, loop: bool = True) -> np.ndarray:
+    def sample_pose(
+        self,
+        skeleton: Skeleton3D,
+        time: float,
+        loop: bool = True,
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Вычисляет локальные (pos, rot, scale) для всех костей в момент времени `time`."""
+        t = float(time)
         if self.duration > 1e-8:
-            t = (time % self.duration) if loop else min(max(time, 0.0), self.duration)
+            if loop:
+                t = t % self.duration
+            else:
+                t = max(0.0, min(t, self.duration))
         else:
             t = 0.0
 
         pos = skeleton.rest_pos.copy()
         rot = skeleton.rest_rot.copy()
         scale = skeleton.rest_scale.copy()
-        name_to_idx = {name: idx for idx, name in enumerate(skeleton.joint_names)}
 
         for ch in self.channels:
-            j = name_to_idx.get(ch.joint_name, -1) if ch.joint_name else ch.joint_index
+            j = ch.joint_index
             if j < 0 or j >= skeleton.joint_count:
                 continue
-            sample = ch.sample(t)
+            val = ch.sample(t)
             if ch.path == 'translation':
-                pos[j] = sample
+                pos[j] = val
             elif ch.path == 'rotation':
-                rot[j] = sample
+                rot[j] = val
             elif ch.path == 'scale':
-                scale[j] = sample
+                scale[j] = val
 
+        return pos, rot, scale
+
+    def evaluate_skin_matrices(
+        self,
+        skeleton: Skeleton3D,
+        time: float,
+        loop: bool = True,
+    ) -> np.ndarray:
+        """Возвращает матрицы скиннинга (J, 4, 4) для всех костей в момент времени `time`."""
+        pos, rot, scale = self.sample_pose(skeleton, time, loop=loop)
         return skeleton.compute_skin_matrices(pos, rot, scale)
 
-    def apply_to_model(self, source_model, target_model, time: float, loop: bool = True) -> None:
-        """Deform `target_model` vertices in-place from `source_model` using skeletal skinning."""
-        skeleton = source_model.skeleton
-        if skeleton is None:
+    def apply_to_model(
+        self,
+        source_model,
+        posed_model,
+        time: float,
+        loop: bool = True,
+    ) -> None:
+        """Применяет позу клипа к `posed_model` на основе исходной геометрии `source_model` (CPU-скиннинг)."""
+        src_skel = source_model.skeleton
+        if src_skel is None:
             return
+        skin_mats = self.evaluate_skin_matrices(src_skel, time, loop=loop)
+        _apply_skin_matrices_to_model(source_model, posed_model, skin_mats)
 
-        skin_mats = self.evaluate_skin_matrices(skeleton, time, loop=loop)  # (J, 4, 4)
 
-        for src_part, dst_part in zip(source_model.iter_parts(), target_model.iter_parts()):
-            src_m = src_part.mesh
-            dst_m = dst_part.mesh
-            if src_m is None or dst_m is None:
-                continue
-            if not (src_m.format.has_skin or 'skin' in src_m.format.code):
-                continue
-
-            src_v = src_m.vertices.reshape(-1, 16)
-            dst_v = dst_m.vertices.reshape(-1, 16)
-
-            pos = src_v[:, 0:3]
-            norm = src_v[:, 3:6]
-            joints = src_v[:, 8:12].astype(np.int32)
-            weights = src_v[:, 12:16]
-
-            # Взвешенная сумма матриц 4 костей для каждой вершины: (V, 4, 4)
-            m0 = skin_mats[joints[:, 0]] * weights[:, 0:1, None]
-            m1 = skin_mats[joints[:, 1]] * weights[:, 1:2, None]
-            m2 = skin_mats[joints[:, 2]] * weights[:, 2:3, None]
-            m3 = skin_mats[joints[:, 3]] * weights[:, 3:4, None]
-            blended = m0 + m1 + m2 + m3
-
-            # Трансформация позиций (однородные координаты) и нормалей
-            pos_h = np.concatenate([pos, np.ones((len(pos), 1), dtype=np.float32)], axis=1)
-            new_pos = np.einsum('vij,vj->vi', blended, pos_h)[:, :3]
-            new_norm = np.einsum('vij,vj->vi', blended[:, :3, :3], norm)
-            n_len = np.linalg.norm(new_norm, axis=1, keepdims=True)
-            new_norm = np.where(n_len > 1e-8, new_norm / n_len, norm)
-
-            dst_v[:, 0:3] = new_pos
-            dst_v[:, 3:6] = new_norm
+MAX_SKIN_BONES = 64
 
 class ModelAnimator:
-    def __init__(self, source_model, posed_model=None) -> None:
+    """Playback controller for skeletal 3D models with crossfade blending, GPU/CPU skinning, loop_count & on_complete."""
+
+    def __init__(
+        self,
+        source_model,
+        posed_model=None,
+        *,
+        gpu_skinning: bool = True,
+        max_bones: int = MAX_SKIN_BONES,
+        default_blend: float = 0.15,
+    ) -> None:
         self.source = source_model
-        self.posed = posed_model if posed_model is not None else source_model.clone(deep_mesh=True)
+        self.gpu_skinning = bool(gpu_skinning and source_model.skeleton is not None)
+        self.max_bones = max(1, int(max_bones))
+        self.default_blend: float = max(0.0, float(default_blend))
+
+        if self.gpu_skinning:
+            self.posed = posed_model if posed_model is not None else source_model
+        else:
+            self.posed = posed_model if posed_model is not None else source_model.clone(deep_mesh=True)
+
         self.clip_names: list[str] = list(source_model.animations.keys())
         self.current_clip: str | None = None
         self.time: float = 0.0
+        self.speed: float = 1.0
         self.loops_done: int = 0
         self.finished: bool = False
         self.paused: bool = False
         self._loop_count: int = 0
         self._on_complete: str | Callable[[], None] = 'last'
+
+        # Состояние плавного смешивания (crossfade)
+        self._last_pose: tuple[np.ndarray, np.ndarray, np.ndarray] | None = None
+        self._blend_from: tuple[np.ndarray, np.ndarray, np.ndarray] | None = None
+        self._blend_elapsed: float = 0.0
+        self._blend_duration: float = 0.0
+
+        self.skin_matrices: np.ndarray = np.broadcast_to(
+            np.eye(4, dtype=np.float32), (self.max_bones, 4, 4)
+        ).copy()
+
+    def _evaluate_blended_matrices(self, clip: AnimationClip3D, t: float) -> np.ndarray:
+        skel = self.source.skeleton
+        pos, rot, scale = clip.sample_pose(skel, t, loop=False)
+
+        if self._blend_from is not None and self._blend_duration > 1e-6:
+            alpha = min(1.0, self._blend_elapsed / self._blend_duration)
+            prev_pos, prev_rot, prev_scale = self._blend_from
+            pos = prev_pos * (1.0 - alpha) + pos * alpha
+            scale = prev_scale * (1.0 - alpha) + scale * alpha
+            for j in range(skel.joint_count):
+                rot[j] = _quat_slerp(prev_rot[j], rot[j], alpha)
+
+            if alpha >= 1.0:
+                self._blend_from = None
+
+        self._last_pose = (pos, rot, scale)
+        return skel.compute_skin_matrices(pos, rot, scale)
+
+    def _apply_pose(self, clip: AnimationClip3D, t: float) -> None:
+        if self.source.skeleton is None:
+            return
+        mats = self._evaluate_blended_matrices(clip, t)
+        if self.gpu_skinning:
+            count = min(len(mats), self.max_bones)
+            self.skin_matrices[:count] = mats[:count].transpose(0, 2, 1)
+            if count < self.max_bones:
+                self.skin_matrices[count:] = np.eye(4, dtype=np.float32)
+        else:
+            _apply_skin_matrices_to_model(self.source, self.posed, mats)
+
+    def get_bone_uniforms(self) -> list[list[float]]:
+        return self.skin_matrices.reshape(self.max_bones, 16).tolist()
 
     def play(
         self,
@@ -213,15 +307,28 @@ class ModelAnimator:
         loop: bool | None = None,
         loop_count: int | None = None,
         on_complete: str | Callable[[], None] | None = None,
+        blend_duration: float | None = None,
         restart: bool = True,
     ) -> bool:
-        clip = self.source.animations.get(name)
+        key = name.strip().lower()
+        clip = self.source.animations.get(key) or self.source.animations.get(name)
         if clip is None:
             return False
-        if not restart and self.current_clip == name and not self.finished:
+        if not restart and self.current_clip == clip.name and not self.finished:
             return True
 
-        self.current_clip = name
+        dur_blend = self.default_blend if blend_duration is None else max(0.0, float(blend_duration))
+        if self._last_pose is not None and dur_blend > 1e-6 and self.current_clip is not None:
+            p_pos, p_rot, p_scale = self._last_pose
+            self._blend_from = (p_pos.copy(), p_rot.copy(), p_scale.copy())
+            self._blend_elapsed = 0.0
+            self._blend_duration = dur_blend
+        else:
+            self._blend_from = None
+            self._blend_elapsed = 0.0
+            self._blend_duration = 0.0
+
+        self.current_clip = clip.name
         self.time = 0.0
         self.loops_done = 0
         self.finished = False
@@ -237,48 +344,59 @@ class ModelAnimator:
         self._on_complete = (
             on_complete if on_complete is not None else getattr(clip, 'on_complete', 'last')
         )
-        clip.apply_to_model(self.source, self.posed, 0.0, loop=False)
+        self._apply_pose(clip, 0.0)
         return True
 
     def update(self, dt: float) -> bool:
-        if self.paused or self.finished or not self.current_clip:
+        """Advance animation by `dt` seconds. Returns True if pose changed."""
+        if self.paused or not self.current_clip:
+            return False
+
+        if self.finished and self._blend_from is None:
             return False
 
         clip = self.source.animations.get(self.current_clip)
         if clip is None:
             return False
 
+        if self._blend_from is not None:
+            self._blend_elapsed += dt
+
+        if self.finished:
+            self._apply_pose(clip, self.time)
+            return True
+
         dur = float(clip.duration)
         if dur <= 1e-8:
-            clip.apply_to_model(self.source, self.posed, 0.0, loop=False)
+            self._apply_pose(clip, 0.0)
             self.finished = True
             self._fire_complete()
             return True
 
-        self.time += dt
+        self.time += dt * self.speed
         if self.time < dur:
-            clip.apply_to_model(self.source, self.posed, self.time, loop=False)
+            self._apply_pose(clip, self.time)
             return True
 
         self.loops_done += int(self.time // dur)
         if self._loop_count == 0 or self.loops_done < self._loop_count:
             self.time %= dur
-            clip.apply_to_model(self.source, self.posed, self.time, loop=False)
+            self._apply_pose(clip, self.time)
             return True
 
         self.finished = True
         if callable(self._on_complete):
             self.time = dur
-            clip.apply_to_model(self.source, self.posed, dur, loop=False)
+            self._apply_pose(clip, dur)
             self._on_complete()
         elif self._on_complete == 'first':
             self.time = 0.0
-            clip.apply_to_model(self.source, self.posed, 0.0, loop=False)
+            self._apply_pose(clip, 0.0)
         elif self._on_complete in self.source.animations:
             self.play(self._on_complete)
         else:
             self.time = dur
-            clip.apply_to_model(self.source, self.posed, dur, loop=False)
+            self._apply_pose(clip, dur)
         return True
 
     def _fire_complete(self) -> None:
@@ -286,3 +404,12 @@ class ModelAnimator:
             self._on_complete()
         elif self._on_complete in self.source.animations:
             self.play(self._on_complete)
+
+
+__all__ = [
+    'Skeleton3D',
+    'AnimationChannel3D',
+    'AnimationClip3D',
+    'ModelAnimator',
+    'MAX_SKIN_BONES',
+]

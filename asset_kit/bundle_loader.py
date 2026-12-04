@@ -12,6 +12,9 @@ from .handlers import (
     TextureSectionHandler,
     TilesetSectionHandler,
     ModelSectionHandler,
+    WorldSectionHandler,
+    ShaderSectionHandler,
+    
 )
 from .io.asset_io import AssetIO
 from .types.texture import Texture
@@ -22,12 +25,14 @@ class BundleLoader:
 
     DEFAULT_MANIFEST_KINDS: tuple[str, ...] = (
         'textures',
+        'shaders',
         'animations',
         'images',
         'styles',
         'tilesets',
         'tilemaps',
-        'models'
+        'models',
+        'worlds'
     )
 
     def __init__(
@@ -41,6 +46,7 @@ class BundleLoader:
 
         default_handlers = handlers if handlers is not None else [
             TextureSectionHandler(),
+            ShaderSectionHandler(),
             AnimationSectionHandler(),
             TilesetSectionHandler(),
             MapSectionHandler(),
@@ -90,6 +96,9 @@ class BundleLoader:
             force=force,
             resolve_texture=self._make_resolver(parsed, cache),
         )
+
+        if any(k in raw for k in ('rows', 'cols', 'layers', 'tileset')) and 'world' not in raw and 'worlds' not in raw:
+            raw = {'world': raw}
 
         if ('mesh' in raw or 'animations3d' in raw) and 'model' not in raw and 'models' not in raw:
             raw = {'model': raw}
@@ -145,11 +154,19 @@ class BundleLoader:
             raise RuntimeError('AssetPathResolver is required when loading bundle by str name.')
 
         for kind in self.DEFAULT_MANIFEST_KINDS:
-            lookup = (
-                f'{target}.model'
-                if (kind == 'models' and not Path(target).suffix)
-                else target
-            )
+            # lookup = (
+            #     f'{target}.model'
+            #     if (kind == 'models' and not Path(target).suffix)
+            #     else target
+            # )
+            if kind == 'models' and not Path(target).suffix:
+                lookup = f'{target}.model'
+            elif kind == 'worlds' and not Path(target).suffix:
+                lookup = f'{target}.world'
+            elif kind == 'shaders' and not Path(target).suffix:
+                lookup = f'{target}.shader'
+            else:
+                lookup = target
             path = self.io.resolver.find(kind, lookup)
             if path is not None:
                 return self.io.load_dict(path)

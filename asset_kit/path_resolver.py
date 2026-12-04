@@ -24,9 +24,11 @@ class AssetPathResolver:
         'lang':       ('.json', '.lang', '.txt'),
         'tilesets':    ('.tileset', '.json', 'txt'),
         'tilemaps':    ('.tilemap', '.json', 'txt'),
+        'worlds': ('.world', '.json', '.txt'),
         # 3d
         'models': ('.obj', '.glb'),
         'animations3d': ('.glb',),
+        'shaders': ('.shader', '.vert', '.frag', '.glsl'),
         # UI & theming
         'themes':     ('.theme', '.json', '.txt'),
         'styles':     ('.style', '.json', '.txt'),

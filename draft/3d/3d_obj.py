@@ -10,7 +10,8 @@ from kivy.graphics import (
 )
 from kivy.graphics.opengl import (
     glEnable, glDisable, glClear,
-    GL_DEPTH_TEST, GL_DEPTH_BUFFER_BIT, GL_CULL_FACE
+    glGetIntegerv, glGetUniformLocation, glUniformMatrix4fv,
+    GL_DEPTH_TEST, GL_DEPTH_BUFFER_BIT, GL_CULL_FACE, GL_CURRENT_PROGRAM
 )
 from kivy.graphics.transformation import Matrix
 
@@ -26,6 +27,11 @@ CHARACTER_BUNDLE = 'mych'
 TEXTURE_WALL = 'brick'
 TEXTURE_FLOOR = 'wood'
 TEXTURE_CEILING = 'metal'
+SHADER_LIT3D = 'lit3d'
+SHADER_SKINNED3D = 'skinned3d'
+
+# Переключатель режима скиннинга: True -> GPU (u_bones), False -> CPU (numpy)
+USE_GPU_SKINNING = True
 
 # Плотность повторения текстуры (количество плиток на 1 метр поверхности)
 UV_SCALE_WALL = 0.5
@@ -33,59 +39,22 @@ UV_SCALE_FLOOR = 0.5
 UV_SCALE_CEILING = 0.5
 
 
-VERTEX_SHADER = """
-#ifdef GL_ES
-    precision highp float;
-#endif
-
-attribute vec3 vPosition;
-attribute vec3 vNormal;
-attribute vec2 vTexCoords0;
-
-uniform mat4 modelview_mat;
-uniform mat4 projection_mat;
-
-varying vec2 tex_coord0;
-varying vec3 v_normal;
-
-void main(void) {
-    tex_coord0 = vTexCoords0;
-    v_normal = vNormal;
-    gl_Position = projection_mat * modelview_mat * vec4(vPosition, 1.0);
-}
-"""
-
-FRAGMENT_SHADER = """
-#ifdef GL_ES
-    precision highp float;
-#endif
-
-varying vec2 tex_coord0;
-varying vec3 v_normal;
-
-uniform vec4 color;
-uniform sampler2D texture0;
-
-void main(void) {
-    vec3 light_dir = normalize(vec3(0.4, 0.8, 0.5));
-    float diff = 0.65 + 0.35 * abs(dot(normalize(v_normal), light_dir));
-    vec4 tex_color = texture2D(texture0, tex_coord0);
-    gl_FragColor = vec4(tex_color.rgb * color.rgb * diff, tex_color.a * color.a);
-}
-"""
-
 class Room3DWidget(Widget):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
-        self.canvas = RenderContext(
-            use_parent_projection=False,
-            use_parent_modelview=False,
-            vs=VERTEX_SHADER,
-            fs=FRAGMENT_SHADER
-        )
 
         self.assets = AssetManager.default()
         self.assets.prepend_paths(Path(__file__).resolve().parent)
+
+        shader_lit = self.assets.load_shader(SHADER_LIT3D)
+        self.canvas = RenderContext(
+            use_parent_projection=False,
+            use_parent_modelview=False,
+            vs=shader_lit.vertex_source,
+            fs=shader_lit.fragment_source,
+        )
+
+        self.skinned_canvas: RenderContext | None = None
 
         self.cam_pos = [0.0, 1.6, 4.0]
         self.yaw = 0.0
@@ -103,7 +72,7 @@ class Room3DWidget(Widget):
         Window.bind(
             on_key_down=self._on_key_down,
             on_key_up=self._on_key_up,
-            on_resize=self._update_projection
+            on_resize=self._update_projection,
         )
 
         self._build_scene()
@@ -115,11 +84,27 @@ class Room3DWidget(Widget):
         proj = Matrix()
         proj.perspective(60.0, aspect, 0.1, 100.0)
         self.canvas['projection_mat'] = proj
+        if self.skinned_canvas is not None:
+            self.skinned_canvas['projection_mat'] = proj
 
     def _begin_3d(self, *args):
         glEnable(GL_DEPTH_TEST)
         glEnable(GL_CULL_FACE)
         glClear(GL_DEPTH_BUFFER_BIT)
+
+    def _begin_skinned(self, *args):
+        glEnable(GL_DEPTH_TEST)
+        glEnable(GL_CULL_FACE)
+        if self.animator is not None and self.animator.gpu_skinning:
+            prog = glGetIntegerv(GL_CURRENT_PROGRAM)[0]
+            loc = glGetUniformLocation(prog, b'u_bones')
+            if loc >= 0:
+                glUniformMatrix4fv(
+                    loc,
+                    self.animator.max_bones,
+                    False,
+                    self.animator.skin_matrices.tobytes(),
+                )
 
     def _end_3d(self, *args):
         glDisable(GL_CULL_FACE)
@@ -142,7 +127,7 @@ class Room3DWidget(Widget):
         offset=(0.0, 0.0, 0.0),
         track_meshes: list | None = None,
     ):
-        """Отрисовывает Model и опционально сохраняет ссылки на Kivy Mesh для скиннинга."""
+        """Отрисовывает Model в текущем активном canvas / RenderContext."""
         PushMatrix()
         Translate(*pos)
         if rot_y:
@@ -187,7 +172,6 @@ class Room3DWidget(Widget):
             return scale, (-cx, -min_y, -cz)
         return 1.0, (0.0, 0.0, 0.0)
 
-
     def _build_scene(self):
         H = 3.0       # Высота потолка
         W = 8.0       # Ширина комнат (X от -4 до +4)
@@ -220,17 +204,35 @@ class Room3DWidget(Widget):
         except FileNotFoundError:
             print(f'[3D Demo] Модель {MODEL!r} не найдена.')
 
-        # Загружаем бандл персонажа (.model) со скином и анимациями
+        # Загружаем бандл персонажа (.model) со скином, шейдером и анимациями
         try:
             self.char_src = self.assets.load_model_bundle(CHARACTER_BUNDLE)
-            self.animator = ModelAnimator(self.char_src)
+            self.animator = ModelAnimator(self.char_src, gpu_skinning=USE_GPU_SKINNING)
             self.char_posed = self.animator.posed
             if self.animator.clip_names:
                 self.animator.play(self.animator.clip_names[0])
-            print(f'[3D Demo] Персонаж {CHARACTER_BUNDLE!r} загружен. Анимации (клавиши 1..9): {self.animator.clip_names}')
+
+            if self.animator.gpu_skinning:
+                char_shader = (
+                    self.char_src.primary_part.shader
+                    if self.char_src.primary_part is not None and self.char_src.primary_part.shader is not None
+                    else self.assets.load_shader(SHADER_SKINNED3D)
+                )
+                self.skinned_canvas = RenderContext(
+                    use_parent_projection=False,
+                    use_parent_modelview=False,
+                    vs=char_shader.vertex_source,
+                    fs=char_shader.fragment_source,
+                )
+                if not self.skinned_canvas.shader.success:
+                    print('[3D Demo] Skinned shader error:', self.skinned_canvas.shader.log)
+
+            mode_label = 'GPU-скиннинг' if self.animator.gpu_skinning else 'CPU-скиннинг'
+            print(f'[3D Demo] Персонаж {CHARACTER_BUNDLE!r} загружен ({mode_label}). Анимации (1..0): {self.animator.clip_names}')
         except FileNotFoundError:
             print(f'[3D Demo] Бандл персонажа {CHARACTER_BUNDLE!r} не найден. Искали в: {self.assets.get_paths("models")}')
 
+        # === 1. СТАТИЧЕСКАЯ СЦЕНА (и персонаж, если включён CPU-скиннинг) ===
         with self.canvas:
             Callback(self._begin_3d)
 
@@ -239,30 +241,30 @@ class Room3DWidget(Widget):
             self.rot_yaw = Rotate(angle=0, axis=(0, 1, 0))
             self.trans_cam = Translate(0, 0, 0)
 
-            # === КОМНАТА 1 (Z от 0 до +6, центр Z = +3) ===
+            # КОМНАТА 1 (Z от 0 до +6, центр Z = +3)
             self._draw_model(floor_model, pos=(0.0, 0.0, 3.0))
             self._draw_model(ceil_model, pos=(0.0, H, 3.0))
             self._draw_model(end_wall, pos=(0.0, H * 0.5, 6.0))
             self._draw_model(side_wall, pos=(-W * 0.5, H * 0.5, 3.0))
             self._draw_model(side_wall, pos=(W * 0.5, H * 0.5, 3.0))
 
-            # === ПЕРЕГОРОДКА С ДВЕРНЫМ ПРОЁМОМ (Z = 0) ===
+            # ПЕРЕГОРОДКА С ДВЕРНЫМ ПРОЁМОМ (Z = 0)
             self._draw_model(door_wall, pos=(0.0, H * 0.5, 0.0))
 
-            # === КОМНАТА 2 (Z от -6 до 0, центр Z = -3) ===
+            # КОМНАТА 2 (Z от -6 до 0, центр Z = -3)
             self._draw_model(floor_model, pos=(0.0, 0.0, -3.0))
             self._draw_model(ceil_model, pos=(0.0, H, -3.0))
             self._draw_model(end_wall, pos=(0.0, H * 0.5, -6.0))
             self._draw_model(side_wall, pos=(-W * 0.5, H * 0.5, -3.0))
             self._draw_model(side_wall, pos=(W * 0.5, H * 0.5, -3.0))
 
-            # === КРЕСЛО В ЛЕВОЙ ЧАСТИ ВТОРОЙ КОМНАТЫ ===
+            # КРЕСЛО В ЛЕВОЙ ЧАСТИ ВТОРОЙ КОМНАТЫ
             if chair_model is not None:
                 c_scale, c_off = self._fit_transform(chair_model, target_height=1.2)
                 self._draw_model(chair_model, pos=(-1.2, 0.0, -3.0), scale=c_scale, offset=c_off)
 
-            # === АНИМИРОВАННЫЙ ПЕРСОНАЖ СПРАВА ОТ КРЕСЛА ===
-            if self.char_posed is not None:
+            # ПЕРСОНАЖ В РЕЖИМЕ CPU-СКИННИНГА
+            if self.char_posed is not None and (self.animator is None or not self.animator.gpu_skinning):
                 ch_scale, ch_off = self._fit_transform(self.char_posed, target_height=1.7)
                 self._draw_model(
                     self.char_posed,
@@ -273,8 +275,30 @@ class Room3DWidget(Widget):
                 )
 
             PopMatrix()
-
             Callback(self._end_3d)
+
+        # === 2. ПЕРСОНАЖ В РЕЖИМЕ GPU-СКИННИНГА (skinned3d + glUniformMatrix4fv) ===
+        if self.char_posed is not None and self.skinned_canvas is not None:
+            with self.skinned_canvas:
+                Callback(self._begin_skinned)
+
+                PushMatrix()
+                self.sk_rot_pitch = Rotate(angle=0, axis=(1, 0, 0))
+                self.sk_rot_yaw = Rotate(angle=0, axis=(0, 1, 0))
+                self.sk_trans_cam = Translate(0, 0, 0)
+
+                ch_scale, ch_off = self._fit_transform(self.char_posed, target_height=1.7)
+                self._draw_model(
+                    self.char_posed,
+                    pos=(0.8, 0.0, -3.0),
+                    scale=ch_scale,
+                    offset=ch_off,
+                )
+
+                PopMatrix()
+                Callback(self._end_3d)
+
+            self.canvas.add(self.skinned_canvas)
 
     def _on_key_down(self, window, key, scancode, codepoint, modifier):
         self.keys.add(key)
@@ -327,19 +351,29 @@ class Room3DWidget(Widget):
             self.cam_pos[0] += right_x * speed
             self.cam_pos[2] += right_z * speed
 
-        # Обновляем скелетную анимацию персонажа
+        # Обновляем анимацию персонажа (GPU или CPU в зависимости от USE_GPU_SKINNING)
         if self.animator is not None and self.animator.update(dt):
-            for k_mesh, part in self.char_kivy_meshes:
-                if part.mesh is not None and part.mesh.vertices is not None:
-                    k_mesh.vertices = memoryview(part.mesh.vertices)
-                    k_mesh.flag_update()
-            self.canvas.ask_update()
+            if self.animator.gpu_skinning and self.skinned_canvas is not None:
+                self.skinned_canvas.ask_update()
+            else:
+                for k_mesh, part in self.char_kivy_meshes:
+                    if part.mesh is not None and part.mesh.vertices is not None:
+                        k_mesh.vertices = memoryview(part.mesh.vertices)
+                        k_mesh.flag_update()
+                self.canvas.ask_update()
 
         self.rot_pitch.angle = self.pitch
         self.rot_yaw.angle = self.yaw
         self.trans_cam.x = -self.cam_pos[0]
         self.trans_cam.y = -self.cam_pos[1]
         self.trans_cam.z = -self.cam_pos[2]
+
+        if self.skinned_canvas is not None:
+            self.sk_rot_pitch.angle = self.pitch
+            self.sk_rot_yaw.angle = self.yaw
+            self.sk_trans_cam.x = -self.cam_pos[0]
+            self.sk_trans_cam.y = -self.cam_pos[1]
+            self.sk_trans_cam.z = -self.cam_pos[2]
 
 
 class Demo3DApp(App):

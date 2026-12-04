@@ -1,5 +1,6 @@
 mesh: mych
 skin: skin
+shader: skinned3d
 flip_v: false
 default_animation: idle
 

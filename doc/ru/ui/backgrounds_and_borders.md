@@ -86,3 +86,40 @@ game_btn = StyledButton(
     border_image_border=[12, 12, 12, 12],
 )
 ```
+
+
+---
+
+## 5. Фоновые шейдеры (`background_shader`)
+
+Любому стилизованному виджету можно назначить GLSL-шейдер из `AssetManager` (`assets/shaders/`) вместо сплошной заливки. Шейдер рисуется в нижнем слое (`_draw_before_group`), поэтому он автоматически обрезается по `border_radius` и не конфликтует с рамками (`border_width`), состояниями (`hover`, `pressed`) и эффектом `ripple`.
+
+### Основные свойства
+* **`background_shader`** — имя шейдера без расширения (например, `'starfield'` или `'radar_grid'`).
+* **`background_color`** — при активном шейдере передаётся внутрь как оттенок-тинт `uniform vec4 color;` (если прозрачность `alpha == 0`, используется белый тинт `(1, 1, 1, opacity)`).
+* **`shader_auto_play`** *(по умолчанию `True`)* — автоматически обновляет время `uniform float u_time` через общий оптимизированный таймер `CanvasDrawMixin` (один таймер на все активные виджеты; автоматически ставится на паузу при скрытии виджета `opacity == 0` или удалении со сцены).
+* **`shader_fps`** *(по умолчанию `60.0`)* — частота обновления `u_time` в авто-режиме.
+
+```python
+# Панель меню с процедурным шейдером, скруглением и рамкой:
+panel = StyledBoxLayout(
+    background_shader='radar_grid',
+    background_color=(0.12, 0.16, 0.22, 0.92),
+    border_color=(0.35, 0.75, 1.0, 0.75),
+    border_width='2dp',
+    border_radius='16dp',
+)
+```
+
+### Ручное управление временем (для игровых экранов с паузой)
+Если фон привязан к игровому циклу и должен замирать при паузе, отключите авто-тик и передавайте `dt` вручную:
+
+```python
+arena_bg = StyledBoxLayout(
+    background_shader='starfield',
+    shader_auto_play=False,
+)
+
+# Внутри игрового цикла update(dt):
+arena_bg.update_shader_time(dt)
+```
