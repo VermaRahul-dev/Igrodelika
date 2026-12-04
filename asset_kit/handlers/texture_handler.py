@@ -117,6 +117,11 @@ class TextureSectionHandler:
 
         tex_name = str(entry.get('name') or Path(src).stem or fallback_name).strip()
         base_tex = self._load_base_texture(src, tex_name, ctx, out)
+        wrap_mode = entry.get('wrap')
+        
+        if wrap_mode:
+            base_tex.set_wrap(str(wrap_mode))
+
 
         has_regions = 'regions' in entry or 'frames' in entry or 'frame_size' in entry
         if not has_regions:

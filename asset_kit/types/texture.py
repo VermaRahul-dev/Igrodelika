@@ -4,9 +4,20 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 
+
 @dataclass(frozen=True, slots=True)
 class Texture:
     """Platform-agnostic texture handle wrapping a backend-specific native texture."""
+
+
+    _WRAP_ALIASES = {
+        'repeat': 'repeat',
+        'clamp': 'clamp_to_edge',
+        'clamp_to_edge': 'clamp_to_edge',
+        'mirror': 'mirrored_repeat',
+        'mirrored': 'mirrored_repeat',
+        'mirrored_repeat': 'mirrored_repeat',
+    }
 
     name: str
     width: int
@@ -33,7 +44,8 @@ class Texture:
         """Устанавливает режим повторения текстуры на бэкенде (если поддерживается)."""
         if self.native is not None and getattr(self.native, 'parent', None) is None:
             if hasattr(self.native, 'wrap'):
-                self.native.wrap = mode
+                key = str(mode).strip().lower()
+                self.native.wrap = self._WRAP_ALIASES.get(key, key)
 
     def clone(self, **kwargs: Any) -> Texture:
         """Create a lightweight copy with overridden fields."""

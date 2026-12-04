@@ -609,97 +609,105 @@ class AssetManager:
 
 
     # ------------------------------------------------------------------ #
-    #  Audio (SFX & Music)
+    #  Model
     # ------------------------------------------------------------------ #
+    
+    def load_model_bundle(
+        self,
+        target: str | Path,
+        scope: CacheScope = CacheScope.LOCAL,
+        force: bool = False,
+    ) -> Any:
+        key = str(target).strip()
+        if not force:
+            cached = self.cache.get('models', key)
+            if cached is not None:
+                return cached.value
+        parsed = self.load_bundle(target, scope=scope, force=force)
+        models_bucket = parsed.get('models', {})
+        if key in models_bucket:
+            return models_bucket[key]
+        stem = Path(key).stem
+        if stem in models_bucket:
+            return models_bucket[stem]
+        if models_bucket:
+            return next(iter(models_bucket.values()))
+        raise FileNotFoundError(f'No model entries found in bundle {target!r}.')
+
+
     def load_model(
         self,
         target: str | Path,
         *,
         flip_v: bool = True,
+        auto_bounds: bool = True,
+        load_lods: bool = True,
+        lod_distances: tuple[float, ...] = (15.0, 35.0, 70.0),
+        max_draw_distance: float | None = None,
         scope: CacheScope = CacheScope.LOCAL,
         force: bool = False,
     ) -> Model:
-        """
-        Loads a 3D model (.obj + optional .mtl) from the `models/` folder,
-        loads its textures via `load_texture`, and caches the `Model` in `AssetCache`.
-        """
-        import numpy as np
-        from .types.mesh import Mesh, VertexFormat
-        from .types.model import Model, ModelPart
-        from syntax.parsers.obj_parser import ObjParser
-
+        """Load and cache a 3D Model via `AssetIO`."""
         key = str(target).strip()
         if not force:
             cached = self.cache.get('models', key)
             if cached is not None:
                 return cached.value
 
-        obj_path = target if isinstance(target, Path) else self.resolve_path('models', target)
-        obj_text = obj_path.read_text(encoding='utf-8')
+        model, resolved_path = self.io.load_model(
+            target,
+            flip_v=flip_v,
+            auto_bounds=auto_bounds,
+            load_lods=load_lods,
+            lod_distances=lod_distances,
+            max_draw_distance=max_draw_distance,
+            texture_loader=lambda t: self.load_texture(t, scope=scope, force=force),
+        )
 
-        parsed = ObjParser.parse(obj_text, mtl_text=None, file_label=obj_path.name, flip_v=flip_v)
-
-        mtl_path: Path | None = None
-        if parsed.mtl_lib:
-            candidate = obj_path.parent / parsed.mtl_lib
-            if candidate.is_file():
-                mtl_path = candidate
-        if mtl_path is None:
-            sibling_mtl = obj_path.with_suffix('.mtl')
-            if sibling_mtl.is_file():
-                mtl_path = sibling_mtl
-
-        if mtl_path is not None:
-            mtl_text = mtl_path.read_text(encoding='utf-8')
-            parsed = ObjParser.parse(obj_text, mtl_text=mtl_text, file_label=obj_path.name, flip_v=flip_v)
-
-        parts: list[ModelPart] = []
-        for sub in parsed.submeshes:
-            vertices = np.asarray(sub.vertices, dtype=np.float32)
-            indices = np.asarray(sub.indices, dtype=np.uint16)
-            mesh = Mesh(
-                vertices=vertices,
-                indices=indices,
-                format=VertexFormat.POS3_NORM_UV,
-            )
-
-            tex: Texture | None = None
-            tex_name = sub.material.diffuse_map
-            if tex_name:
-                local_tex = obj_path.parent / tex_name
-                if local_tex.is_file():
-                    tex = self.load_texture(local_tex, scope=scope, force=force)
-                else:
-                    tex = self.load_texture(tex_name, scope=scope, force=force)
-
-            parts.append(
-                ModelPart(
-                    name=sub.material_name,
-                    mesh=mesh,
-                    texture=tex,
-                    texture_name=tex_name,
-                    color=sub.material.diffuse_color,
-                    draw_mode='triangles',
-                )
-            )
-
-        model_name = parsed.name if parsed.name != 'Model' else obj_path.stem
-        model = Model(name=model_name, parts=parts)
-        model.compute_culling_radius()
-
-        aliases = tuple(dict.fromkeys((key, obj_path.stem, str(obj_path))))
+        aliases = tuple(dict.fromkeys((key, resolved_path.stem, str(resolved_path))))
         self.cache.put(
             AssetEntry(
                 kind='models',
                 origin=AssetOrigin.FILE,
                 value=model,
                 aliases=aliases,
-                source_path=obj_path,
+                source_path=resolved_path,
             ),
             scope=scope,
             allow_ambiguous=True,
         )
         return model
+
+
+    def load_animation3d(
+        self,
+        target: str | Path,
+        *,
+        scope: CacheScope = CacheScope.LOCAL,
+        force: bool = False,
+    ) -> dict[str, Any]:
+        """Load and cache 3D skeletal animation clips from `animations3d/`."""
+        key = str(target).strip()
+        if not force:
+            cached = self.cache.get('animations3d', key)
+            if cached is not None:
+                return cached.value
+
+        clips, resolved_path = self.io.load_animation3d(target)
+
+        aliases = tuple(dict.fromkeys((key, resolved_path.stem, str(resolved_path))))
+        self.cache.put(
+            AssetEntry(
+                kind='animations3d',
+                origin=AssetOrigin.FILE,
+                value=clips,
+                aliases=aliases,
+                source_path=resolved_path,
+            ),
+            scope=scope,
+            allow_ambiguous=True,
+        )
+        return clips
 
 
     # ------------------------------------------------------------------ #
@@ -1021,6 +1029,8 @@ class AssetManager:
             'animations': AssetOrigin.CLIP,
             'tilesets': AssetOrigin.FILE,
             'tilemaps': AssetOrigin.FILE,
+            'models': AssetOrigin.FILE,
+            'animations3d': AssetOrigin.CLIP,
         }
 
         # Extract side-effect animations emitted inside tilesets
@@ -1031,6 +1041,15 @@ class AssetManager:
                     side_anims = ts_val.pop('__animations__')
                     if isinstance(side_anims, dict):
                         parsed.setdefault('animations', {}).update(side_anims)
+
+        models_bucket = parsed.get('models')
+        if isinstance(models_bucket, dict):
+            side_tex = models_bucket.pop('__textures__', None)
+            if isinstance(side_tex, dict):
+                parsed.setdefault('textures', {}).update(side_tex)
+            side_a3d = models_bucket.pop('__animations3d__', None)
+            if isinstance(side_a3d, dict):
+                parsed.setdefault('animations3d', {}).update(side_a3d)
 
         for kind, entries in parsed.items():
             if not isinstance(entries, dict):

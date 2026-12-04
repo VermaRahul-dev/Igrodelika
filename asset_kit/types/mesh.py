@@ -35,14 +35,25 @@ class VertexFormat(Enum):
         (b'vTexCoords0', 2, 'float'),
         (b'vColor', 4, 'float'),
     ])
+    POS3_NORM_UV_SKIN = ('pos3_norm_uv_skin', 16, True, True, False, [
+        (b'vPosition', 3, 'float'),
+        (b'vNormal', 3, 'float'),
+        (b'vTexCoords0', 2, 'float'),
+        (b'vJoints', 4, 'float'),
+        (b'vWeights', 4, 'float'),
+    ], True)
 
-    def __init__(self, code: str, stride: int, is_3d: bool, has_normals: bool, has_color: bool, kivy_fmt: list):
+
+    def __init__(self, code: str, stride: int, is_3d: bool, 
+                 has_normals: bool, has_color: bool, 
+                 kivy_fmt: list, has_skin: bool = False):
         self.code = code
         self.stride = stride
         self.is_3d = is_3d
         self.has_normals = has_normals
         self.has_color = has_color
         self.kivy_fmt = kivy_fmt
+        self.has_skin = has_skin
 
 
 @dataclass(slots=True)

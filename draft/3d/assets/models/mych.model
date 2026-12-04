@@ -1,0 +1,42 @@
+mesh: mych
+skin: skin
+flip_v: false
+default_animation: idle
+
+animations3d:
+  idle:
+    file: idle
+    loop: true
+  walk:
+    file: walk
+    loop: true
+  run:
+    file: run
+    loop: true
+  attack:
+    file: attack
+    loop: false
+    on_complete: idle
+  crouch:
+    file: crouch
+    loop: false
+    on_complete: last
+  jump:
+    file: jump
+    loop: false
+    on_complete: idle
+  kick:
+    file: kick
+    loop: false
+    on_complete: idle
+  punch:
+    file: punch
+    loop: true
+  shoot:
+    file: shoot
+    loop: false
+    on_complete: idle
+  death:
+    file: death
+    loop: false
+    on_complete: last

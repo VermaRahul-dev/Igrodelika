@@ -165,6 +165,60 @@ class AssetIO:
         return self.save_dict(data, target, kind=kind, fmt=fmt)
 
 
+    # ------------------------------------------------------------------ #
+    #  Models
+    # ------------------------------------------------------------------ #
+
+    def load_model(
+        self,
+        target: str | Path,
+        kind: str = 'models',
+        *,
+        flip_v: bool = True,
+        auto_bounds: bool = True,
+        load_lods: bool = True,
+        lod_distances: tuple[float, ...] = (15.0, 35.0, 70.0),
+        max_draw_distance: float | None = None,
+        texture_loader: Callable[[str | Path], Texture | None] | None = None,
+    ) -> tuple[Any, Path]:
+        """Load a 3D Model from an exact `Path` or resolve it by `str` name."""
+        from .model_loader import ModelLoader
+
+        path = self._resolve_read(target, kind)
+
+        if texture_loader is None and self.textures is not None:
+            def _default_tex_loader(tex_target: str | Path) -> Texture | None:
+                try:
+                    tex, _ = self.load_texture(tex_target)
+                    return tex
+                except FileNotFoundError:
+                    return None
+            texture_loader = _default_tex_loader
+
+        model = ModelLoader.load(
+            path,
+            flip_v=flip_v,
+            auto_bounds=auto_bounds,
+            load_lods=load_lods,
+            lod_distances=lod_distances,
+            max_draw_distance=max_draw_distance,
+            texture_loader=texture_loader,
+        )
+        return model, path
+
+    def load_animation3d(
+        self,
+        target: str | Path,
+        kind: str = 'animations3d',
+    ) -> tuple[dict[str, Any], Path]:
+        """Load standalone 3D skeletal animation clips (.glb) by name or exact Path."""
+        from .model_loader import ModelLoader
+
+        path = self._resolve_read(target, kind)
+        return ModelLoader.load_animations(path), path
+
+
+
 __all__ = [
     'AssetIO',
 ]

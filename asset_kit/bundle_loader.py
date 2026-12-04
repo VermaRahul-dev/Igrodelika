@@ -11,6 +11,7 @@ from .handlers import (
     MapSectionHandler,
     TextureSectionHandler,
     TilesetSectionHandler,
+    ModelSectionHandler,
 )
 from .io.asset_io import AssetIO
 from .types.texture import Texture
@@ -26,6 +27,7 @@ class BundleLoader:
         'styles',
         'tilesets',
         'tilemaps',
+        'models'
     )
 
     def __init__(
@@ -42,6 +44,7 @@ class BundleLoader:
             AnimationSectionHandler(),
             TilesetSectionHandler(),
             MapSectionHandler(),
+            ModelSectionHandler()
         ]
         for h in default_handlers:
             self.register_handler(h)
@@ -87,6 +90,9 @@ class BundleLoader:
             force=force,
             resolve_texture=self._make_resolver(parsed, cache),
         )
+
+        if ('mesh' in raw or 'animations3d' in raw) and 'model' not in raw and 'models' not in raw:
+            raw = {'model': raw}
 
         for handler in self._handlers:
             target_kind = getattr(handler, 'kind', '')
@@ -139,11 +145,17 @@ class BundleLoader:
             raise RuntimeError('AssetPathResolver is required when loading bundle by str name.')
 
         for kind in self.DEFAULT_MANIFEST_KINDS:
-            path = self.io.resolver.find(kind, target)
+            lookup = (
+                f'{target}.model'
+                if (kind == 'models' and not Path(target).suffix)
+                else target
+            )
+            path = self.io.resolver.find(kind, lookup)
             if path is not None:
                 return self.io.load_dict(path)
 
         raise FileNotFoundError(f'Asset bundle {target!r} not found.')
+
 
 
 __all__ = [

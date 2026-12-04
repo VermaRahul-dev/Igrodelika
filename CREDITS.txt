@@ -20,8 +20,14 @@ THIRD-PARTY RESOURCES & CREDITS
    Author: Kenney (https://kenney.nl)
    License: Creative Commons Zero v1.0 Universal (CC0) (https://creativecommons.org/publicdomain/zero/1.0/)
 
-5. Other from Kenny
+5. Other from Kenney
    Source: https://kenney.nl/assets/game-icons
            https://kenney.nl/assets/furniture-kit
+           https://kenney.nl/assets/animated-characters-retro
    Author: Kenney (https://kenney.nl)
+   License: Creative Commons Zero v1.0 Universal (CC0) (https://creativecommons.org/publicdomain/zero/1.0/)
+
+6. Tiny Texture Pack (480 FREE Tiny Textures)
+   Source: https://screamingbrainstudios.itch.io/tiny-texture-pack
+   Author: Screaming Brain Studios (SBS) (https://screamingbrainstudios.itch.io)
    License: Creative Commons Zero v1.0 Universal (CC0) (https://creativecommons.org/publicdomain/zero/1.0/)

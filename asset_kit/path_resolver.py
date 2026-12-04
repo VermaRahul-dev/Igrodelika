@@ -25,7 +25,8 @@ class AssetPathResolver:
         'tilesets':    ('.tileset', '.json', 'txt'),
         'tilemaps':    ('.tilemap', '.json', 'txt'),
         # 3d
-        'models': ('.obj',),
+        'models': ('.obj', '.glb'),
+        'animations3d': ('.glb',),
         # UI & theming
         'themes':     ('.theme', '.json', '.txt'),
         'styles':     ('.style', '.json', '.txt'),
