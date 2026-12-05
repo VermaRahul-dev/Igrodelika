@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
 
 from game_engine.protocols import WorldEvent
 from game_engine.world import WorldCommand
@@ -48,56 +47,16 @@ class MinesweeperWorld(TileWorld):
         'mine_exploded': 12,
     }
 
-    def __init__(
-        self,
-        rows: int,
-        cols: int,
-        mines: int,
-        *,
-        tileset_spec: dict[str, Any] | None = None,
-    ) -> None:
-        self._init_rows = int(rows)
-        self._init_cols = int(cols)
-        self._init_mines = int(mines)
-        self._init_tileset = tileset_spec
-        self.core: MinesweeperCore = MinesweeperCore(
-            self._init_rows, self._init_cols, self._init_mines
-        )
+    def __init__(self) -> None:
+        super().__init__(team_count=1, selection_enabled=False)
+        self.core: MinesweeperCore = MinesweeperCore(1, 1, 0)
 
-        super().__init__(
-            team_count=1,
-            selection_enabled=False,
-            auto_initialize=True,
-        )
-
-    def first_build_map(self) -> None:
-        tmap = self.build_map(
-            'board_map',
-            rows=self._init_rows,
-            cols=self._init_cols,
-            fog_enabled=False,
-            hazards_enabled=False,
-            default_move_cost=None,
-            set_active=True,
-        )
-        tmap.add_visual_layer('board', z_index=0, default=0)
-        tmap.add_visual_layer('icons', z_index=1, default=0)
-        if self._init_tileset is not None:
-            self.apply_tileset_spec(self._init_tileset)
-
-    def first_spawn(self) -> None:
-        self.core = MinesweeperCore(
-            self._init_rows, self._init_cols, self._init_mines
-        )
-
-    def apply_tileset_spec(self, spec: dict[str, Any]) -> None:
-        """Применить загруженный из YAML словарь темы к слоям карты."""
-        self._init_tileset = spec
-        ts_cfg = spec.get('tileset', spec)
-        for layer_name, raw_tiles in ts_cfg.get('layers', {}).items():
-            if layer_name in self.map.visual_layers and isinstance(raw_tiles, dict):
-                tiles = {int(tid): val for tid, val in raw_tiles.items()}
-                self.map.set_layer_tileset(layer_name, tiles)
+    def spawn_default(self) -> None:
+        """Создать логическое ядро Сапёра под размеры активной карты и число мин из манифеста."""
+        if not self.maps:
+            return
+        mines = int(self.metadata.get('mines', 10))
+        self.core = MinesweeperCore(self.map.rows, self.map.cols, mines)
 
     def handle_command(self, command: WorldCommand) -> None:
         if isinstance(command, RevealCellCommand):
@@ -114,7 +73,7 @@ class MinesweeperWorld(TileWorld):
             return
 
         self._project_to_tilemap(changed)
-        self.emit(BoardCellsChangedEvent(
+        self.emit_event(BoardCellsChangedEvent(
             cells=tuple(changed),
             remaining_mines=self.core.remaining_mines,
             first_move=was_first,
@@ -131,10 +90,10 @@ class MinesweeperWorld(TileWorld):
                 assets={'boom': 'explosion'},
                 initial_state='boom',
             )
-            self.spawn(boom)
-            self.emit(MinesweeperGameOverEvent(won=False, boom_cell=(row, col)))
+            self.add_entity(boom)
+            self.emit_event(MinesweeperGameOverEvent(won=False, boom_cell=(row, col)))
         elif status == 'win':
-            self.emit(MinesweeperGameOverEvent(won=True))
+            self.emit_event(MinesweeperGameOverEvent(won=True))
 
     def _do_flag(self, row: int, col: int) -> None:
         if self.core.game_over:
@@ -142,7 +101,7 @@ class MinesweeperWorld(TileWorld):
         changed = self.core.toggle_flag(row, col)
         if changed:
             self._project_to_tilemap(changed)
-            self.emit(BoardCellsChangedEvent(
+            self.emit_event(BoardCellsChangedEvent(
                 cells=tuple(changed),
                 remaining_mines=self.core.remaining_mines,
                 first_move=False,
@@ -155,15 +114,3 @@ class MinesweeperWorld(TileWorld):
             icon_id = self.TOKEN_TO_ICON_ID.get(token, 0)
             self.map.set_tile('board', r, c, bg_id)
             self.map.set_tile('icons', r, c, icon_id)
-
-    def reset_board(self, mines: int) -> None:
-        """Быстрый сброс доски того же размера без пересоздания TileMap и потери тем UI."""
-        self._init_mines = int(mines)
-        self.reset_world(clear_layers=('board', 'icons'))
-
-    def resize_board(self, rows: int, cols: int, mines: int) -> None:
-        """Пересоздать карту с новым размером, сохранив слои и текущую тему UI."""
-        self._init_rows = int(rows)
-        self._init_cols = int(cols)
-        self._init_mines = int(mines)
-        self.resize_map(rows, cols, respawn=True)

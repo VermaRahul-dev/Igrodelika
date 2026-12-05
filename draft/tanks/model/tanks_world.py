@@ -211,8 +211,8 @@ class TanksWorld(TileWorld):
         elif isinstance(command, RestartTanksCommand):
             self.reset_world(clear_layers=('board', 'canopy'))
 
-    def update(self, dt: float) -> None:
-        super().update(dt)
+    def update_world(self, dt: float) -> None:
+        super().update_world(dt)
 
         if self.game_over or self.won:
             return
@@ -471,7 +471,7 @@ class TanksWorld(TileWorld):
                 self.map.set_tile('board', tr, tc, TILE_GROUND)
                 to_remove.add(bullet.obj.entity_id)
                 self._spawn_boom(float(tr), float(tc), scale=1.0)
-                self.emit(TanksBoomEvent(big=False))
+                self.emit_event(TanksBoomEvent(big=False))
                 continue
             if tile == TILE_STEEL:
                 to_remove.add(bullet.obj.entity_id)
@@ -481,11 +481,11 @@ class TanksWorld(TileWorld):
                 self.map.set_tile('board', tr, tc, TILE_BASE_DEAD)
                 to_remove.add(bullet.obj.entity_id)
                 self._spawn_boom(float(tr), float(tc), scale=2.2)
-                self.emit(TanksBoomEvent(big=True))
+                self.emit_event(TanksBoomEvent(big=True))
                 self.base_alive = False
                 self.game_over = True
                 self._emit_state('base_destroyed')
-                self.emit(TanksGameOverEvent(won=False, score=self.score))
+                self.emit_event(TanksGameOverEvent(won=False, score=self.score))
                 break
 
             # 4. Попадание снарядов игрока во вражеские танки
@@ -499,7 +499,7 @@ class TanksWorld(TileWorld):
                 if hit_enemy is not None:
                     to_remove.add(bullet.obj.entity_id)
                     self._spawn_boom(hit_enemy.obj.row, hit_enemy.obj.col, scale=1.7)
-                    self.emit(TanksBoomEvent(big=True))
+                    self.emit_event(TanksBoomEvent(big=True))
                     self.despawn(hit_enemy.obj.entity_id)
                     self.enemy_tanks.remove(hit_enemy)
                     self.score += 100
@@ -507,7 +507,7 @@ class TanksWorld(TileWorld):
 
                     if self._enemies_to_spawn == 0 and not self.enemy_tanks:
                         self.won = True
-                        self.emit(TanksGameOverEvent(won=True, score=self.score))
+                        self.emit_event(TanksGameOverEvent(won=True, score=self.score))
                         break
                     continue
 
@@ -517,14 +517,14 @@ class TanksWorld(TileWorld):
                 if hit:
                     to_remove.add(bullet.obj.entity_id)
                     self._spawn_boom(self.player_tank.obj.row, self.player_tank.obj.col, scale=1.8)
-                    self.emit(TanksBoomEvent(big=True))
+                    self.emit_event(TanksBoomEvent(big=True))
                     self.lives = max(0, self.lives - 1)
                     if self.lives == 0:
                         self.despawn(self.player_tank.obj.entity_id)
                         self.player_tank = None
                         self.game_over = True
                         self._emit_state('player_dead')
-                        self.emit(TanksGameOverEvent(won=False, score=self.score))
+                        self.emit_event(TanksGameOverEvent(won=False, score=self.score))
                         break
                     else:
                         self.player_tank.obj.row = float(self.PLAYER_SPAWN[0])
@@ -553,7 +553,7 @@ class TanksWorld(TileWorld):
 
     def _emit_state(self, step_event: str):
         rem = self._enemies_to_spawn + len(self.enemy_tanks)
-        self.emit(
+        self.emit_event(
             TanksStateChangedEvent(
                 score=self.score,
                 lives=self.lives,

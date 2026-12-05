@@ -110,7 +110,7 @@ class TetrisWorld(TileWorld):
         self._drop_accum = 0.0
         self.core.reset()
         self._sync_board()
-        self.emit(
+        self.emit_event(
             TetrisStateChangedEvent(
                 score=self.core.score,
                 lines=self.core.lines,
@@ -167,7 +167,7 @@ class TetrisWorld(TileWorld):
             self._spawn_line_clear_fx(cleared_rows)
 
         self._sync_board()
-        self.emit(
+        self.emit_event(
             TetrisStateChangedEvent(
                 score=self.core.score,
                 lines=self.core.lines,
@@ -177,7 +177,7 @@ class TetrisWorld(TileWorld):
             )
         )
         if ev == 'over':
-            self.emit(TetrisGameOverEvent(score=self.core.score, lines=self.core.lines))
+            self.emit_event(TetrisGameOverEvent(score=self.core.score, lines=self.core.lines))
 
     def _spawn_line_clear_fx(self, cleared_rows: list[int]) -> None:
         for r in cleared_rows:

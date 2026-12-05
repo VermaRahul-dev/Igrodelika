@@ -6,10 +6,11 @@ from typing import Any
 
 import numpy as np
 
-from .layer_rule import LayerRule
+from .layer.layer_rule import LayerRule
+from .layer.map_layers import TileMapLayersMixin
 from .map_fog import TileMapFogMixin
-from .map_layers import TileMapLayersMixin
 from .map_navigation import TileMapNavigationMixin
+from .layer.visual_layer import VisualLayer
 
 
 class TileMap(TileMapLayersMixin, TileMapNavigationMixin, TileMapFogMixin):
@@ -32,12 +33,13 @@ class TileMap(TileMapLayersMixin, TileMapNavigationMixin, TileMapFogMixin):
         self._cols = int(cols)
         self._packed_cols = (self._cols + 7) // 8
 
-        # Visual tile layers rendered in z_index order
-        self.visual_layers: dict[str, np.ndarray] = {}
+        # Visual tile layers (VisualLayer) rendered in z_index order
+        self.visual_layers: dict[str, VisualLayer] = {}
         self.visual_version: int = 0
-        self.layer_z_index: dict[str, int] = {}
-        self.layer_rules: dict[str, LayerRule] = {}
-        self._tileset_version: dict[str, int] = {}
+
+        # Bundle tileset themes & active theme name
+        self.tilesets: dict[str, dict[str, Any]] = {}
+        self.active_tileset: str | None = None
 
         # Non-rendered simulation arrays ('height', 'slope_mask', 'hazard_*')
         self.data_layers: dict[str, np.ndarray] = {}
@@ -71,6 +73,84 @@ class TileMap(TileMapLayersMixin, TileMapNavigationMixin, TileMapFogMixin):
             self.data_layers['hazard_type'] = np.zeros((self._rows, self._cols), dtype=np.uint8)
             self.data_layers['hazard_ttl'] = np.zeros((self._rows, self._cols), dtype=np.uint8)
             self.data_layers['hazard_power'] = np.zeros((self._rows, self._cols), dtype=np.uint8)
+
+    # ------------------------------------------------------------------ #
+    #  Declarative Factory
+    # ------------------------------------------------------------------ #
+
+    @classmethod
+    def from_manifest(cls, manifest: dict[str, Any], **overrides: Any) -> TileMap:
+        """Build a ``TileMap`` with layers, initial grids, and tilesets from a manifest dict."""
+        raw = manifest.get('world', manifest) if isinstance(manifest, dict) else {}
+        cfg: dict[str, Any] = dict(raw) if isinstance(raw, dict) else {}
+        cfg.update(overrides)
+
+        rows = int(cfg.get('rows', 10))
+        cols = int(cfg.get('cols', 10))
+
+        tmap = cls(
+            rows=rows,
+            cols=cols,
+            fog_enabled=bool(cfg.get('fog_enabled', False)),
+            hazards_enabled=bool(cfg.get('hazards_enabled', False)),
+            default_move_cost=cfg.get('default_move_cost', 1.0),
+        )
+
+        # 1. Сохраняем темы тайлсетов бандла
+        raw_tilesets = cfg.get('tilesets')
+        if isinstance(raw_tilesets, dict):
+            tmap.tilesets = dict(raw_tilesets)
+
+        # 2. Регистрируем визуальные слои и заполняем стартовые матрицы
+        layers_cfg = cfg.get('layers')
+        if isinstance(layers_cfg, dict):
+            for layer_name, lcfg in layers_cfg.items():
+                if not isinstance(lcfg, dict):
+                    continue
+                lname = str(layer_name)
+                tmap.add_visual_layer(
+                    lname,
+                    z_index=int(lcfg.get('z_index', 0)),
+                    default=int(lcfg.get('default', 0)),
+                    visible=bool(lcfg.get('visible', True)),
+                    blocks_move=bool(lcfg.get('blocks_move', False)),
+                    blocks_vision=bool(lcfg.get('blocks_vision', False)),
+                    move_costs=lcfg.get('move_costs'),
+                    domain=str(lcfg.get('domain', 'ground')),
+                )
+
+                grid = lcfg.get('grid') if 'grid' in lcfg else lcfg.get('data')
+                if isinstance(grid, list):
+                    for r, row_vals in enumerate(grid):
+                        if r >= rows or not isinstance(row_vals, (list, tuple)):
+                            continue
+                        for c, val in enumerate(row_vals):
+                            if c >= cols:
+                                continue
+                            tmap.set_tile(lname, r, c, val)
+
+        # 3. Применяем основной тайлсет и точечные переопределения слоёв
+        tmap.apply_tileset_spec(cfg)
+
+        if isinstance(layers_cfg, dict):
+            for layer_name, lcfg in layers_cfg.items():
+                if not isinstance(lcfg, dict):
+                    continue
+                ts_ref = lcfg.get('tileset')
+                if ts_ref is not None and str(ts_ref) in tmap.tilesets:
+                    ts_spec = tmap.tilesets[str(ts_ref)]
+                    layer_tiles = ts_spec.get('layers', {}).get(str(layer_name))
+                    if isinstance(layer_tiles, dict):
+                        tmap.set_layer_tileset(
+                            str(layer_name),
+                            {int(tid): val for tid, val in layer_tiles.items()},
+                        )
+
+        return tmap
+
+    # ------------------------------------------------------------------ #
+    #  Dimensions & Bounds
+    # ------------------------------------------------------------------ #
 
     @property
     def rows(self) -> int:
@@ -108,7 +188,7 @@ class TileMap(TileMapLayersMixin, TileMapNavigationMixin, TileMapFogMixin):
         return (min_r, min_c, max_r, max_c)
 
     # ------------------------------------------------------------------ #
-    #  Viewport Zero-Copy Slicing, Hazards & Serialization
+    #  Viewport Zero-Copy Slicing, Hazards & Cloning
     # ------------------------------------------------------------------ #
 
     def get_visible_visual_slices(
@@ -118,14 +198,15 @@ class TileMap(TileMapLayersMixin, TileMapNavigationMixin, TileMapFogMixin):
         r_max: int,
         c_max: int,
     ) -> tuple[tuple[int, int, int, int], list[tuple[str, np.ndarray]]]:
-        """Return clamped bounds and z-ordered zero-copy views for visual layers only."""
+        """Return clamped bounds and z-ordered zero-copy views for visible visual layers."""
         bounds = self.clamp_rect(r_min, c_min, r_max, c_max)
         if bounds is None:
-            return (0, 0, -1, -1), list()
+            return (0, 0, -1, -1), []
         min_r, min_c, max_r, max_c = bounds
         ordered_views = [
-            (name, self.visual_layers[name][min_r : max_r + 1, min_c : max_c + 1])
+            (name, self.visual_layers[name].data[min_r : max_r + 1, min_c : max_c + 1])
             for name in self.get_ordered_visual_layer_names()
+            if self.visual_layers[name].visible
         ]
         return bounds, ordered_views
 
@@ -176,8 +257,6 @@ class TileMap(TileMapLayersMixin, TileMapNavigationMixin, TileMapFogMixin):
         np.maximum(h_ttl, np.uint8(min(255, max(0, ttl))), out=h_ttl)
         np.maximum(h_pow, np.uint8(min(255, max(1, power))), out=h_pow)
 
-
-    #-----------------------------------------------------------------
     def clone_with_size(self, rows: int, cols: int) -> TileMap:
         """Создать чистую копию карты размером (rows, cols) с теми же слоями, правилами и tileset."""
         new_map = TileMap(
@@ -187,46 +266,50 @@ class TileMap(TileMapLayersMixin, TileMapNavigationMixin, TileMapFogMixin):
             hazards_enabled=self.hazards_enabled,
             default_move_cost=self._default_move_cost,
         )
+        new_map.tilesets = dict(self.tilesets)
+        new_map.active_tileset = self.active_tileset
 
-        # 1. Копируем дополнительные домены передвижения (naval, air и т.д.)
         for domain in self.move_cost_layers:
             if domain not in new_map.move_cost_layers:
                 new_map.add_movement_domain(domain, default_cost=self._default_move_cost)
 
-        # 2. Копируем визуальные слои вместе с z_index, правилами и tileset
         for name in self.get_ordered_visual_layer_names():
-            rule = self.layer_rules.get(name)
-            arr = self.visual_layers[name]
+            vlayer = self.visual_layers[name]
+            rule = vlayer.rule
             new_map.add_visual_layer(
                 name=name,
-                z_index=self.layer_z_index.get(name, 0),
-                dtype=arr.dtype,
-                default=rule.default_value if rule else 0,
-                blocks_move=rule.blocks_move if rule else False,
-                blocks_vision=rule.blocks_vision if rule else False,
-                move_costs=dict(rule.move_costs) if rule else None,
-                domain=rule.domain if rule else 'ground',
-                tileset=dict(rule.tileset) if rule else None,
+                visible=vlayer.visible,
+                z_index=vlayer.z_index,
+                dtype=vlayer.data.dtype,
+                default=vlayer.default,
+                blocks_move=rule.blocks_move,
+                blocks_vision=rule.blocks_vision,
+                move_costs=dict(rule.move_costs),
+                domain=rule.domain,
+                tileset=dict(rule.tileset),
             )
 
-        # 3. Копируем data_layers (например, 'height'), кроме служебных hazard_*
         for name, arr in self.data_layers.items():
             if not name.startswith('hazard_'):
                 new_map.add_data_layer(name, dtype=arr.dtype, default=0)
 
         return new_map
 
-    #-----------------------------------------------------------------
+    # ------------------------------------------------------------------ #
+    #  Serialization (.npz)
+    # ------------------------------------------------------------------ #
+
     def save(self, path: str | Path) -> None:
         """Save visual layers, tilesets, z-indices, data layers, bitmasks, and domain costs to ``.npz``."""
         vis_names = list(self.visual_layers.keys())
-        vis_z = [self.layer_z_index.get(name, 0) for name in vis_names]
+        vis_z = [self.visual_layers[name].z_index for name in vis_names]
+        vis_visible = [int(self.visual_layers[name].visible) for name in vis_names]
 
         tilesets_serializable: dict[str, dict[str, Any]] = {}
-        for name, rule in self.layer_rules.items():
-            if rule.tileset:
+        for name, vlayer in self.visual_layers.items():
+            if vlayer.rule.tileset:
                 try:
-                    layer_ts = {str(k): v for k, v in rule.tileset.items()}
+                    layer_ts = {str(k): v for k, v in vlayer.rule.tileset.items()}
                     json.dumps(layer_ts)
                     tilesets_serializable[name] = layer_ts
                 except TypeError:
@@ -239,10 +322,11 @@ class TileMap(TileMapLayersMixin, TileMapNavigationMixin, TileMapFogMixin):
             ),
             '__vis_names__': np.array(vis_names, dtype='<U64'),
             '__vis_z__': np.array(vis_z, dtype=np.int32),
+            '__vis_visible__': np.array(vis_visible, dtype=np.uint8),
             '__vis_tilesets__': np.array(json.dumps(tilesets_serializable)),
         }
-        for name, arr in self.visual_layers.items():
-            payload[f'vis:{name}'] = arr
+        for name, vlayer in self.visual_layers.items():
+            payload[f'vis:{name}'] = vlayer.data
         for name, arr in self.data_layers.items():
             payload[f'data:{name}'] = arr
         for name, arr in self.bit_layers.items():
@@ -268,11 +352,20 @@ class TileMap(TileMapLayersMixin, TileMapNavigationMixin, TileMapFogMixin):
 
             vis_names = [str(x) for x in data['__vis_names__']]
             vis_z = [int(x) for x in data['__vis_z__']]
-            for name, z in zip(vis_names, vis_z):
-                tile_map.visual_layers[name] = data[f'vis:{name}']
-                tile_map.layer_z_index[name] = z
-                tile_map._tileset_version[name] = 1
-                tile_map.layer_rules[name] = LayerRule()
+            vis_visible = (
+                [bool(x) for x in data['__vis_visible__']]
+                if '__vis_visible__' in data.files
+                else [True] * len(vis_names)
+            )
+            for name, z, vis in zip(vis_names, vis_z, vis_visible):
+                tile_map.visual_layers[name] = VisualLayer(
+                    name=name,
+                    data=data[f'vis:{name}'],
+                    z_index=z,
+                    visible=vis,
+                    tileset_version=1,
+                    rule=LayerRule(),
+                )
 
             for key in data.files:
                 if key.startswith('data:'):

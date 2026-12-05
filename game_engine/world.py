@@ -2,88 +2,201 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections import defaultdict
-from dataclasses import dataclass
 from typing import Any, Callable
+
 from .protocols import WorldCommand
 from .registry import EntityRegistry
 from .selection import SelectionManager
 from .teams import TeamManager
 
 
-
 class World(ABC):
-    """Базовый автономный игровой мир (отвязан от Kivy и рендерера)."""
+    """Base headless simulation world decoupled from UI and rendering.
 
-    def __init__(self, team_count: int = 2) -> None:
+    Provides a dimension-agnostic lifecycle (``build`` -> ``clear`` ->
+    ``_build_environment`` -> ``spawn``), command/event queues, team AI
+    hooks, and entity management suitable for 2D tile worlds, continuous 2D
+    arenas, and 3D worlds alike.
+    """
+
+    def __init__(
+        self,
+        team_count: int = 2,
+        *,
+        selection_enabled: bool = True,
+        time_scale: float = 1.0,
+        paused: bool = False,
+    ) -> None:
         self.time: float = 0.0
-        self.time_scale: float = 1.0
-        self.paused: bool = False
+        self.time_scale: float = float(time_scale)
+        self.paused: bool = bool(paused)
 
         self.teams = TeamManager(team_count=team_count)
-        self.selection = SelectionManager()
+        self.selection_enabled: bool = bool(selection_enabled)
+        self.selection: SelectionManager | None = (
+            SelectionManager() if self.selection_enabled else None
+        )
         self.entities = EntityRegistry()
+        self.metadata: dict[str, Any] = {}
 
-        self._commands: list[WorldCommand] = list()
-        self._events: list[Any] = list()
+        self._commands: list[WorldCommand] = []
+        self._events: list[Any] = []
         self._listeners: dict[type, list[Callable[[Any], None]]] = defaultdict(list)
 
-    def send_command(self, command: WorldCommand) -> None:
-        """Поставить команду в очередь на исполнение в ближайшем тике."""
-        self._commands.append(command)
+    # ------------------------------------------------------------------ #
+    # Lifecycle: Build, Clear, Spawn
+    # ------------------------------------------------------------------ #
 
-    def on(self, event_type: type, handler: Callable[[Any], None]) -> Callable[[Any], None]:
-        """Подписать функцию или лямбду на конкретный класс события."""
-        self._listeners[event_type].append(handler)
-        return handler
+    def build(self, manifest: dict[str, Any] | None = None, **overrides: Any) -> None:
+        """Construct the world from a declarative manifest or default setup.
 
-    def off(self, event_type: type, handler: Callable[[Any], None]) -> None:
-        handlers = self._listeners.get(event_type)
-        if handlers and handler in handlers:
-            handlers.remove(handler)
+        Clears existing state, merges ``overrides`` over a shallow copy of
+        ``manifest`` (without mutating the cached asset dict), stores the
+        resulting config in ``self.metadata``, builds the spatial environment,
+        and spawns initial entities.
+        """
+        self.clear()
+        raw = manifest.get('world', manifest) if isinstance(manifest, dict) else {}
+        cfg: dict[str, Any] = dict(raw) if isinstance(raw, dict) else {}
+        cfg.update(overrides)
+        self.metadata = cfg
 
-    def tick(self, dt: float) -> None:
+        self._build_environment(cfg)
+        self.spawn(cfg.get('objects'))
+
+    def _build_environment(self, cfg: dict[str, Any]) -> None:
+        """Build spatial structures (e.g. ``TileMap`` layers or 3D scene/navmesh).
+
+        Override in subclasses to interpret environment-specific sections of
+        ``cfg``.
+        """
+
+    def clear(
+        self,
+        *,
+        entities: bool = True,
+        queues: bool = True,
+        reset_time: bool = True,
+    ) -> None:
+        """Reset world state completely or selectively."""
+        if reset_time:
+            self.time = 0.0
+        if queues:
+            self._commands.clear()
+            self._events.clear()
+        if entities:
+            self.clear_entities()
+
+    def spawn(self, objects_spec: list[dict[str, Any]] | None = None) -> None:
+        """Populate entities from ``objects_spec`` or fall back to ``spawn_default()``."""
+        if objects_spec:
+            for idx, spec in enumerate(objects_spec):
+                if not isinstance(spec, dict):
+                    continue
+                entity = self._create_entity_from_spec(spec, idx)
+                if entity is not None:
+                    self.add_entity(entity)
+        else:
+            self.spawn_default()
+
+    def _create_entity_from_spec(self, spec: dict[str, Any], index: int) -> Any:
+        """Instantiate a single world entity from a manifest dictionary.
+
+        Override in subclasses (e.g. ``TileWorld`` creates ``TileGameObject``,
+        a 3D world creates a 3D actor/prop). Return ``None`` to skip.
+        """
+        return None
+
+    def spawn_default(self) -> None:
+        """Populate default entities programmatically when ``objects`` is omitted."""
+
+    # ------------------------------------------------------------------ #
+    # Simulation Step
+    # ------------------------------------------------------------------ #
+
+    def update(self, dt: float) -> None:
+        """Advance simulation by ``dt`` seconds when unpaused."""
         if self.paused or not (dt > 0.0):
             return
         scaled_dt = dt * self.time_scale
         self.time += scaled_dt
 
-        # 1. Исполняем все команды, пришедшие за кадр (от игрока и от ИИ с прошлого тика)
         if self._commands:
-            cmds, self._commands = self._commands, list()
+            cmds, self._commands = self._commands, []
             for cmd in cmds:
                 self.handle_command(cmd)
 
-        # 2. Шаг симуляции мира
-        self.update(scaled_dt)
-
-        # 3. Забираем события и рассылаем их внешним слушателям (UI) и ИИ-контроллерам
+        self.update_world(scaled_dt)
         self.flush_events()
 
-        # 4. ИИ-контроллеры команд формируют приказы на следующий тик
         ai_commands = self.teams.collect_commands(scaled_dt, self)
         if ai_commands:
             self._commands.extend(ai_commands)
 
-    def handle_command(self, command: WorldCommand) -> None:
-        """Переопределяется в конкретных мирах (TileWorld, MinesweeperWorld)."""
-
     @abstractmethod
-    def update(self, dt: float) -> None:
-        """Основной шаг симуляции мира."""
+    def update_world(self, dt: float) -> None:
+        """Advance domain-specific world simulation by ``scaled_dt``."""
 
-    def emit(self, event: Any) -> None:
+    # ------------------------------------------------------------------ #
+    # Commands
+    # ------------------------------------------------------------------ #
+
+    def handle_command(self, command: WorldCommand) -> None:
+        """Execute a single queued command (override in concrete worlds)."""
+
+    def send_command(self, command: WorldCommand) -> None:
+        """Enqueue a command to be executed on the next simulation tick."""
+        self._commands.append(command)
+
+    # ------------------------------------------------------------------ #
+    # Events
+    # ------------------------------------------------------------------ #
+
+    def on(self, event_type: type, handler: Callable[[Any], None]) -> Callable[[Any], None]:
+        """Subscribe ``handler`` to ``event_type`` (including subclasses via MRO)."""
+        self._listeners[event_type].append(handler)
+        return handler
+
+    def off(self, event_type: type, handler: Callable[[Any], None]) -> None:
+        """Unsubscribe ``handler`` from ``event_type`` if registered."""
+        handlers = self._listeners.get(event_type)
+        if handlers and handler in handlers:
+            handlers.remove(handler)
+
+    def emit_event(self, event: Any) -> None:
+        """Queue an event for delivery during ``flush_events()``."""
         self._events.append(event)
 
     def drain_events(self) -> list[Any]:
-        events, self._events = self._events, list()
+        """Return and clear all queued events."""
+        events, self._events = self._events, []
         return events
 
-
     def flush_events(self) -> None:
-        """Немедленно разослать накопившиеся события подписчикам (полезно для синхронных вызовов вне tick)."""
-        events = self.drain_events()
-        for ev in events:
+        """Dispatch all queued events immediately to listeners and team AI."""
+        for ev in self.drain_events():
             for cls in type(ev).__mro__:
                 for handler in self._listeners.get(cls, ()):
                     handler(ev)
             self.teams.dispatch_event(ev, self)
+
+    # ------------------------------------------------------------------ #
+    # Entities
+    # ------------------------------------------------------------------ #
+
+    def add_entity(self, entity: Any) -> Any:
+        """Register ``entity`` in the world registry and return it."""
+        self.entities.add(entity)
+        return entity
+
+    def remove_entity(self, entity_id: str) -> None:
+        """Remove ``entity_id`` from selection (if active) and entity registry."""
+        if self.selection is not None:
+            self.selection.remove(entity_id)
+        self.entities.remove(entity_id)
+
+    def clear_entities(self) -> None:
+        """Clear selection and remove all registered entities."""
+        if self.selection is not None:
+            self.selection.clear()
+        self.entities.clear()

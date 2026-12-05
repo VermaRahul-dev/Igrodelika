@@ -96,15 +96,15 @@ def test_smooth_movement_and_terrain_speed_cost(world_env: tuple[TileWorld, Tile
 
     unit.move_along([(0, 1), (0, 2)], on_arrive=lambda u: arrived.append(u.entity_id))
 
-    world.tick(0.5)
+    world.update(0.5)
     assert unit.col == pytest.approx(1.0, abs=1e-4)
     assert unit.is_moving is True
 
-    world.tick(0.5)
+    world.update(0.5)
     assert unit.col == pytest.approx(1.5, abs=1e-4)
     assert arrived == list()
 
-    world.tick(0.5)
+    world.update(0.5)
     assert unit.col == pytest.approx(2.0, abs=1e-4)
     assert unit.is_moving is False
     assert arrived == ['u1']
@@ -135,7 +135,7 @@ def test_physics_game_object_impulse_and_gravity(world_env: tuple[TileWorld, Til
     ball.apply_impulse(6.0, -8.0)
 
     world.spawn(ball)
-    world.tick(0.5)
+    world.update(0.5)
 
     assert ball.col == pytest.approx(3.5, abs=1e-4)
     assert ball.row == pytest.approx(5.5, abs=1e-4)
@@ -181,6 +181,6 @@ def test_on_cell_enter_fires_once_per_cell(world_env: tuple[TileWorld, TileMap])
 
     hero.move_along([(0, 1), (0, 2)])
     for _ in range(10):
-        world.tick(0.1)
+        world.update(0.1)
 
     assert entered_cells == [(0, 1), (0, 2)]

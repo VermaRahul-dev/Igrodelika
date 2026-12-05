@@ -112,7 +112,7 @@ class PacmanWorld(TileWorld):
 
         self._spawn_actors()
         self._sync_board_and_actors()
-        self.emit(
+        self.emit_event(
             PacmanStateChangedEvent(
                 score=self.core.score,
                 lives=self.core.lives,
@@ -152,11 +152,11 @@ class PacmanWorld(TileWorld):
         if step_ev in ('hit', 'over'):
             self._spawn_boom(*prev_player)
             self._sync_board_and_actors()
-            self.emit(PacmanExplosionEvent(row=prev_player[0], col=prev_player[1]))
+            self.emit_event(PacmanExplosionEvent(row=prev_player[0], col=prev_player[1]))
         else:
             self._sync_board_and_actors()
 
-        self.emit(
+        self.emit_event(
             PacmanStateChangedEvent(
                 score=self.core.score,
                 lives=self.core.lives,
@@ -166,7 +166,7 @@ class PacmanWorld(TileWorld):
         )
 
         if step_ev in ('win', 'over'):
-            self.emit(
+            self.emit_event(
                 PacmanGameOverEvent(
                     won=(step_ev == 'win'),
                     score=self.core.score,

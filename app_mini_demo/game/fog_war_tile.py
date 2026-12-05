@@ -211,7 +211,7 @@ class StrategyMapDemoApp(App):
         print('[BUILD] styles ok', flush=True)
 
         self._spawn_units()
-        self.world.tick(0.016)
+        self.world.update(0.016)
         if hasattr(self.world, '_update_team_fog'):
             self.world._update_team_fog()
 
@@ -463,7 +463,7 @@ class StrategyMapDemoApp(App):
     def _on_new_map(self) -> None:
         self._populate_map()
         self._spawn_units()
-        self.world.tick(0.016)
+        self.world.update(0.016)
         if hasattr(self.world, '_update_team_fog'):
             self.world._update_team_fog()
         self.world.selection.select_one(self.hero.entity_id)

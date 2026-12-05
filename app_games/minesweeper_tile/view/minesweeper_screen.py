@@ -39,7 +39,7 @@ class MinesweeperScreen(StyledBoxLayout):
     # ------------------------------------------------------------------ #
 
     def _build_toolbar(self) -> None:
-        top_bar = StyledToolBar(height=dp(48), tool_action=self._on_toolbar_action)
+        top_bar = StyledToolBar(height=dp(52), tool_action=self._on_toolbar_action)
 
         self.size_dropdown = StyledDropdown(
             hint_text='toolbar.size_hint',
@@ -56,7 +56,7 @@ class MinesweeperScreen(StyledBoxLayout):
                 {'kind': 'section', 'text': 'size.section'},
                 *[
                     {'text': label_key, 'value': key}
-                    for key, (label_key, _, _, _) in self.vm.presets.items()
+                    for key, label_key in self.vm.presets.items()
                 ],
             ],
             on_select=self._on_size_dropdown_select,
@@ -74,7 +74,7 @@ class MinesweeperScreen(StyledBoxLayout):
         self.lang_dropdown = StyledDropdown(
             trailing_icon='chevron-down',
             style='outlined-dropdown',
-            color="primary",
+            color='primary',
             auto_translate=False,
             size_hint=(None, None),
             width=dp(88),
@@ -90,13 +90,6 @@ class MinesweeperScreen(StyledBoxLayout):
         )
         top_bar.add_widget(self.lang_dropdown)
 
-        # self.theme_mode_btn = top_bar.add_tool(
-        #     self.vm.theme_btn_text,
-        #     icon='theme-light-dark',
-        #     tool_id='toggle_theme',
-        #     style='outlined-button',
-        #     auto_translate=False,
-        # )
         top_bar.add_tool(
             'toolbar.theme',
             icon='palette',
@@ -104,6 +97,7 @@ class MinesweeperScreen(StyledBoxLayout):
             style='outlined-button',
         )
         self.add_widget(top_bar)
+
 
     def _build_hud(self) -> None:
         hud = StyledBoxLayout(
@@ -161,12 +155,17 @@ class MinesweeperScreen(StyledBoxLayout):
         self.add_widget(self.status_lbl)
 
     def _build_board_area(self) -> None:
+        shader = (
+            self.vm.world.metadata.get('background_shader', 'radar_grid')
+            if self.vm.world is not None
+            else 'radar_grid'
+        )
         self.game_map = TileMapView(
             world=self.vm.world,
             cell_size=40.0,
             spacing=2.0,
-            #background_color=self.vm.current_bg_color,
-            background_shader='radar_grid',
+            background_color=self.vm.current_bg_color,
+            background_shader=shader,
             selection_mode='none',
             box_select_button='none',
             pan_button='middle',
@@ -180,6 +179,7 @@ class MinesweeperScreen(StyledBoxLayout):
             size_y='fill',
         )
         self.add_widget(self.game_map)
+
 
     # ------------------------------------------------------------------ #
     #  Реактивный биндинг ViewModel -> Виджеты

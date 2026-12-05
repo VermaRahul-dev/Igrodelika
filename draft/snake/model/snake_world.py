@@ -125,7 +125,7 @@ class SnakeWorld(TileWorld):
         self.spawn(self.head_obj)
 
         self._sync_board()
-        self.emit(
+        self.emit_event(
             SnakeStateChangedEvent(
                 score=self.core.score,
                 length=len(self.core.snake),
@@ -184,11 +184,11 @@ class SnakeWorld(TileWorld):
 
         if step_ev == 'dead':
             self._spawn_boom(*head_before)
-            self.emit(SnakeExplosionEvent(row=head_before[0], col=head_before[1]))
+            self.emit_event(SnakeExplosionEvent(row=head_before[0], col=head_before[1]))
         else:
             self._sync_board()
 
-        self.emit(
+        self.emit_event(
             SnakeStateChangedEvent(
                 score=self.core.score,
                 length=len(self.core.snake),
@@ -197,7 +197,7 @@ class SnakeWorld(TileWorld):
         )
 
         if step_ev in ('win', 'dead'):
-            self.emit(
+            self.emit_event(
                 SnakeGameOverEvent(
                     won=(step_ev == 'win'),
                     score=self.core.score,

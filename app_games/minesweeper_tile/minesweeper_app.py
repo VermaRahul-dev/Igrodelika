@@ -27,8 +27,9 @@ class MinesweeperApp(App):
         mgr.load_lang('ui')
         mgr.load_bundle('explosion')
         mgr.load_sound('explosion')
-        mgr.load_tileset('ms_light', scope=CacheScope.SHARED)
-        mgr.load_tileset('ms_dark', scope=CacheScope.SHARED)        
+        mgr.load_world_bundle('minesweeper')
+        # mgr.load_tileset('ms_light', scope=CacheScope.SHARED)
+        # mgr.load_tileset('ms_dark', scope=CacheScope.SHARED)     
 
     def on_stop(self) -> None:
         if hasattr(self, 'vm') and self.vm is not None:

@@ -138,7 +138,7 @@ class SokobanWorld(TileWorld):
                 self._emit_state(res)
                 if res == 'win':
                     self._spawn_win_fx()
-                    self.emit(
+                    self.emit_event(
                         SokobanLevelWinEvent(
                             level_index=self.core.level_index,
                             moves=self.core.moves,
@@ -219,7 +219,7 @@ class SokobanWorld(TileWorld):
             self.player_obj.angle = DIR_TO_ANGLE.get(self.core.player_dir, 0.0)
 
     def _emit_state(self, step_event: str) -> None:
-        self.emit(
+        self.emit_event(
             SokobanStateChangedEvent(
                 level_index=self.core.level_index,
                 level_count=self.core.level_count,

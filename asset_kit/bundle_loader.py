@@ -50,7 +50,8 @@ class BundleLoader:
             AnimationSectionHandler(),
             TilesetSectionHandler(),
             MapSectionHandler(),
-            ModelSectionHandler()
+            ModelSectionHandler(),
+            WorldSectionHandler(),
         ]
         for h in default_handlers:
             self.register_handler(h)

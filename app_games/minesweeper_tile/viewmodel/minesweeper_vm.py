@@ -6,7 +6,6 @@ from kivy.clock import Clock
 from kivy.event import EventDispatcher
 from kivy.properties import BooleanProperty, DictProperty, StringProperty
 
-from asset_kit.asset_cache import CacheScope
 from asset_kit.asset_manager import AssetManager
 from model.minesweeper_world import (
     BoardCellsChangedEvent,
@@ -16,11 +15,11 @@ from model.minesweeper_world import (
     ToggleFlagCommand,
 )
 
-BOARD_PRESETS: dict[str, tuple[str, int, int, int]] = {
-    'small':  ('size.small',  9,  9,  10),
-    'medium': ('size.medium', 14, 14, 32),
-    'large':  ('size.large',  16, 24, 68),
-    'huge':   ('size.huge',   20, 32, 125),
+PRESETS: dict[str, str] = {
+    'small': 'size.small',
+    'medium': 'size.medium',
+    'large': 'size.large',
+    'huge': 'size.huge',
 }
 
 
@@ -45,23 +44,19 @@ class MinesweeperViewModel(EventDispatcher):
     def __init__(self, assets: AssetManager, **kwargs: Any) -> None:
         super().__init__(**kwargs)
         self.assets = assets
-        self.presets = BOARD_PRESETS
+        self.presets = PRESETS
         self.lang = assets.lang or 'en'
 
         self._boom = self.assets.load_sound('explosion')
-        self._tilesets: dict[str, dict[str, Any]] = {
-            'light': self.assets.load_tileset('ms_light', scope=CacheScope.SHARED),
-            'dark':  self.assets.load_tileset('ms_dark', scope=CacheScope.SHARED),
-        }
 
         self._elapsed_seconds: int = 0
         self._timer_event = None
         self.world: MinesweeperWorld | None = None
 
-        _, rows, cols, mines = self.presets[self.preset_key]
-        self._bind_world(
-            MinesweeperWorld(rows, cols, mines, tileset_spec=self._tilesets[self.mode])
-        )
+        world = MinesweeperWorld()
+        self._bind_world(world)
+        self.world.build(self.assets.load_world_bundle(self.preset_key))
+        self._sync_active_tileset()
         self._update_mines_text(self.world.core.remaining_mines)
 
     # ------------------------------------------------------------------ #
@@ -95,9 +90,23 @@ class MinesweeperViewModel(EventDispatcher):
         pass
 
     @property
+    def _active_tileset_key(self) -> str:
+        return 'ms_dark' if self.mode == 'dark' else 'ms_light'
+
+    def _sync_active_tileset(self) -> None:
+        if self.world is None or not self.world.maps:
+            return
+        ts_key = self._active_tileset_key
+        if ts_key in self.world.map.tilesets and self.world.map.active_tileset != ts_key:
+            self.world.map.set_tileset(ts_key)
+
+    @property
     def current_bg_color(self) -> tuple[float, float, float, float]:
-        raw = self._tilesets[self.mode].get('background_color', (0.25, 0.30, 0.35, 1.0))
-        return tuple(raw)  # type: ignore[return-value]
+        if self.world is not None and self.world.maps:
+            ts_spec = self.world.map.tilesets.get(self._active_tileset_key, {})
+            if isinstance(ts_spec, dict) and 'background_color' in ts_spec:
+                return tuple(ts_spec['background_color'])  # type: ignore[return-value]
+        return (0.25, 0.30, 0.35, 1.0)
 
     # ------------------------------------------------------------------ #
     #  Команды от View
@@ -141,8 +150,13 @@ class MinesweeperViewModel(EventDispatcher):
         )
 
     def apply_preset(self, key: str) -> None:
+        if self.world is None or key not in self.presets:
+            return
         self.preset_key = key
-        self.restart_game()
+        self._reset_ui_indicators()
+        self.world.build(self.assets.load_world_bundle(key))
+        self._sync_active_tileset()
+        self._update_mines_text(self.world.core.remaining_mines)
 
     def request_restart(self) -> None:
         self._confirm_if_in_progress('confirm_restart', {}, self.restart_game)
@@ -150,22 +164,19 @@ class MinesweeperViewModel(EventDispatcher):
     def restart_game(self) -> None:
         if self.world is None:
             return
+        self._reset_ui_indicators()
+        self.world.clear(maps=False, clear_layers=('board', 'icons'))
+        self.world.spawn()
+        self._update_mines_text(self.world.core.remaining_mines)
+
+    def _reset_ui_indicators(self) -> None:
         self._stop_timer()
         self._elapsed_seconds = 0
-        _, rows, cols, mines = self.presets[self.preset_key]
-
         self.face_icon = 'emoticon-happy-outline'
         self.timer_blinking = False
         self.timer_text = '000'
         self.status_key = 'status.ready'
         self.status_args = {}
-
-        if self.world.map.shape == (rows, cols):
-            self.world.reset_board(mines)
-        else:
-            self.world.resize_board(rows, cols, mines)
-
-        self._update_mines_text(self.world.core.remaining_mines)
 
     def toggle_theme_mode(self) -> None:
         self.apply_theme(self.seed, 'dark' if self.mode == 'light' else 'light')
@@ -175,8 +186,7 @@ class MinesweeperViewModel(EventDispatcher):
         self.mode = mode
         self.theme_btn_text = 'Light' if mode == 'light' else 'Dark'
 
-        if self.world is not None:
-            self.world.apply_tileset_spec(self._tilesets[mode])
+        self._sync_active_tileset()
         self.dispatch('on_theme_changed', seed, mode, self.current_bg_color)
 
     # ------------------------------------------------------------------ #
@@ -209,7 +219,9 @@ class MinesweeperViewModel(EventDispatcher):
     def _emit_result_dialog(self, won: bool) -> None:
         if self.world is None:
             return
-        preset_key, rows, cols, mines = self.presets[self.preset_key]
+        rows = self.world.map.rows
+        cols = self.world.map.cols
+        mines = int(self.world.metadata.get('mines', 0))
         core = self.world.core
         safe_total = rows * cols - mines
         opened_safe = len(core.revealed - core.mines)
@@ -217,7 +229,7 @@ class MinesweeperViewModel(EventDispatcher):
 
         self.dispatch('on_dialog', 'result', {
             'won': won,
-            'mode_name': self.assets.tr(preset_key),
+            'mode_name': self.assets.tr(self.preset_key),
             'seconds': self._elapsed_seconds,
             'opened': opened_safe,
             'total': safe_total,

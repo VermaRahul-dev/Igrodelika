@@ -13,7 +13,7 @@ from kivy.properties import (
 
 from game_engine.hazards import HAZARD_ACID, HAZARD_FIRE, HAZARD_NONE, HAZARD_POISON, HAZARD_SMOKE
 from game_engine.worlds.tile.tile_map import TileMap
-from game_engine.worlds.tile.layer_rule import extract_visual_spec
+from game_engine.worlds.tile.layer.layer_rule import extract_visual_spec
 from ui.game.tilemap.base_map_view import BaseMapView
 from ui.game.tilemap.visual_compiler import CanvasLayerPlayer, compile_visual_stack
 
@@ -179,9 +179,10 @@ class TileMapView(BaseMapView):
 
     @property
     def active_map(self) -> TileMap | None:
-        if self.world is not None and getattr(self.world, 'map', None) is not None:
+        if self.world is not None and getattr(self.world, 'maps', None):
             return self.world.map
         return self.tile_map
+
 
     def _on_world_changed(self, *_args: Any) -> None:
         from game_engine.protocols import WorldEvent
@@ -268,8 +269,8 @@ class TileMapView(BaseMapView):
         ver = tmap.get_tileset_version(layer_name) if hasattr(tmap, 'get_tileset_version') else 0
         cache_key = (layer_name, tid)
         cached = self._tile_players_cache.get(cache_key)
-        if cached is not None and cached == ver:
-            return cached
+        if cached is not None and cached[0] == ver:
+            return cached[1]
 
         visual_spec = extract_visual_spec(tileset[tid])
         if visual_spec is None or (tid == 0 and visual_spec == ''):
@@ -463,8 +464,8 @@ class TileMapView(BaseMapView):
                     try:
                         entity.destroyed = True
                     except AttributeError:
-                        if self.world is not None and hasattr(self.world, 'despawn'):
-                            self.world.despawn(entity.entity_id)
+                        if self.world is not None and hasattr(self.world, 'remove_entity'):
+                            self.world.remove_entity(entity.entity_id)
                     self._entity_players.pop(entity.entity_id, None)
                     any_entities = True
 
@@ -611,7 +612,8 @@ class TileMapView(BaseMapView):
 
         roof_z = int(self.roof_z_threshold)
         for name, grid_slice in vis_slices:
-            z = tmap.layer_z_index.get(name, 0)
+            vlayer = tmap.visual_layers.get(name)
+            z = vlayer.z_index if vlayer is not None else 0
             if z >= roof_z:
                 continue
             target = ground if z in (0, 1) else mid
@@ -620,6 +622,7 @@ class TileMapView(BaseMapView):
         self._terrain_group.add(ground)
         self._terrain_group.add(mid)
         self._paint_hazards(self._terrain_group, tmap, min_r, min_c, max_r, max_c, height_slice)
+
 
     def _rebuild_roof(
         self,
@@ -633,7 +636,8 @@ class TileMapView(BaseMapView):
         self._roof_group.clear()
         roof_z = int(self.roof_z_threshold)
         for name, grid_slice in vis_slices:
-            z = tmap.layer_z_index.get(name, 0)
+            vlayer = tmap.visual_layers.get(name)
+            z = vlayer.z_index if vlayer is not None else 0
             if z >= roof_z:
                 self._paint_tile_layer(
                     self._roof_group, name, grid_slice, min_r, min_c, height_slice, fog_slice

@@ -5,20 +5,20 @@ from typing import Any, Iterable
 
 import numpy as np
 
+from .visual_layer import VisualLayer
 from .layer_rule import LayerRule
 
 
 class TileMapLayersMixin:
-    """Миксин управления визуальными слоями, тайлсетами ассетов, data-слоями и клетками."""
+    """Миксин управления визуальными слоями (VisualLayer), тайлсетами ассетов, data-слоями и клетками."""
 
     _rows: int
     _cols: int
     _default_move_cost: float
-    visual_layers: dict[str, np.ndarray]
+    visual_layers: dict[str, VisualLayer]
     visual_version: int
-    layer_z_index: dict[str, int]
-    layer_rules: dict[str, LayerRule]
-    _tileset_version: dict[str, int]
+    tilesets: dict[str, dict[str, Any]]
+    active_tileset: str | None
     data_layers: dict[str, np.ndarray]
     move_cost_layers: dict[str, np.ndarray]
 
@@ -30,6 +30,7 @@ class TileMapLayersMixin:
         self,
         name: str,
         *,
+        visible: bool = True,
         z_index: int = 0,
         dtype: Any = np.uint16,
         default: int = 0,
@@ -38,41 +39,62 @@ class TileMapLayersMixin:
         move_costs: dict[int, float] | None = None,
         domain: str = 'ground',
         tileset: dict[int, Any] | None = None,
-    ) -> np.ndarray:
-        """Register a visual tile layer with optional tileset assets and collision/vision rules."""
+        rule: LayerRule | None = None,
+    ) -> VisualLayer:
+        """Register a ``VisualLayer`` with optional tileset assets and collision/vision rules."""
         arr = np.full((self._rows, self._cols), default, dtype=dtype)
-        self.visual_layers[name] = arr
-        self.layer_z_index[name] = int(z_index)
-        self._tileset_version[name] = 1
 
-        clean_tileset = {int(k): v for k, v in tileset.items()} if tileset else {}
-        rule = LayerRule(
-            default_value=int(default),
-            blocks_move=bool(blocks_move),
-            blocks_vision=bool(blocks_vision),
-            move_costs={int(k): float(v) for k, v in move_costs.items()} if move_costs else {},
-            domain=str(domain),
-            tileset=clean_tileset,
-        )
+        if rule is None:
+            clean_tileset = {int(k): v for k, v in tileset.items()} if tileset else {}
+            rule = LayerRule(
+                default_value=int(default),
+                blocks_move=bool(blocks_move),
+                blocks_vision=bool(blocks_vision),
+                move_costs={int(k): float(v) for k, v in move_costs.items()} if move_costs else {},
+                domain=str(domain),
+                tileset=clean_tileset,
+            )
+        else:
+            rule.default_value = int(default)
+            if tileset:
+                rule.tileset = {int(k): v for k, v in tileset.items()}
+
         rule.rebuild_derived()
-        self.layer_rules[name] = rule
 
-        for dom in getattr(rule, 'all_domains', ()):
-            if dom not in self.move_cost_layers:
-                self.add_movement_domain(dom, default_cost=self._default_move_cost)  # type: ignore[attr-defined]
-        if getattr(rule, '_resolved_costs', None) and rule.domain not in self.move_cost_layers:
-            self.add_movement_domain(rule.domain, default_cost=self._default_move_cost)  # type: ignore[attr-defined]
+        layer = VisualLayer(
+            name=name,
+            data=arr,
+            z_index=int(z_index),
+            default=int(default),
+            visible=bool(visible),
+            tileset_version=1,
+            rule=rule,
+        )
+        self.visual_layers[name] = layer
+        self.visual_version += 1
 
-        if default != 0 and (
-            rule.blocks_move
-            or rule.blocks_vision
-            or getattr(rule, '_resolved_costs', None)
-            or getattr(rule, '_domain_costs', None)
-            or rule._vision_block_ids
-        ):
+        self._ensure_rule_domains(rule)
+
+        if default != 0 and self._rule_affects_navigation(rule):
             self._recompute_cell_rules_rect(0, 0, self._rows - 1, self._cols - 1)
 
-        return arr
+        return layer
+
+    def get_visual_layer(self, name: str) -> VisualLayer:
+        """Return the ``VisualLayer`` object by name."""
+        if name not in self.visual_layers:
+            raise KeyError(f'Unknown visual layer: {name!r}')
+        return self.visual_layers[name]
+
+    def set_layer_visible(self, name: str, visible: bool) -> bool:
+        """Toggle layer visibility; returns ``True`` if visibility changed."""
+        layer = self.get_visual_layer(name)
+        new_vis = bool(visible)
+        if layer.visible == new_vis:
+            return False
+        layer.visible = new_vis
+        self.visual_version += 1
+        return True
 
     def set_layer_tileset(
         self,
@@ -82,17 +104,12 @@ class TileMapLayersMixin:
         clear_existing: bool = True,
     ) -> None:
         """Update visual assets and/or gameplay rules for tiles in ``name``."""
-        if name not in self.visual_layers:
-            raise KeyError(f'Unknown visual layer: {name!r}')
+        layer = self.get_visual_layer(name)
+        rule = layer.rule
 
-        rule = self.layer_rules.get(name)
-        if rule is None:
-            rule = LayerRule()
-            self.layer_rules[name] = rule
-
-        old_costs = getattr(rule, '_domain_costs', getattr(rule, '_resolved_costs', None))
+        old_costs = rule._domain_costs
         old_vision = rule._vision_block_ids
-        old_air = getattr(rule, '_air_block_ids', frozenset())
+        old_air = rule._air_block_ids
 
         target = {} if clear_existing else dict(rule.tileset)
         for raw_tid, spec in tileset.items():
@@ -102,35 +119,84 @@ class TileMapLayersMixin:
             else:
                 target[tid] = spec
 
-        rule.tileset = target
+        layer.set_tileset(target)
         rule.rebuild_derived()
 
-        for dom in getattr(rule, 'all_domains', ()):
-            if dom not in self.move_cost_layers:
-                self.add_movement_domain(dom, default_cost=self._default_move_cost)  # type: ignore[attr-defined]
-        if getattr(rule, '_resolved_costs', None) and rule.domain not in self.move_cost_layers:
-            self.add_movement_domain(rule.domain, default_cost=self._default_move_cost)  # type: ignore[attr-defined]
-
-        self._tileset_version[name] = self._tileset_version.get(name, 0) + 1
+        self._ensure_rule_domains(rule)
         self.visual_version += 1
 
-        new_costs = getattr(rule, '_domain_costs', getattr(rule, '_resolved_costs', None))
-        new_air = getattr(rule, '_air_block_ids', frozenset())
-        if new_costs != old_costs or rule._vision_block_ids != old_vision or new_air != old_air:
+        if (
+            rule._domain_costs != old_costs
+            or rule._vision_block_ids != old_vision
+            or rule._air_block_ids != old_air
+        ):
             self._recompute_cell_rules_rect(0, 0, self._rows - 1, self._cols - 1)
 
     def get_layer_tileset(self, name: str) -> dict[int, Any]:
         """Return the tileset dictionary registered for visual layer ``name``."""
-        rule = self.layer_rules.get(name)
-        return rule.tileset if rule is not None else {}
+        layer = self.visual_layers.get(name)
+        return layer.rule.tileset if layer is not None else {}
 
     def get_tileset_version(self, name: str) -> int:
         """Return per-layer tileset revision counter for view cache invalidation."""
-        return self._tileset_version.get(name, 0)
+        layer = self.visual_layers.get(name)
+        return layer.tileset_version if layer is not None else 0
+
+
+    def apply_tileset_spec(self, spec: dict[str, Any]) -> None:
+        """Store bundle ``tilesets`` mapping and activate ``default_tileset`` if present."""
+        raw_tilesets = spec.get('tilesets')
+        if isinstance(raw_tilesets, dict):
+            self.tilesets = dict(raw_tilesets)
+
+        default_ts = spec.get('default_tileset')
+        if default_ts is None and len(self.tilesets) == 1:
+            default_ts = next(iter(self.tilesets.keys()))
+
+        if default_ts is not None and str(default_ts) in self.tilesets:
+            self.set_tileset(str(default_ts))
+
+    def set_tileset(self, name: str) -> None:
+        """Switch active bundle tileset theme and distribute per-layer tile tables."""
+        if name not in self.tilesets:
+            raise KeyError(f'Unknown tileset theme: {name!r}')
+
+        self.active_tileset = name
+        ts_spec = self.tilesets[name]
+        layers_tables = ts_spec.get('layers', {}) if isinstance(ts_spec, dict) else {}
+        if not isinstance(layers_tables, dict):
+            return
+
+        for layer_name in self.visual_layers:
+            if layer_name in layers_tables and isinstance(layers_tables[layer_name], dict):
+                self.set_layer_tileset(
+                    layer_name,
+                    {int(tid): val for tid, val in layers_tables[layer_name].items()},
+                )
 
     def get_ordered_visual_layer_names(self) -> list[str]:
-        """Return visual layer names sorted ascending by ``z_index``."""
-        return sorted(self.visual_layers.keys(), key=lambda k: self.layer_z_index.get(k, 0))
+        """Return visual layer names sorted ascending by ``(z_index, name)``."""
+        return sorted(
+            self.visual_layers.keys(),
+            key=lambda k: (self.visual_layers[k].z_index, k),
+        )
+
+    def _ensure_rule_domains(self, rule: LayerRule) -> None:
+        for dom in rule.all_domains:
+            if dom not in self.move_cost_layers:
+                self.add_movement_domain(dom, default_cost=self._default_move_cost)  # type: ignore[attr-defined]
+        if rule.move_costs and rule.domain not in self.move_cost_layers:
+            self.add_movement_domain(rule.domain, default_cost=self._default_move_cost)  # type: ignore[attr-defined]
+
+    @staticmethod
+    def _rule_affects_navigation(rule: LayerRule) -> bool:
+        return bool(
+            rule.blocks_move
+            or rule.blocks_vision
+            or rule._domain_costs
+            or rule._vision_block_ids
+            or rule._air_block_ids
+        )
 
     def _recompute_cell_rules(self, row: int, col: int) -> None:
         """Re-evaluate collision, air_collision, vision_block, and move_costs in z_index order."""
@@ -139,13 +205,10 @@ class TileMapLayersMixin:
         blocked_vision = False
         domain_costs: dict[str, float] = {}
 
-        # Проходим слои снизу вверх по z_index: верхний ненулевой слой (дорога/мост) перекрывает нижний
         for lname in self.get_ordered_visual_layer_names():
-            arr = self.visual_layers[lname]
-            rule = self.layer_rules.get(lname)
-            if rule is None:
-                continue
-            val = int(arr[row, col])
+            layer = self.visual_layers[lname]
+            rule = layer.rule
+            val = int(layer.data[row, col])
             if val == 0:
                 continue
 
@@ -153,28 +216,18 @@ class TileMapLayersMixin:
                 blocked_move = True
             if rule.blocks_vision or (val in rule._vision_block_ids):
                 blocked_vision = True
-            if val in getattr(rule, '_air_block_ids', frozenset()):
+            if val in rule._air_block_ids:
                 blocked_air = True
 
-            # Поддержка как мультидоменного _domain_costs, так и одиночного _resolved_costs
-            d_costs = getattr(rule, '_domain_costs', None)
-            if d_costs is not None:
-                for dom, cost_table in d_costs.items():
-                    if val in cost_table:
-                        cost = cost_table[val]
-                        domain_costs[dom] = cost
-                        if math.isinf(cost):
-                            if dom == 'ground':
-                                blocked_move = True
-                            elif dom == 'air':
-                                blocked_air = True
-            else:
-                r_costs = getattr(rule, '_resolved_costs', {})
-                if val in r_costs:
-                    cost = r_costs[val]
-                    domain_costs[rule.domain] = cost
-                    if math.isinf(cost) and rule.domain == 'ground':
-                        blocked_move = True
+            for dom, cost_table in rule._domain_costs.items():
+                if val in cost_table:
+                    cost = cost_table[val]
+                    domain_costs[dom] = cost
+                    if math.isinf(cost):
+                        if dom == 'ground':
+                            blocked_move = True
+                        elif dom == 'air':
+                            blocked_air = True
 
         self.set_bit('collision', row, col, blocked_move)  # type: ignore[attr-defined]
         self.set_bit('air_collision', row, col, blocked_air)  # type: ignore[attr-defined]
@@ -209,7 +262,7 @@ class TileMapLayersMixin:
 
     def _resolve_dense_layer(self, name: str) -> np.ndarray:
         if name in self.visual_layers:
-            return self.visual_layers[name]
+            return self.visual_layers[name].data
         if name in self.data_layers:
             return self.data_layers[name]
         raise KeyError(f'Unknown dense layer: {name!r}')
@@ -232,7 +285,6 @@ class TileMapLayersMixin:
         arr[row, col] = value
         if layer in self.visual_layers:
             self.visual_version += 1
-        if layer in self.layer_rules:
             self._recompute_cell_rules(row, col)
         return True
 
@@ -248,7 +300,7 @@ class TileMapLayersMixin:
     ) -> set[tuple[int, int]]:
         """Bulk-assign ``value`` to valid ``coords`` and return the set of changed cells."""
         arr = self._resolve_dense_layer(layer)
-        has_rules = layer in self.layer_rules
+        is_visual = layer in self.visual_layers
         changed: set[tuple[int, int]] = set()
 
         for r, c in coords:
@@ -257,47 +309,43 @@ class TileMapLayersMixin:
             if arr[r, c] != value:
                 arr[r, c] = value
                 changed.add((r, c))
-                if has_rules:
+                if is_visual:
                     self._recompute_cell_rules(r, c)
-        if changed and layer in self.visual_layers:
+        if changed and is_visual:
             self.visual_version += 1
         return changed
 
-    def clear_layer(self, layer: str) -> set[tuple[int, int]]:
-        """Reset all cells in ``layer`` to its default value and return changed coordinates."""
-        arr = self._resolve_dense_layer(layer)
-        rule = self.layer_rules.get(layer)
-        default_val = rule.default_value if rule is not None else 0
-
-        diff_r, diff_c = np.nonzero(arr != default_val)
-        changed = {(int(r), int(c)) for r, c in zip(diff_r, diff_c)}
-        if not changed:
-            return changed
-
-        arr.fill(default_val)
+    def clear_layer(self, layer: str, value: int | None = None) -> set[tuple[int, int]]:
+        """Reset all cells in ``layer`` to ``value`` (or layer default) and return changed coords."""
         if layer in self.visual_layers:
+            vlayer = self.visual_layers[layer]
+            fill_val = vlayer.default if value is None else int(value)
+            diff_r, diff_c = np.nonzero(vlayer.data != fill_val)
+            changed = {(int(r), int(c)) for r, c in zip(diff_r, diff_c)}
+            if not changed:
+                return changed
+
+            vlayer.clear(fill_val)
             self.visual_version += 1
-        if rule is not None:
             for r, c in changed:
                 self._recompute_cell_rules(r, c)
+            return changed
+
+        arr = self._resolve_dense_layer(layer)
+        fill_val = 0 if value is None else value
+        diff_r, diff_c = np.nonzero(arr != fill_val)
+        changed = {(int(r), int(c)) for r, c in zip(diff_r, diff_c)}
+        if changed:
+            arr.fill(fill_val)
         return changed
 
     def remove_layer(self, name: str) -> bool:
         """Remove a visual or data layer and recompute collision/vision rules if needed."""
         if name in self.visual_layers:
-            arr = self.visual_layers.pop(name)
-            self.layer_z_index.pop(name, None)
-            self._tileset_version.pop(name, None)
+            vlayer = self.visual_layers.pop(name)
             self.visual_version += 1
-            rule = self.layer_rules.pop(name, None)
-            if rule is not None and (
-                rule.blocks_move
-                or rule.blocks_vision
-                or getattr(rule, '_resolved_costs', None)
-                or getattr(rule, '_domain_costs', None)
-                or rule._vision_block_ids
-            ):
-                diff_r, diff_c = np.nonzero(arr != 0)
+            if self._rule_affects_navigation(vlayer.rule):
+                diff_r, diff_c = np.nonzero(vlayer.data != 0)
                 for r, c in zip(diff_r, diff_c):
                     self._recompute_cell_rules(int(r), int(c))
             return True
@@ -326,5 +374,4 @@ class TileMapLayersMixin:
         arr[min_r : max_r + 1, min_c : max_c + 1] = value
         if layer in self.visual_layers:
             self.visual_version += 1
-        if layer in self.layer_rules:
             self._recompute_cell_rules_rect(min_r, min_c, max_r, max_c)

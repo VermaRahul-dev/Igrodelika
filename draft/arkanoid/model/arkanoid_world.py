@@ -125,7 +125,7 @@ class ArkanoidWorld(TileWorld):
         self._spawn_paddle()
         self._sync_bricks()
         self._sync_all_entities()
-        self.emit(
+        self.emit_event(
             ArkanoidStateChangedEvent(
                 score=self.core.score,
                 lives=self.core.lives,
@@ -158,7 +158,7 @@ class ArkanoidWorld(TileWorld):
             action = self.core.launch_or_fire()
             if action:
                 self._sync_all_entities()
-                self.emit(
+                self.emit_event(
                     ArkanoidStateChangedEvent(
                         score=self.core.score,
                         lives=self.core.lives,
@@ -189,11 +189,11 @@ class ArkanoidWorld(TileWorld):
                 need_brick_sync = True
                 if ev == 'brick_break':
                     self._spawn_boom(r, c, scale=1.2)
-                    self.emit(ArkanoidExplosionEvent(row=r, col=c))
+                    self.emit_event(ArkanoidExplosionEvent(row=r, col=c))
             elif ev == 'miss':
                 self._spawn_boom(r, c, scale=2.0)
-                self.emit(ArkanoidExplosionEvent(row=r, col=c))
-                self.emit(
+                self.emit_event(ArkanoidExplosionEvent(row=r, col=c))
+                self.emit_event(
                     ArkanoidStateChangedEvent(
                         score=self.core.score,
                         lives=self.core.lives,
@@ -203,7 +203,7 @@ class ArkanoidWorld(TileWorld):
                     )
                 )
             elif ev in ('over', 'win'):
-                self.emit(
+                self.emit_event(
                     ArkanoidGameOverEvent(
                         won=(ev == 'win'),
                         score=self.core.score,
@@ -214,7 +214,7 @@ class ArkanoidWorld(TileWorld):
         if need_brick_sync or cur_timers != prev_timers:
             if need_brick_sync:
                 self._sync_bricks()
-            self.emit(
+            self.emit_event(
                 ArkanoidStateChangedEvent(
                     score=self.core.score,
                     lives=self.core.lives,

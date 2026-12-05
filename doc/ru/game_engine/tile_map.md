@@ -10,47 +10,64 @@
 
 ```text
 +------------------------------------------------------------+
+
 |  Presentation / UI (Kivy: TileMapView, HUD, Audio)         |
-|   * Читает визуальные срезы NumPy и dirty-флаги объектов   |
-|   * Вызывает world.tick(dt) и вычитывает world.drain_events|
+|   * Читает VisualLayer (срезы NumPy) и dirty-флаги         |
+|   * Вызывает world.update(dt) и слушает world.on(Event)    |
 +-----------------------------+------------------------------+
                               |
 +-----------------------------v------------------------------+
+
 |  Simulation Coordinator: World --> TileWorld               |
-|   * Управляет игровым временем (dt, pause, time_scale)     |
-|   * Связывает карту, реестр сущностей, поиск пути и зоны   |
-|   * Хранит команды (TeamManager) и выделение (Selection)   |
+|   * Жизненный цикл: build(manifest) -> clear -> spawn      |
+|   * Управляет временем (dt, pause, time_scale) и картами   |
+|   * Связывает TileMap, EntityRegistry, команды и выделение |
 +------+----------------------+-----------------------+------+
+
        |                      |                       |
 +------v-------+      +-------v--------+      +-------v------+
+
 |   TileMap    |      | EntityRegistry |      | HazardSystem |
-| (2D NumPy)   |      | (Spatial Hash) |      | (NumPy VFX)  |
+| (VisualLayer,|      | (Spatial Hash) |      | (NumPy VFX)  |
+|  tilesets)   |      |                |      |              |
 +--------------+      +----------------+      +--------------+
 ```
 
-### Структура файлов
-* `game_engine/world.py` — абстрактный базовый класс `World` (игровой цикл, пауза, очередь событий).
+### Структура файлов пакета `game_engine` и `game_engine/worlds/tile`
+* `game_engine/world.py` — абстрактный базовый класс `World` (`build`, `clear`, `spawn`, `update`, шина событий и очередь команд).
 * `game_engine/teams.py` — `TeamManager`, `TeamConfig`, дипломатия (`Relation.ALLY`, `ENEMY`, `NEUTRAL`).
 * `game_engine/selection.py` — `SelectionManager` (одиночное и групповое выделение).
 * `game_engine/hazards.py` — `HazardSystem` (векторное затухание яда, огня, дыма, кислоты и расчёт урона).
-* `game_engine/worlds/tile/tile_world.py` — `TileWorld(World)` (2D-симуляция).
-* `game_engine/worlds/tile/tile_map.py` — `TileMap` (2D NumPy-сетка, битовые маски, многоуровневость, туман войны).
+* `game_engine/worlds/tile/tile_world.py` — `TileWorld(World)` и событие `MapChangedEvent`.
+* `game_engine/worlds/tile/tile_map.py` — `TileMap` (фабрика `from_manifest`, 2D NumPy-сетка, `clone_with_size`, сохранение/загрузка в `.npz`).
+* `game_engine/worlds/tile/layer/visual_layer.py` — `VisualLayer` (датакласс визуального слоя с `data`, `z_index`, `visible`, `tileset_version` и композицией с `LayerRule`).
+* `game_engine/worlds/tile/layer/layer_rule.py` — `LayerRule` (таблица тайлов `tileset`, предкомпиляция стоимостей и блокировки обзора).
+* `game_engine/worlds/tile/layer/map_layers.py` — `TileMapLayersMixin` (управление `VisualLayer`, `data_layers` и темами тайлсетов карты).
+* `game_engine/worlds/tile/map_navigation.py` — `TileNavigationMixin` (мульти-доменная проходимость, высоты/пандусы).
+* `game_engine/worlds/tile/map_fog.py` — `TileMapFogMixin` (командный туман войны с трассировкой лучей).
+* `game_engine/worlds/tile/tile_navigation_mixin.py` — `TileNavigationMixin` (поиск пути `query_path` / `find_path` и движение отрядов).
+* `game_engine/worlds/tile/tile_selection_mixin.py` — `TileSelectionMixin` (выделение точкой и рамкой).
 * `game_engine/worlds/tile/tile_object.py` — `TileGameObject` и `TilePhysicsGameObject`.
 * `game_engine/worlds/tile/registry.py` — `EntityRegistry` (пространственный индекс с поддержкой многоклеточных зданий).
 * `game_engine/worlds/tile/pathfinding/world_adapter.py` — `WorldGridView` и `WorldPathfinder`.
 
 ---
 
-## 2. Базовый цикл мира (`World` и `TileWorld`)
+## 2. Жизненный цикл и симуляция (`World` и `TileWorld`)
 
-`TileWorld` управляет всеми подсистемами через единый шаг симуляции `tick(dt)`.
+`TileWorld` наследует декларативный жизненный цикл базового `World` и добавляет управление одной или несколькими картами (`self.maps`, активная карта доступна через свойство `world.map`).
 
 ### Основные методы `TileWorld`
-* `tick(dt: float)` — продвигает мировое время на `dt * time_scale` (если `paused == False`) и запускает `update(scaled_dt)`.
-* `spawn(entity)` / `despawn(entity_id)` — регистрация и удаление объектов из мира и выделения.
-* `emit(event)` / `drain_events() -> list` — очередь событий кадра. Механика складывает события (`EntityDamagedEvent`, `EntityDiedEvent`, `HazardDamageEvent`), а слой UI/звука забирает их в конце кадра через `drain_events()`.
-* `select_at_point(row, col, team_id=...)` — одиночное выделение по клику.
-* `select_in_world_rect(r0, c0, r1, c1, team_id=..., additive=False)` — групповое выделение рамкой (`Box Selection`) с учётом флага `group_selectable`.
+* `build(manifest: dict | None = None, **overrides)` — единая точка сборки мира:
+  1. Вызывает `self.clear()` для полного сброса предыдущего состояния.
+  2. Сливает `manifest` с `overrides` и сохраняет конфиг в `self.metadata`.
+  3. В `_build_environment(cfg)` создаёт карту через `TileMap.from_manifest(cfg)`, регистрирует её и активирует через `set_active_map(map_id)` (эмитит `MapChangedEvent`).
+  4. Вызывает `spawn(cfg.get('objects'))` — спавнит сущности из манифеста через `_create_entity_from_spec` либо вызывает `spawn_default()`.
+* `clear(*, maps=True, entities=True, clear_layers=(), queues=True, reset_time=True)` — полный сброс мира или быстрый рестарт партии на существующей карте (`maps=False, clear_layers=('board', 'icons')`).
+* `update(dt: float)` — продвигает время на `dt * time_scale` (если `paused == False`), исполняет команды (`handle_command`), вызывает `update_world(scaled_dt)` и рассылает события (`flush_events()`).
+* `add_entity(entity)` / `remove_entity(entity_id)` — регистрация и удаление объектов из мира и выделения.
+* `emit_event(event)` / `on(EventType, handler)` / `drain_events()` — шина событий кадра.
+* `select_at_point(row, col, team_id=...)` / `select_in_world_rect(...)` — выделение юнитов (отключается параметром `selection_enabled=False`).
 * `query_path(start, goal, domain='ground', ...)` / `find_path(...)` — поиск маршрута с учётом рельефа, домена движения и динамических препятствий.
 
 ### Пример инициализации мира
@@ -59,36 +76,36 @@
 from game_engine.hazards import HazardSystem
 from game_engine.worlds.tile.pathfinding.algorithms import AStarPathfinder
 from game_engine.worlds.tile.pathfinding.world_adapter import WorldPathfinder
-from game_engine.worlds.tile.tile_map import TileMap
 from game_engine.worlds.tile.tile_world import TileWorld
 
-tmap = TileMap(rows=64, cols=64, fog_enabled=True, hazards_enabled=True)
 hazards = HazardSystem(ttl_step_interval=1.0)
-
 world = TileWorld(
-    tmap,
     team_count=2,
+    selection_enabled=True,
     hazard_updater=hazards.update,
 )
-world.pathfinder = WorldPathfinder(tmap, world.entities, AStarPathfinder(diagonal=True))
+
+# Сборка из загруженного .world-манифеста (или с переопределением параметров):
+world.build(world_manifest, fog_enabled=True)
+world.pathfinder = WorldPathfinder(world.map, world.entities, AStarPathfinder(diagonal=True))
 
 # В игровом цикле (60 FPS):
-world.tick(1.0 / 60.0)
-for event in world.drain_events():
-    print('Событие кадра:', event)
+world.update(1.0 / 60.0)
 ```
 
 ---
 
-## 3. Карта `TileMap` (2D NumPy)
+## 3. Карта `TileMap`, слои `VisualLayer` и мульти-тайлсеты
 
 `TileMap` разделяет данные на три категории, чтобы рендерер не тратил время на служебные массивы:
-1. **`visual_layers` (`np.uint16` / `np.uint8`)** — визуальные слои тайлов, отсортированные по `z_index` (`ground`, `decor`, `roof`).
-2. **`data_layers` (`np.uint8`)** — невидимые расчётные слои (`height`, `slope_mask`, `hazard_type`, `hazard_ttl`, `hazard_power`).
-3. **`bit_layers` (`np.uint8`, упаковка 8 клеток в 1 байт)** — булевы маски `collision`, `air_collision`, `ramps`, `vision_block`.
+1. **`visual_layers` (`dict[str, VisualLayer]`)** — объекты визуальных слоёв, отсортированные по `(z_index, name)`. Каждый `VisualLayer` инкапсулирует 2D-матрицу `data` (`np.uint16`/`np.uint8`), метаданные (`z_index`, `default`, `visible`, `tileset_version`) и композицию с `rule: LayerRule`.
+2. **`data_layers` (`dict[str, np.ndarray]`)** — невидимые расчётные слои (`height`, `slope_mask`, `hazard_type`, `hazard_ttl`, `hazard_power`).
+3. **`bit_layers` (`dict[str, np.ndarray]`, упаковка 8 клеток в 1 байт)** — булевы маски `collision`, `air_collision`, `ramps`, `vision_block`.
 
-### Автоматические правила слоёв (`LayerRule`)
-При создании визуального слоя можно задать правила проходимости, обзора и стоимости движения. При каждом вызове `set_tile`, `set_cells` или `fill_rect` карта автоматически пересчитывает битовые маски и стоимости:
+### Мульти-тайлсеты карты и правила слоёв
+* Карта хранит все доступные темы бандла в `tmap.tilesets: dict[str, dict]` (например, `ms_light` и `ms_dark`) и имя текущей темы в `tmap.active_tileset`.
+* Переключение темы выполняется одним вызовом `tmap.set_tileset('ms_dark')` — карта распределяет таблицы тайлов по своим `VisualLayer`, обновляя `layer.tileset_version` для инвалидации кэша рендерера.
+* При программном создании слоя можно сразу передать `tileset` и правила проходимости/обзора:
 
 ```python
 TILE_EMPTY = 0
@@ -116,47 +133,13 @@ tmap.add_visual_layer(
 )
 ```
 
-### Мульти-доменная навигация (Суша, Вода, Подводный мир, Воздух)
-Карта поддерживает независимые матрицы стоимости `move_cost_layers` для разных сред:
-* `'ground'` — наземные юниты;
-* `'naval'` — надводные корабли;
-* `'submarine'` — подводные лодки (проходят только по глубокой воде);
-* `'air'` — авиация (игнорирует наземные коллизии и обрывы).
+### Мульти-доменная навигация, высоты и туман войны
+* **Домены движения (`move_cost_layers`)**: независимые матрицы стоимости для `'ground'`, `'naval'`, `'submarine'`, `'air'` (`tmap.add_movement_domain(...)`, `tmap.set_move_cost_rect(...)`).
+* **Высоты и пандусы**: слой `height` задаёт уровни возвышенностей (переход через обрыв запрещён без бита в `ramps`).
+* **Командный туман войны**: 3 состояния (`FOG_UNEXPLORED = 0`, `FOG_EXPLORED = 1`, `FOG_VISIBLE = 2`) с трассировкой лучей Брезенхэма по маске `vision_block` для всех сущностей с `vision_radius > 0`.
 
-```python
-import math
 
-tmap.add_movement_domain('naval', default_cost=math.inf)
-tmap.add_movement_domain('submarine', default_cost=math.inf)
-tmap.add_movement_domain('air', default_cost=1.0)
-
-# Делаем глубоководный канал в строках 10..20
-tmap.set_move_cost_rect(10, 0, 20, 63, math.inf, domain='ground')
-tmap.set_move_cost_rect(10, 0, 20, 63, 1.0, domain='naval')
-tmap.set_move_cost_rect(10, 0, 20, 63, 1.0, domain='submarine')
-```
-
-### Многоуровневость высот, обрывы и пандусы
-
-```python
-height = tmap.add_data_layer('height', dtype='uint8', default=0)
-height[5:15, 5:15] = 1  # Возвышенность уровня 1
-
-# Шаг с уровня 0 на уровень 1 запрещён (обрыв):
-assert tmap.can_traverse_step(5, 4, 5, 5, domain='ground') is False
-
-# Ставим пандус/лестницу в (5, 5) — проход открыт:
-tmap.set_bit('ramps', 5, 5, True)
-assert tmap.can_traverse_step(5, 4, 5, 5, domain='ground') is True
-```
-
-### Командный туман войны (3 состояния + Line of Sight)
-* `TileMap.FOG_UNEXPLORED (0)` — неразведанная область;
-* `TileMap.FOG_EXPLORED (1)` — разведанная территория вне текущего обзора;
-* `TileMap.FOG_VISIBLE (2)` — активная зона видимости с трассировкой лучей (алгоритм Брезенхэма по маске `vision_block`).
-
-У каждого юнита с `vision_radius > 0` при вызове `world.tick(dt)` автоматически обновляется туман его команды (`world.last_fog_diffs[team_id]`).
-
+---
 
 ## 4. Игровые объекты (`TileGameObject` и `TilePhysicsGameObject`)
 
@@ -172,7 +155,7 @@ assert tmap.can_traverse_step(5, 4, 5, 5, domain='ground') is True
   * `'flip_tilt'` — зеркалирование по X + наклон;
   * `'directional_clips'` — автоматический выбор 8-направленных анимаций (`walk_up`, `walk_down_right`, `idle_left`) с авто-зеркалированием `left -> right` через `flip_x = True`.
 * **Встроенный планировщик таймеров на `dt`:** методы `schedule_once(delay, cb)` и `schedule_interval(interval, cb)` работают от симуляционного времени мира и не зависят от Kivy `Clock`.
-* **Временные эффекты (`lifetime`):** если задать `lifetime=0.6`, объект автоматически выставит `destroyed = True` по истечении времени и будет удалён из `TileWorld`.
+* **Временные эффекты (`lifetime`):** если задать `lifetime=0.6`, объект автоматически выставит `destroyed = True` по истечении времени и будет удалён из `TileWorld` через `remove_entity`.
 
 ### Пример создания юнита, здания и таймера
 
@@ -205,7 +188,7 @@ hero.schedule_once(2.0, lambda obj, w: obj.props.update(buff='haste'))
 # Отправляем юнита по маршруту
 path = world.find_path((5, 5), (12, 18), ignore_entity_id=hero.entity_id)
 hero.move_along(path, on_arrive=lambda obj: print(f'{obj.entity_id} прибыл!'))
-world.spawn(hero)
+world.add_entity(hero)
 
 # 2. Многоклеточное здание (занимает 2x3 клетки в EntityRegistry)
 barracks = TileGameObject(
@@ -217,7 +200,7 @@ barracks = TileGameObject(
     col=10.0,
     footprint=(2, 3),
 )
-world.spawn(barracks)
+world.add_entity(barracks)
 ```
 
 ### Физическое тело (`TilePhysicsGameObject`)
@@ -228,7 +211,7 @@ from game_engine.worlds.tile.tile_object import TilePhysicsGameObject
 
 grenade = TilePhysicsGameObject(entity_id='grenade_1', row=4.0, col=4.0, mass=1.0, drag=1.5)
 grenade.apply_impulse(8.0, -4.0)
-world.spawn(grenade)
+world.add_entity(grenade)
 ```
 
 ---
@@ -260,16 +243,32 @@ tmap.apply_hazard_rect(8, 8, 10, 10, hazard_type=HAZARD_POISON, ttl=6, power=255
 
 ## 6. Рецепты настройки под разные жанры игр
 
-### Рецепт А: Пошаговая / кликовая игра (Сапёр, головоломки)
-Отключаем туман войны, зоны эффектов и навигацию — карта занимает минимум памяти:
+### Рецепт А: Декларативная игра из `.world`-манифеста (Сапёр, головоломки)
+Карта, слои, доступные темы (`tilesets`) и метаданные (`mines`) загружаются из ассета через `world.build(...)`:
 
 ```python
-tmap = TileMap(rows=14, cols=14, fog_enabled=False, hazards_enabled=False, default_move_cost=None)
-tmap.add_visual_layer('board', z_index=0, dtype='uint8', default=0)
-tmap.add_visual_layer('icons', z_index=1, dtype='uint8', default=0)
-world = TileWorld(tmap)
+class MinesweeperWorld(TileWorld):
+    def __init__(self) -> None:
+        super().__init__(team_count=1, selection_enabled=False)
+        self.core = MinesweeperCore(10, 10, 10)
 
-# Спавн одноразового эффекта взрыва на 0.5 секунды
+    def spawn_default(self) -> None:
+        mines = int(self.metadata.get('mines', 10))
+        self.core = MinesweeperCore(self.map.rows, self.map.cols, mines)
+
+world = MinesweeperWorld()
+
+# 1. Загрузка пресета из AssetManager (создаст TileMap, слои board/icons и применит default_tileset)
+world.build(assets.load_world_bundle('medium'))
+
+# 2. Быстрый рестарт партии того же размера без пересборки карты и потери тем:
+world.clear(maps=False, clear_layers=('board', 'icons'))
+world.spawn()
+
+# 3. Переключение темы карты на лету:
+world.map.set_tileset('ms_dark')
+
+# 4. Спавн одноразового эффекта взрыва:
 boom = TileGameObject(
     entity_id='boom_1',
     kind='explosion',
@@ -281,7 +280,7 @@ boom = TileGameObject(
     assets={'boom': 'explosion'},
     initial_state='boom',
 )
-world.spawn(boom)
+world.add_entity(boom)
 ```
 
 ### Рецепт Б: Групповой селект (`Box Selection`) и массовая застройка

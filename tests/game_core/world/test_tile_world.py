@@ -179,7 +179,7 @@ def test_unit_movement_dt_timers_and_effect_lifetime() -> None:
     world.spawn(boom)
 
     # Advance 1.0 second: unit moves 2 tiles, boom expires (0.5s lifetime), timer not yet fired
-    world.tick(1.0)
+    world.update(1.0)
     assert unit.col == pytest.approx(2.0)
     assert unit.flip_x is False
     assert world.entities.get('vfx_boom') is None
@@ -187,7 +187,7 @@ def test_unit_movement_dt_timers_and_effect_lifetime() -> None:
     assert arrived_flag['done'] is False
 
     # Advance another 1.0 second: timer fires at 1.5s, unit arrives at col 4.0 at 2.0s
-    world.tick(1.0)
+    world.update(1.0)
     assert unit.col == pytest.approx(4.0)
     assert timer_fired['count'] == 1
     assert arrived_flag['done'] is True
@@ -234,7 +234,7 @@ def test_hazard_system_scaling_immunities_and_decay() -> None:
     world.spawn(chopper)
 
     # Tick 1.0s: human takes 12 DPS poison damage; robot is immune; chopper flies over fire
-    world.tick(1.0)
+    world.update(1.0)
 
     assert human.props['hp'] == pytest.approx(88.0)
     assert human.props['facemod_state'] == 'poisoned'
@@ -248,11 +248,11 @@ def test_hazard_system_scaling_immunities_and_decay() -> None:
     assert first_event.entity_id == 'marine'
     
     # Tick 2 more seconds: poison TTL (3 -> 0) expires and clears map cell
-    world.tick(1.0)
-    world.tick(1.0)
+    world.update(1.0)
+    world.update(1.0)
     assert tmap.get_tile('hazard_type', 2, 2) == HAZARD_NONE
     assert tmap.get_tile('hazard_power', 2, 2) == 0
 
     # Next tick clears active_hazard from human
-    world.tick(0.1)
+    world.update(0.1)
     assert 'active_hazard' not in human.props

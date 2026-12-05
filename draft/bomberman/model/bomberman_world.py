@@ -127,18 +127,18 @@ class BombermanWorld(TileWorld):
                 self._emit_state(res)
                 if res == 'dead':
                     self._spawn_blast_fx([self.core.player_pos], scale=1.8)
-                    self.emit(BombermanBoomEvent(count=1))
-                    self.emit(BombermanGameOverEvent(won=False, score=self.core.score))
+                    self.emit_event(BombermanBoomEvent(count=1))
+                    self.emit_event(BombermanGameOverEvent(won=False, score=self.core.score))
                 elif res == 'win':
-                    self.emit(BombermanGameOverEvent(won=True, score=self.core.score))
+                    self.emit_event(BombermanGameOverEvent(won=True, score=self.core.score))
         elif isinstance(command, PlaceBombCommand):
             if self.core.place_bomb():
                 self._sync_entities()
         elif isinstance(command, RestartBombermanCommand):
             self.reset_world(clear_layers=('board', 'icons'))
 
-    def update(self, dt: float) -> None:
-        super().update(dt)
+    def update_world(self, dt: float) -> None:
+        super().update_world(dt)
 
         if self.core.game_over or self.core.won:
             return
@@ -148,7 +148,7 @@ class BombermanWorld(TileWorld):
 
         if blasted_cells:
             self._spawn_blast_fx(blasted_cells, scale=1.25)
-            self.emit(BombermanBoomEvent(count=len(blasted_cells)))
+            self.emit_event(BombermanBoomEvent(count=len(blasted_cells)))
             self._sync_arena()
 
         if len(self.core.enemies) != prev_enemies or ev:
@@ -158,8 +158,8 @@ class BombermanWorld(TileWorld):
 
         if ev == 'dead':
             self._spawn_blast_fx([self.core.player_pos], scale=1.8)
-            self.emit(BombermanBoomEvent(count=1))
-            self.emit(BombermanGameOverEvent(won=False, score=self.core.score))
+            self.emit_event(BombermanBoomEvent(count=1))
+            self.emit_event(BombermanGameOverEvent(won=False, score=self.core.score))
 
         self._sync_entities()
 
@@ -272,7 +272,7 @@ class BombermanWorld(TileWorld):
             e_obj.col = float(enemy.c)
 
     def _emit_state(self, step_event: str) -> None:
-        self.emit(
+        self.emit_event(
             BombermanStateChangedEvent(
                 score=self.core.score,
                 enemies_left=len(self.core.enemies),
