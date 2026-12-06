@@ -62,7 +62,7 @@ world:
       layers:
         terrain:
           0: { asset: floor.png }
-          1: { asset: road.png, move_cost: 0.5 }
+          1: { asset: road.png, cost: 0.5 }
           2: { asset: water.png, blocks_move: true, blocks_vision: false }
         walls:
           1: { asset: wall.png, blocks_move: true, blocks_vision: true }
@@ -71,30 +71,33 @@ world:
     terrain:
       z_index: 0
       tileset: dungeon
-      grid: [,
- ,
- ,
- ,
- ,
-        [0, 0, 0, 0, 0, 0, 0, 0]
+      grid: [
+        [ 0, 0, 0, 0, 0, 1, 0, 0 ],
+        [ 0, 0, 0, 0, 0, 1, 0, 0 ],
+        [ 0, 0, 2, 2, 0, 1, 0, 0 ],
+        [ 0, 0, 2, 2, 0, 1, 0, 0 ],
+        [ 0, 0, 0, 0, 0, 1, 0, 0 ],
+        [ 0, 0, 0, 0, 0, 1, 0, 0 ]
       ]
     walls:
       z_index: 1
       blocks_move: true
       blocks_vision: true
       tileset: dungeon
-      grid: [,
- ,
- ,
- ,
- ,
-        [1, 1, 1, 1, 1, 1, 1, 1]
+      grid: [
+        [ 1, 1, 1, 1, 1, 0, 1, 1 ],
+        [ 1, 0, 0, 0, 0, 0, 0, 1 ],
+        [ 1, 0, 0, 0, 0, 0, 0, 1 ],
+        [ 1, 0, 0, 0, 0, 0, 0, 1 ],
+        [ 1, 0, 0, 0, 0, 0, 0, 1 ],
+        [ 1, 1, 1, 1, 1, 0, 1, 1 ]
       ]
 
   objects: [
     { id: hero, kind: warrior, team: player, row: 1, col: 2 },
     { id: orc_1, kind: orc, team: enemy, row: 4, col: 6 }
   ]
+
 ```
 
 ---

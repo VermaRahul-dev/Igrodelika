@@ -231,9 +231,14 @@ world.add_entity(grenade)
 
 ```python
 from game_engine.hazards import HAZARD_POISON, HazardSystem
+from game_engine.worlds.tile.tile_map import TileMap
+from game_engine.worlds.tile.tile_world import TileWorld
 
 hazards = HazardSystem(ttl_step_interval=1.0, fade_threshold=2)
-world = TileWorld(tmap, hazard_updater=hazards.update)
+world = TileWorld(hazard_updater=hazards.update)
+
+tmap = TileMap(rows=20, cols=20, hazards_enabled=True)
+world.register_map('default', tmap)
 
 # Накрываем область 3x3 сильным ядом (power=255) на 6 секунд
 tmap.apply_hazard_rect(8, 8, 10, 10, hazard_type=HAZARD_POISON, ttl=6, power=255)

@@ -1,0 +1,30 @@
+app.title: "Igrodelika - snake"
+snake:
+  toolbar:
+    restart: "Restart"
+    rules: "Rules"
+  status:
+    playing: "Length: {length}"
+    win: "You Win! Score: {score}"
+    over: "Game Over • Score: {score}"
+  popup:
+    win:
+      title: "You Win!"
+    over:
+      title: "Game Over"
+    result:
+      score: "Your final score: {score}"
+    btn:
+      close: "Close"
+      play_again: "Play Again"
+      ok: "Got it"
+    rules:
+      title: "Snake Rules"
+      body: "Control the snake using Arrow keys, WASD, or screen swipes. Eat apples to grow longer and earn points. Avoid crashing into the walls or your own tail."
+
+theme.title: "Accent color & theme mode"
+theme.cancel: "Cancel"
+theme.apply: "Apply"
+theme.light: Light
+theme.dark: Dark
+theme.ctrl_title: Theme

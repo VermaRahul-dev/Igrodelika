@@ -1,0 +1,14 @@
+worlds:
+  snake:
+    label: mode.classic
+    rows: 14
+    cols: 14
+    fog_enabled: false
+    hazards_enabled: false
+    tilesets: [snake_dark, snake_light]
+    default_tileset: snake_dark
+    background_shader: fireflies
+    layers:
+      board: { z_index: 0, default: 0 }
+      icons: { z_index: 1, default: 0 }
+

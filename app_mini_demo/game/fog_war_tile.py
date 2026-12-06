@@ -6,6 +6,7 @@ Config.set('input', 'mouse', 'mouse,disable_multitouch')
 import random
 
 from kivy.app import App
+from kivy.clock import Clock
 from kivy.metrics import dp
 
 from asset_kit.asset_manager import AssetManager
@@ -22,7 +23,6 @@ from game_engine.worlds.tile.tile_world import TileWorld
 from ui import StyledBoxLayout, StyledLabel, StyledSlider, Theme, UI
 from ui.game.tilemap.tilemap_view import TileMapView
 from ui.widgets.styled_tool_bar import StyledToolBar
-from kivy.clock import Clock
 
 TILE_EMPTY   = 0
 TILE_GRASS   = 1
@@ -40,9 +40,7 @@ class StrategyMapDemoApp(App):
     # ------------------------------------------------------------------ #
 
     def build(self):
-        print('[BUILD] start', flush=True)
         UI.apply_theme(Theme(seed='#2E7D32', mode='light'))
-        print('[BUILD] theme ok', flush=True)
 
         mgr = AssetManager.default()
         for bundle_name in ('duck_sheet', 'duck'):
@@ -50,7 +48,6 @@ class StrategyMapDemoApp(App):
                 mgr.load_bundle(bundle_name)
             except FileNotFoundError as e:
                 print(f'[WARN] {e}')
-        print('[BUILD] assets ok', flush=True)
 
         self._algo_idx: int = 0
         self._diagonal: bool = True
@@ -134,8 +131,6 @@ class StrategyMapDemoApp(App):
         self.speed_slider.bind(value=self._on_speed_changed)
         bar_2.add_widget(self.speed_slider)
         root.add_widget(bar_2)
-        print('[BUILD] toolbars ok', flush=True)
-
         # --- Map model ---
         self.tmap = TileMap(rows=25, cols=45, fog_enabled=True, hazards_enabled=False)
         self.tmap.add_visual_layer(
@@ -147,6 +142,11 @@ class StrategyMapDemoApp(App):
                 TILE_ROAD:  0.5,
                 TILE_SWAMP: 2.8,
             },
+            tileset={
+                TILE_GRASS: (0.78, 0.91, 0.76, 1.0),
+                TILE_ROAD:  (0.86, 0.82, 0.72, 1.0),
+                TILE_SWAMP: (0.62, 0.74, 0.56, 1.0),
+            },
         )
         self.tmap.add_visual_layer(
             'walls',
@@ -154,25 +154,30 @@ class StrategyMapDemoApp(App):
             default=TILE_EMPTY,
             blocks_move=True,
             blocks_vision=True,
+            tileset={
+                TILE_WALL: (0.34, 0.38, 0.42, 1.0),
+            },
         )
         self.tmap.add_visual_layer(
             'visited_debug',
             z_index=2,
             default=TILE_EMPTY,
+            visible=self._show_visited,
+            tileset={
+                TILE_VISITED: (0.25, 0.65, 1.00, 0.28),
+            },
         )
-        print('[BUILD] tmap ok', flush=True)
 
         # --- World ---
-        self.world = TileWorld(self.tmap, team_count=2)
+        self.world = TileWorld(team_count=2)
+        self.world.register_map('default', self.tmap, set_active=True)
         self.world.pathfinder = WorldPathfinder(
             self.tmap,
             self.world.entities,
             self._build_solver(),
         )
-        print('[BUILD] world ok', flush=True)
 
         self._populate_map()
-        print('[BUILD] populate ok', flush=True)
 
         # --- Map view ---
         self.game_map = TileMapView(
@@ -194,34 +199,17 @@ class StrategyMapDemoApp(App):
             size_x='fill',
             size_y='fill',
         )
-        print('[BUILD] view ok', flush=True)
-
-        self.game_map.set_layer_styles('terrain', {
-            TILE_GRASS: (0.78, 0.91, 0.76, 1.0),
-            TILE_ROAD:  (0.86, 0.82, 0.72, 1.0),
-            TILE_SWAMP: (0.62, 0.74, 0.56, 1.0),
-        })
-        self.game_map.set_layer_styles('walls', {
-            TILE_WALL: (0.34, 0.38, 0.42, 1.0),
-        })
-        self.game_map.set_layer_styles('visited_debug', {
-            TILE_VISITED: (0.25, 0.65, 1.00, 0.28),
-        })
         root.add_widget(self.game_map)
-        print('[BUILD] styles ok', flush=True)
 
         self._spawn_units()
         self.world.update(0.016)
-        if hasattr(self.world, '_update_team_fog'):
-            self.world._update_team_fog()
+        self.world._update_team_fog()
 
         self.world.selection.select_one(self.hero.entity_id)
-        self.game_map.request_redraw()
         Clock.schedule_once(
             lambda _dt: self.game_map.center_on(self.hero.row + 0.5, self.hero.col + 0.5),
             0,
         )
-        print('[BUILD] done', flush=True)
         return root
 
     # ------------------------------------------------------------------ #
@@ -233,7 +221,7 @@ class StrategyMapDemoApp(App):
         kwargs = dict(
             diagonal=self._diagonal,
             allow_unexplored=self._allow_unexplored,
-            track_visited=self._show_visited,
+            track_visited=True,
         )
         if algo == 'dijkstra':
             return DijkstraPathfinder(**kwargs)
@@ -246,9 +234,7 @@ class StrategyMapDemoApp(App):
     def _refresh_solver(self) -> None:
         if self.world.pathfinder is not None:
             self.world.pathfinder.solver = self._build_solver()
-        if not self._show_visited:
-            self.tmap.clear_layer('visited_debug')
-            self.game_map.request_redraw()
+        self.tmap.set_layer_visible('visited_debug', self._show_visited)
 
     def _populate_map(self) -> None:
         rows, cols = self.tmap.rows, self.tmap.cols
@@ -273,8 +259,7 @@ class StrategyMapDemoApp(App):
                         self.tmap.set_tile('walls', sr + dr, sc + dc, TILE_EMPTY)
 
     def _spawn_units(self) -> None:
-        self.world.entities.clear()
-        self.world.selection.clear()
+        self.world.clear_entities()
 
         self.hero = TileGameObject(
             entity_id='hero', kind='player_duck', team='player', team_id=1,
@@ -298,9 +283,9 @@ class StrategyMapDemoApp(App):
             selectable=True, group_selectable=True, tint_color=(1.0, 0.45, 0.45, 1.0),
             assets={'fly': 'fly_slow'}, initial_state='fly',
         )
-        self.world.spawn(self.hero)
-        self.world.spawn(self.ally)
-        self.world.spawn(self.enemy)
+        self.world.add_entity(self.hero)
+        self.world.add_entity(self.ally)
+        self.world.add_entity(self.enemy)
         self._send_enemy_patrol()
 
     def _send_enemy_patrol(self) -> None:
@@ -331,7 +316,6 @@ class StrategyMapDemoApp(App):
 
     def _on_box_select(self, _view, r0: float, c0: float, r1: float, c1: float) -> None:
         ids = self.world.select_in_world_rect(r0, c0, r1, c1, team_id=self._active_team_id)
-        self.game_map.request_redraw()
         self.status_lbl.text = f'Squad selected: [{", ".join(ids)}]' if ids else 'Selection cleared'
 
     def _on_cell_tap(self, _view, row: int, col: int) -> None:
@@ -341,7 +325,6 @@ class StrategyMapDemoApp(App):
         prev_selected = list(self.world.selection.selected_ids)
         clicked_id = self.world.select_at_point(row, col, team_id=self._active_team_id)
         if clicked_id is not None:
-            self.game_map.request_redraw()
             self.status_lbl.text = f'Selected: [{clicked_id}]'
             return
 
@@ -363,15 +346,13 @@ class StrategyMapDemoApp(App):
             on_arrive=self._on_unit_arrived,
         )
 
-        if self._show_visited:
-            self.tmap.clear_layer('visited_debug')
-            self.tmap.set_cells('visited_debug', all_visited, TILE_VISITED)
+        self.tmap.clear_layer('visited_debug')
+        self.tmap.set_cells('visited_debug', all_visited, TILE_VISITED)
 
         self.status_lbl.text = (
-            f'Move order → ({row}, {col}) for {moved} unit(s)'
+            f'Move order -> ({row}, {col}) for {moved} unit(s)'
             if moved else f'No path to ({row}, {col})'
         )
-        self.game_map.request_redraw()
 
     def _on_unit_arrived(self, unit: TileGameObject) -> None:
         r, c = unit.cell
@@ -385,7 +366,6 @@ class StrategyMapDemoApp(App):
         cur = self.tmap.get_tile('walls', row, col)
         self.tmap.set_tile('walls', row, col, TILE_EMPTY if cur else TILE_WALL)
         self.world._update_team_fog()
-        self.game_map.request_redraw()
 
     # ------------------------------------------------------------------ #
     #  Toolbar Actions
@@ -413,11 +393,11 @@ class StrategyMapDemoApp(App):
         label = 'Enemy' if self._active_team_id == 2 else 'Player'
         self.team_btn.text = f'Team: {label}'
         self.game_map.viewer_team = self._active_team_id
+        self.game_map._fog_cache_key = None
 
         unit = self.enemy if self._active_team_id == 2 else self.hero
         self.world.selection.select_one(unit.entity_id)
         self.game_map.center_on(unit.row + 0.5, unit.col + 0.5)
-        self.game_map.request_redraw()
 
     def _on_cycle_algo(self) -> None:
         self._algo_idx = (self._algo_idx + 1) % len(self._ALGO_NAMES)
@@ -439,8 +419,8 @@ class StrategyMapDemoApp(App):
         self.tmap.fog_enabled = not self.tmap.fog_enabled
         if self.tmap.fog_enabled:
             self.world._update_team_fog()
+        self.game_map._fog_cache_key = None
         self.fog_btn.text = f'Fog: {"ON" if self.tmap.fog_enabled else "OFF"}'
-        self.game_map.request_redraw()
 
     def _on_toggle_squad_speed(self) -> None:
         self._squad_sync_speed = not self._squad_sync_speed
@@ -453,7 +433,7 @@ class StrategyMapDemoApp(App):
     def _on_toggle_visited(self) -> None:
         self._show_visited = not self._show_visited
         self.visited_btn.text = f'Checked: {"ON" if self._show_visited else "OFF"}'
-        self._refresh_solver()
+        self.tmap.set_layer_visible('visited_debug', self._show_visited)
 
     def _on_find_active_unit(self) -> None:
         units = self._selected_units()
@@ -461,14 +441,13 @@ class StrategyMapDemoApp(App):
         self.game_map.center_on(unit.row + 0.5, unit.col + 0.5)
 
     def _on_new_map(self) -> None:
+        self.world.clear(maps=False, clear_layers=('terrain', 'walls', 'visited_debug'))
         self._populate_map()
         self._spawn_units()
         self.world.update(0.016)
-        if hasattr(self.world, '_update_team_fog'):
-            self.world._update_team_fog()
+        self.world._update_team_fog()
         self.world.selection.select_one(self.hero.entity_id)
         self.game_map.center_on(self.hero.row + 0.5, self.hero.col + 0.5)
-        self.game_map.request_redraw()
         self.status_lbl.text = 'Generated new map'
 
     def _on_speed_changed(self, _slider, val: float) -> None:

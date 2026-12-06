@@ -17,7 +17,7 @@ class MinesweeperApp(App):
 
     def build(self) -> MinesweeperScreen:
         self._preload_assets()
-
+        self.title = "Igrodelika - minesweeper"
         self.vm = MinesweeperViewModel(assets=mgr)
         UI.apply_theme(Theme(seed=self.vm.seed, mode=self.vm.mode))
         return MinesweeperScreen(vm=self.vm)

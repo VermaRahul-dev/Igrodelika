@@ -1,0 +1,31 @@
+
+app.title: "Игроделика - змейка"
+snake:
+  toolbar:
+    restart: "Заново"
+    rules: "Правила"
+  status:
+    playing: "Длина: {length}"
+    win: "Победа! Счёт: {score}"
+    over: "Игра окончена • Счёт: {score}"
+  popup:
+    win:
+      title: "Победа!"
+    over:
+      title: "Игра окончена"
+    result:
+      score: "Ваш итоговый счёт: {score}"
+    btn:
+      close: "Закрыть"
+      play_again: "Играть снова"
+      ok: "Понятно"
+    rules:
+      title: "Правила игры «Змейка»"
+      body: "Управляйте змейкой с помощью стрелок, клавиш WASD или свайпов по экрану. Собирайте яблоки, чтобы увеличивать длину и набирать очки. Избегайте столкновений со стенами и собственным хвостом."
+
+theme.title: "Цвет акцента и режим темы"
+theme.cancel: "Отмена"
+theme.apply: "Применить"
+theme.light: Светлая
+theme.dark: Темная
+theme.ctrl_title: Тема

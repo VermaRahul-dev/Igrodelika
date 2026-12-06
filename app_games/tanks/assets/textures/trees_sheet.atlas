@@ -1,0 +1,27 @@
+atlas:
+    name: trees_sheet
+    texture: trees_sheet.png
+    origin: top_left
+    regions:
+        # Row 1
+        tree_1_1: { x: 20, y: 2, w: 86, h: 126 }
+        tree_1_2: { x: 144, y: 8, w: 94, h: 118 }
+        tree_1_3: { x: 280, y: 2, w: 78, h: 124 }
+        tree_1_4: { x: 392, y: 4, w: 116, h: 122 }
+
+        # Row 2
+        tree_2_1: { x: 2, y: 146, w: 122, h: 110 }
+        tree_2_2: { x: 132, y: 144, w: 124, h: 112 }
+        tree_2_3: { x: 270, y: 132, w: 98, h: 124 }
+        tree_2_4: { x: 392, y: 138, w: 112, h: 118 }
+
+        # Row 3
+        tree_3_1: { x: 20, y: 266, w: 94, h: 112 }
+        tree_3_2: { x: 148, y: 268, w: 94, h: 110 }
+        tree_3_3: { x: 264, y: 264, w: 114, h: 114 }
+        tree_3_4: { x: 388, y: 262, w: 118, h: 116 }
+
+        # Row 4
+        tree_4_1: { x: 30, y: 392, w: 68, h: 118 }
+        tree_4_2: { x: 130, y: 410, w: 116, h: 98 }
+        tree_4_3: { x: 262, y: 386, w: 118, h: 122 }

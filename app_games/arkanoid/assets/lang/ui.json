@@ -1,0 +1,21 @@
+{
+  "app.title": "Igrodelika - arkanoid",
+"arkanoid.toolbar.rules": "Rules",
+  "arkanoid.toolbar.theme": "Theme",
+  "arkanoid.status.ready": "Press Space or tap the board to launch the ball",
+  "arkanoid.status.playing": "Lives: {lives}",
+  "arkanoid.status.win": "You Win! Score: {score}",
+  "arkanoid.status.over": "Game Over • Score: {score}",
+  "arkanoid.popup.win.title": "You Win!",
+  "arkanoid.popup.over.title": "Game Over",
+  "arkanoid.popup.result.score": "Your final score: {score}",
+  "arkanoid.popup.btn.close": "Close",
+  "arkanoid.popup.btn.play_again": "Play Again",
+  "arkanoid.popup.btn.ok": "Got it",
+  "arkanoid.popup.rules.title": "Arkanoid Rules",
+  "arkanoid.popup.rules.body": "Move the paddle with Arrow keys, A/D, or by touching the board. Bounce the ball, break all bricks, and keep the ball from falling.",
+  "arkanoid.bonus.wide": "Wide Paddle",
+  "arkanoid.bonus.sticky": "Sticky",
+  "arkanoid.bonus.laser": "Laser"
+
+}

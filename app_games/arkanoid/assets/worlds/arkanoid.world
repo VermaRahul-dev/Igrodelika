@@ -1,0 +1,10 @@
+label: mode.classic
+rows: 18
+cols: 12
+fog_enabled: false
+hazards_enabled: false
+tilesets: [arkanoid_dark, arkanoid_light]
+default_tileset: arkanoid_dark
+background_shader: starfield
+layers:
+  board: { z_index: 0, default: 0 }

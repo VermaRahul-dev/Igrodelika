@@ -1,0 +1,18 @@
+tileset:
+  id: tanks_dark
+  background_color: [0.02, 0.03, 0.04, 1.0]
+  layers:
+    board:
+      0: { asset: earth, tint: [0.26, 0.36, 0.44, 1.0] }
+      1: { asset: brick, tint: [0.30, 0.36, 0.42, 1.0] }
+      2: { asset: steel, tint: [0.32, 0.40, 0.48, 1.0] }
+      3:
+        asset: water
+        uv_size: [1.0, 1.0]
+        uv_scroll: [0.08, 0.0]
+        tint: [0.22, 0.42, 0.56, 1.0]
+        loop: true
+      4: { asset: mdi:shield-star, tint: [1.00, 0.85, 0.25, 1.0] }
+      5: { asset: mdi:shield-off, tint: [0.35, 0.38, 0.42, 1.0] }
+    canopy:
+      1: { asset: tree_2_1 }

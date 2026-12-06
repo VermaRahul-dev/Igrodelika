@@ -658,21 +658,27 @@ class TileMapView(BaseMapView):
         count = len(dr)
         csize = float(self.cell_size)
         step = self._step_px()
+        bleed = 0.25 if float(self.spacing) <= 0.0 else 0.0
 
         px = (min_c + dc).astype(np.float32) * step
         py = (total_rows - 1 - (min_r + dr)).astype(np.float32) * step
         if height_slice is not None:
             py = py + height_slice[dr, dc].astype(np.float32) * float(self.elevation_step_px)
 
+        x0 = px - bleed
+        y0 = py - bleed
+        x1 = px + csize + bleed
+        y1 = py + csize + bleed
+
         verts = np.empty((count, 4, 4), dtype=np.float32)
-        verts[:, 0, 0] = px
-        verts[:, 0, 1] = py
-        verts[:, 1, 0] = px + csize
-        verts[:, 1, 1] = py
-        verts[:, 2, 0] = px + csize
-        verts[:, 2, 1] = py + csize
-        verts[:, 3, 0] = px
-        verts[:, 3, 1] = py + csize
+        verts[:, 0, 0] = x0
+        verts[:, 0, 1] = y0
+        verts[:, 1, 0] = x1
+        verts[:, 1, 1] = y0
+        verts[:, 2, 0] = x1
+        verts[:, 2, 1] = y1
+        verts[:, 3, 0] = x0
+        verts[:, 3, 1] = y1
 
         uv_quad = np.asarray(uvs, dtype=np.float32).reshape(4, 2)
         verts[:, :, 2:] = uv_quad
@@ -682,6 +688,7 @@ class TileMapView(BaseMapView):
         indices = (base + quad_idx).ravel().tolist()
 
         return verts.ravel().tolist(), indices
+
 
     def _rebuild_fog(
         self,
@@ -814,8 +821,14 @@ class TileMapView(BaseMapView):
         tint: tuple[float, float, float, float] = (1.0, 1.0, 1.0, 1.0),
         flip_x: bool = False,
         flip_y: bool = False,
+        angle: float = 0.0,
     ) -> None:
         tr, tg, tb, ta = tint
+        has_rot = abs(angle) > 1e-4
+        if has_rot:
+            target.add(PushMatrix())
+            target.add(Rotate(angle=angle, origin=(px + w * 0.5, py + h * 0.5)))
+
         for player in stack:
             if not player.visible:
                 continue
@@ -843,6 +856,9 @@ class TileMapView(BaseMapView):
             if tex is not None and player.is_uv_animated:
                 rect.tex_coords = player.current_tex_coords(tex)
             target.add(rect)
+
+        if has_rot:
+            target.add(PopMatrix())
 
 
     def _paint_hazards(

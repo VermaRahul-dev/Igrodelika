@@ -1,0 +1,22 @@
+Material Design Icons (materialdesignicons-webfont.ttf)
+   Source: Pictogrammers / KivyMD (https://pictogrammers.com)
+
+Roboto Font Family
+   Source: Google Fonts / Android Open Source Project
+   Copyright (c) Google Inc.
+
+vfx explosion
+    Kenney  (https://kenney.nl/assets/smoke-particles) 
+
+sfx explosion
+    Kronbits (https://kronbits.itch.io/freesfx?download_
+
+tank
+    sparklinlabs (https://github.com/sparklinlabs/superpowers-asset-packs/blob/master/top-down-shooter/characters/tank.png)
+
+textures
+    Screaming Brain Studios (SBS) (https://screamingbrainstudios.itch.io)
+
+Trees 
+   Last tick https://last-tick.itch.io/2d-forest-free-128x128
+ 

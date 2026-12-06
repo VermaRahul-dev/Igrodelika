@@ -137,6 +137,26 @@ class TileWorld(TileNavigationMixin, TileSelectionMixin, World):
         row = float(spec.get('row', 0))
         col = float(spec.get('col', 0))
 
+        raw_assets = spec.get('assets')
+        if isinstance(raw_assets, dict):
+            assets = {
+                str(k): v.strip('\'"') if isinstance(v, str) else v
+                for k, v in raw_assets.items()
+            }
+        elif isinstance(spec.get('asset'), str):
+            assets = {'default': spec['asset'].strip('\'"')}
+        else:
+            assets = {}
+
+        raw_tint = spec.get('tint_color') if 'tint_color' in spec else spec.get('tint')
+        tint_color = (
+            tuple(float(x) for x in raw_tint)
+            if isinstance(raw_tint, (list, tuple)) and len(raw_tint) >= 3
+            else (1.0, 1.0, 1.0, 1.0)
+        )
+        if len(tint_color) == 3:
+            tint_color = (*tint_color, 1.0)
+
         return TileGameObject(
             entity_id=eid,
             kind=kind,
@@ -147,9 +167,12 @@ class TileWorld(TileNavigationMixin, TileSelectionMixin, World):
             blocks_cell=bool(spec.get('blocks_cell', False)),
             vision_radius=int(spec.get('vision_radius', 0)),
             scale=float(spec.get('scale', 1.0)),
-            assets=dict(spec.get('assets')) if isinstance(spec.get('assets'), dict) else {},
-            initial_state=str(spec.get('initial_state') or spec.get('state') or 'idle'),
+            show_route=bool(spec.get('show_route', True)),
+            tint_color=tint_color,  # type: ignore[arg-type]
+            assets=assets,
+            initial_state=str(spec.get('initial_state') or spec.get('state') or ''),
         )
+
 
     def clear(
         self,

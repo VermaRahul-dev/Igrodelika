@@ -15,19 +15,46 @@ THIRD-PARTY RESOURCES & CREDITS
    Copyright (c) Kivy Team and other contributors
    License: MIT License (https://opensource.org)
 
-4. Smoke Particles (2D VFX Sprites)
-   Source: https://kenney.nl/assets/smoke-particles
-   Author: Kenney (https://kenney.nl)
-   License: Creative Commons Zero v1.0 Universal (CC0) (https://creativecommons.org/publicdomain/zero/1.0/)
-
-5. Other from Kenney
-   Source: https://kenney.nl/assets/game-icons
+4. Different assets from Kenney
+   Source: 
+           https://kenney.nl/assets/smoke-particles 
+           https://kenney.nl/assets/game-icons
            https://kenney.nl/assets/furniture-kit
            https://kenney.nl/assets/animated-characters-retro
    Author: Kenney (https://kenney.nl)
    License: Creative Commons Zero v1.0 Universal (CC0) (https://creativecommons.org/publicdomain/zero/1.0/)
 
-6. Tiny Texture Pack (480 FREE Tiny Textures)
-   Source: https://screamingbrainstudios.itch.io/tiny-texture-pack
+4. Texture Pack and others from SBS
+   Source: 
+            https://screamingbrainstudios.itch.io/tiny-texture-pack
+            https://screamingbrainstudios.itch.io/tinybreakoutpack
    Author: Screaming Brain Studios (SBS) (https://screamingbrainstudios.itch.io)
    License: Creative Commons Zero v1.0 Universal (CC0) (https://creativecommons.org/publicdomain/zero/1.0/)
+
+5. Retro PSX Style Tree Pack and other
+   Source: https://elegantcrow.itch.io/psx-retro-style-tree-pack
+           https://elegantcrow.itch.io/retro-skyscraper-pack
+   Author: Elegant Crow (https://elegantcrow.itch.io/)
+   License: Creative Commons Zero v1.0 Universal (CC0) (https://creativecommons.org/publicdomain/zero/1.0/)
+
+Superpowers-asset-packs   
+   Source: https://github.com/sparklinlabs/superpowers-asset-packs/tree/master
+   Author: Sparklin Labs  (https://github.com/sparklinlabs)
+
+Free 2D Tank Game Assets
+   Source: https://free-game-assets.itch.io/free-2d-tank-game-assets
+           https://craftpix.net/freebies/free-2d-tank-game-assets/
+   Author: Free Game Assets / CraftPix (https://craftpix.net)
+   License: CraftPix Freebie License (https://craftpix.net/file-licenses/)
+
+
+Sounds
+   Source:  https://kronbits.itch.io/freesfx?download
+   Author:  Kronbits (https://kronbits.itch.io/)
+   License: Creative Commons Zero v1.0 Universal (CC0) (https://creativecommons.org/publicdomain/zero/1.0/)
+
+
+Trees 
+   Source: https://last-tick.itch.io/2d-forest-free-128x128
+   Author: Last tick (https://last-tick.itch.io/)
+   License: free to use in commercial and non commercial projects

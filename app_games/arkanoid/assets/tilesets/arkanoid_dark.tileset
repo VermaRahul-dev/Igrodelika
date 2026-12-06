@@ -1,0 +1,11 @@
+#arkanoid_dark.tileset
+tileset:
+  id: arkanoid_dark
+  background_color: [0.03, 0.04, 0.06, 1.0]
+
+  layers:
+    board:
+      0: { color: [0.13, 0.17, 0.24, 1.0] }
+      1: { color: [0.22, 0.80, 0.46, 1.0] }
+      2: { color: [0.98, 0.72, 0.18, 1.0] }
+      3: { color: [0.92, 0.25, 0.35, 1.0] }
