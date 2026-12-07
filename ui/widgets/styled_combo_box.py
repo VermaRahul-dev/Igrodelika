@@ -1,9 +1,6 @@
 """
 StyledComboBox — editable Material 3 combo box with live filtering and
 virtualized dropdown list (`StyledRecycleView` + `StyledRecycleListAdapter`).
-
-Designed for both small option lists and large datasets (thousands of DB
-records, icons, resources) without lag.
 """
 from __future__ import annotations
 
@@ -27,7 +24,7 @@ from kivy.properties import (
 )
 from kivy.uix.boxlayout import BoxLayout
 
-from  ..mixins.styled_widget_mixin import StyledWidgetMixin
+from ..mixins.styled_widget_mixin import StyledWidgetMixin
 from .list import StyledListItem
 from .menu.menu import StyledMenu
 from .recycle.styled_recycle_list_adapter import StyledRecycleListAdapter
@@ -48,23 +45,22 @@ class _ComboBoxPopup(StyledWidgetMixin, BoxLayout):
         for p in list(cls._open_popups):
             p.close()
 
-    def __init__(
-        self,
-        owner: StyledComboBox,
-        theme=None,
-        **kwargs,
-    ):
+    def __init__(self, owner: "StyledComboBox", theme=None, **kwargs):
+        if theme is None:
+            theme = getattr(owner, '_style_theme', None)
         self._theme_is_explicit = theme is not None
+
         kwargs.setdefault('style', owner.menu_style)
-        kwargs.setdefault('style', '')
         kwargs.setdefault('orientation', 'vertical')
         kwargs.setdefault('size_hint', (None, None))
         kwargs.setdefault('padding', [dp(4), dp(4), dp(4), dp(4)])
+
         explicit = {k: v for k, v in kwargs.items() if k != 'style'}
 
         super().__init__(**kwargs)
         self._owner = owner
         self.is_open = False
+        self._highlighted_index: int = -1
         self._touch_bound = False
         self._key_bound = False
         self._resize_bound = False
@@ -81,8 +77,10 @@ class _ComboBoxPopup(StyledWidgetMixin, BoxLayout):
         )
 
         self.rv = StyledRecycleView(
+            theme=theme,
+            style='',
             adapter=self.adapter,
-            padding_x=dp(4),
+            padding_x=dp(2),
             padding_top=dp(2),
             padding_bottom=dp(2),
             spacing=0,
@@ -91,10 +89,11 @@ class _ComboBoxPopup(StyledWidgetMixin, BoxLayout):
         self.add_widget(self.rv)
 
         self._empty_label = StyledLabel(
+            theme=theme,
             text=owner.empty_text,
             style='body-small',
             size_hint=(1, None),
-            height=dp(40),
+            height=dp(36),
             halign='center',
             valign='middle',
         )
@@ -110,11 +109,13 @@ class _ComboBoxPopup(StyledWidgetMixin, BoxLayout):
     def update_items(self, normalized_items: list[dict], selected_value: Any):
         self.adapter.set_items(normalized_items)
         self.adapter.clear_selection()
+        self._highlighted_index = -1
 
         if selected_value is not None:
-            for row in normalized_items:
+            for i, row in enumerate(normalized_items):
                 if row.get('value') == selected_value:
                     self.adapter.select(row.get('item_id', selected_value))
+                    self._highlighted_index = i
                     break
 
         if not normalized_items:
@@ -130,13 +131,56 @@ class _ComboBoxPopup(StyledWidgetMixin, BoxLayout):
                 self.add_widget(self.rv)
 
         self._recompute_geometry()
+        Clock.schedule_once(lambda dt: self.rv._layout_visible(), -1)
+
+    def move_selection(self, delta: int) -> None:
+        items = self.adapter.items
+        if not items:
+            return
+        if self._highlighted_index < 0:
+            new_idx = 0 if delta > 0 else len(items) - 1
+        else:
+            new_idx = (self._highlighted_index + delta) % len(items)
+
+        self._highlighted_index = new_idx
+        row = items[new_idx]
+        self.adapter.clear_selection()
+        self.adapter.select(row.get('item_id', row.get('value')))
+        self._scroll_to_index(new_idx)
+
+    def _scroll_to_index(self, index: int) -> None:
+        rv = self.rv
+        total = len(self.adapter.items)
+        if total <= 1 or rv.height <= 0:
+            return
+        item_h = self._owner.item_height if self._owner else dp(36)
+        content_h = total * item_h
+        if content_h <= rv.height:
+            return
+
+        target_top = index * item_h
+        target_bottom = target_top + item_h
+        max_scroll = content_h - rv.height
+        current_top = (1.0 - rv.scroll_y) * max_scroll
+
+        if target_top < current_top:
+            rv.scroll_y = max(0.0, min(1.0, 1.0 - target_top / max_scroll))
+        elif target_bottom > current_top + rv.height:
+            rv.scroll_y = max(0.0, min(1.0, 1.0 - (target_bottom - rv.height) / max_scroll))
+        rv._layout_visible()
+
+    def confirm_selection(self) -> bool:
+        items = self.adapter.items
+        if 0 <= self._highlighted_index < len(items):
+            self._on_row_clicked(self._highlighted_index, items[self._highlighted_index], None)
+            return True
+        return False
 
     def _recompute_geometry(self):
         owner = self._owner
         if owner is None:
             return
 
-        # Ширина панели
         if owner.menu_width_mode == 'field':
             w = owner.width
         elif owner.menu_width_mode == 'fixed':
@@ -145,21 +189,17 @@ class _ComboBoxPopup(StyledWidgetMixin, BoxLayout):
             w = max(owner.width, owner.menu_min_width)
         self.width = w
 
-        # Высота панели по количеству элементов (с ограничением max_height)
         _, pt, _, pb = self.padding
         count = len(self.adapter.items)
         if count == 0:
             content_h = self._empty_label.height + pt + pb
         else:
-            row_h = owner.item_height
-            content_h = count * row_h + pt + pb + dp(4)
-
+            content_h = count * owner.item_height + pt + pb + dp(4)
         self.height = min(content_h, owner.menu_max_height)
 
-        # Позиция относительно поля ввода (bottom / top + кламп к Window)
         ax, ay = owner.to_window(owner.x, owner.y)
         aw, ah = owner.width, owner.height
-        win_w, win_h = Window.size
+        win_w, win_h = Window.width, Window.height
         gap = dp(4)
 
         below_y = ay - self.height - gap
@@ -188,6 +228,7 @@ class _ComboBoxPopup(StyledWidgetMixin, BoxLayout):
             Window.add_widget(self)
 
         Clock.schedule_once(lambda dt: self._recompute_geometry(), -1)
+        Clock.schedule_once(lambda dt: self.rv._layout_visible(), -1)
         Animation(opacity=1, d=0.12, t='out_cubic').start(self)
         Clock.schedule_once(lambda dt: self._bind_dismiss(), 0)
 
@@ -229,31 +270,29 @@ class _ComboBoxPopup(StyledWidgetMixin, BoxLayout):
             return False
         if self.collide_point(*touch.pos):
             return False
-        # Если кликнули по самому полю ввода / его кнопкам — не дублируем закрытие
         if self._owner is not None and self._owner.collide_point(*touch.pos):
             return False
-
         self.close()
         return False
 
     def _on_window_key(self, window, key, scancode, codepoint, modifiers):
-        if self.is_open and key == 27:  # Esc
+        if self.is_open and key == 27:
             self.close()
             return True
         return False
 
     def _on_window_resize(self, *a):
-        self.close()
+        if self.is_open:
+            self._recompute_geometry()
+
 
 class StyledComboBox(StyledWidgetMixin, BoxLayout):
-    """
-    Editable Material 3 combo box with live filtering and a virtualized
-    dropdown list (`StyledRecycleView` + `StyledRecycleListAdapter`).
-    """
+    """Editable Material 3 combo box with live filtering."""
 
     # --- text & input ---
     text = StringProperty('')
     hint_text = StringProperty('')
+    hint_color = ColorProperty([0, 0, 0, 0.6])
     font_size = NumericProperty(sp(16))
     bold = BooleanProperty(False)
     color = ColorProperty([0, 0, 0, 1])
@@ -271,7 +310,7 @@ class StyledComboBox(StyledWidgetMixin, BoxLayout):
     spacing = NumericProperty(dp(6))
 
     # --- data & filtering ---
-    items = ListProperty([])          # list[str | tuple | dict]
+    items = ListProperty([])
     value = ObjectProperty(None, allownone=True)
     value_key = StringProperty('value')
     text_key = StringProperty('text')
@@ -280,21 +319,19 @@ class StyledComboBox(StyledWidgetMixin, BoxLayout):
     filter_on_type = BooleanProperty(True)
     filter_delay = NumericProperty(0.12)
     allow_custom_value = BooleanProperty(False)
-    filter_fn = ObjectProperty(None, allownone=True)  # (item, query) -> bool
+    filter_fn = ObjectProperty(None, allownone=True)
     empty_text = StringProperty('common.empty')
     translate_items = BooleanProperty(True)
 
     # --- popup / list appearance ---
-    menu_style = StringProperty('menu')
+    menu_style = StringProperty('list-panel')
     item_style = StringProperty('list-item')
-    item_height = NumericProperty(dp(44))
+    item_height = NumericProperty(dp(36))
     show_separators = BooleanProperty(False)
     separator_inset = NumericProperty(0)
     menu_max_height = NumericProperty(dp(260))
     menu_min_width = NumericProperty(dp(180))
-    menu_width_mode = OptionProperty(
-        'field', options=('field', 'auto', 'fixed')
-    )
+    menu_width_mode = OptionProperty('field', options=('field', 'auto', 'fixed'))
     menu_fixed_width = NumericProperty(dp(240))
     menu_side = OptionProperty('bottom', options=('bottom', 'top'))
     item_factory = ObjectProperty(None, allownone=True)
@@ -304,20 +341,21 @@ class StyledComboBox(StyledWidgetMixin, BoxLayout):
 
     def __init__(self, theme=None, **kwargs):
         self._theme_is_explicit = theme is not None
-        kwargs.setdefault('style', 'combobox')
+        kwargs.setdefault('style', 'dropdown')
         kwargs.setdefault('orientation', 'horizontal')
         kwargs.setdefault('size_hint', (None, None))
         kwargs.setdefault('width', dp(240))
-        kwargs.setdefault('height', dp(44))
+        kwargs.setdefault('height', dp(40))
         explicit = {k: v for k, v in kwargs.items() if k != 'style'}
 
         self._popup: _ComboBoxPopup | None = None
         self._syncing_text = False
         self._filter_ev = None
+        self._user_typing = False
+        self._kb_bound = False
 
         super().__init__(**kwargs)
 
-        # 1. Ведущая иконка (опционально)
         self._lead_icon = StyledIcon(
             asset=self.icon,
             icon_size=self.icon_size,
@@ -328,7 +366,6 @@ class StyledComboBox(StyledWidgetMixin, BoxLayout):
         if self.icon:
             self.add_widget(self._lead_icon)
 
-        # 2. Внутреннее поле ввода (без собственной рамки и фона)
         self._input = StyledTextInput(
             theme=theme,
             style='',
@@ -337,11 +374,10 @@ class StyledComboBox(StyledWidgetMixin, BoxLayout):
             auto_translate=self.auto_translate,
             font_size=self.font_size,
             bold=self.bold,
-            color=self.color,
             readonly=self.readonly,
             multiline=False,
             size_hint=(1, 1),
-            padding=[0, dp(8), 0, dp(8)],
+            padding=[dp(4), dp(6), dp(4), dp(6)],
         )
         self._input.bind(
             text=self._on_input_text,
@@ -350,25 +386,23 @@ class StyledComboBox(StyledWidgetMixin, BoxLayout):
         )
         self.add_widget(self._input)
 
-        # 3. Кнопка очистки текста (показывается, когда есть текст)
         self._clear_btn = StyledButton(
             theme=theme,
             icon=self.clear_icon,
             style='icon-button',
             size_hint=(None, None),
-            size=(dp(32), dp(32)),
-            icon_size=dp(18),
+            size=(dp(28), dp(28)),
+            icon_size=dp(16),
             pos_hint={'center_y': 0.5},
             on_release=lambda *_: self.clear(),
         )
 
-        # 4. Кнопка открытия списка (стрелка)
         self._arrow_btn = StyledButton(
             theme=theme,
             icon=self.trailing_icon,
             style='icon-button',
             size_hint=(None, None),
-            size=(dp(32), dp(32)),
+            size=(dp(28), dp(28)),
             icon_size=self.icon_size,
             pos_hint={'center_y': 0.5},
             on_release=lambda *_: self.toggle_menu(),
@@ -380,10 +414,11 @@ class StyledComboBox(StyledWidgetMixin, BoxLayout):
             size=self._redraw,
             text=self._on_prop_text,
             hint_text=lambda _, v: setattr(self._input, 'hint_text', v),
+            hint_color=self._apply_content_color,
             auto_translate=lambda _, v: setattr(self._input, 'auto_translate', v),
             font_size=lambda _, v: setattr(self._input, 'font_size', v),
             bold=lambda _, v: setattr(self._input, 'bold', v),
-            color=lambda _, v: setattr(self._input, 'color', v),
+            color=self._apply_content_color,
             readonly=lambda _, v: setattr(self._input, 'readonly', v),
             icon=self._sync_lead_icon,
             trailing_icon=lambda _, v: setattr(self._arrow_btn, 'icon', v),
@@ -395,8 +430,48 @@ class StyledComboBox(StyledWidgetMixin, BoxLayout):
         self._init_style(theme, explicit)
         if self.value is not None:
             self._rebuild_from_value()
+        self._apply_content_color()
         self._sync_clear_button()
         self._redraw()
+
+    # ------------------------------------------------------------------ #
+    #  Content colour
+    # ------------------------------------------------------------------ #
+
+    def _apply_content_color(self, *a):
+        if not hasattr(self, '_input'):
+            return
+
+        c = tuple(self.color) if self.color else (0, 0, 0, 1)
+        if c == (0, 0, 0, 1) or (len(c) >= 4 and c[3] <= 0.01):
+            theme = self._style_theme
+            if theme is not None:
+                palette = getattr(theme, 'palette', None) or {}
+                c = tuple(palette.get('on_surface', (0.9, 0.9, 0.9, 1.0)))
+            else:
+                c = (0.9, 0.9, 0.9, 1.0)
+
+        hc = tuple(self.hint_color)
+
+        self._input.color = c
+        self._input.foreground_color = c
+        if hasattr(self._input, 'hint_text_color'):
+            self._input.hint_text_color = hc
+
+        if hasattr(self, '_lead_icon') and self._lead_icon is not None:
+            self._lead_icon.icon_color = c
+        if hasattr(self, '_clear_btn') and self._clear_btn is not None:
+            self._clear_btn.color = c
+        if hasattr(self, '_arrow_btn') and self._arrow_btn is not None:
+            self._arrow_btn.color = c
+
+    def _on_style_applied(self, *a):
+        super()._on_style_applied(*a)
+        self._apply_content_color()
+        if self._popup is not None:
+            self._popup.close()
+            self._popup = None
+
     # ------------------------------------------------------------------ #
     #  Internal widgets & state sync
     # ------------------------------------------------------------------ #
@@ -407,9 +482,12 @@ class StyledComboBox(StyledWidgetMixin, BoxLayout):
         store = self._get_store() if hasattr(self, '_get_store') else None
         if store is None or not getattr(store, 'has_translations', True):
             return raw
-        return store.tr(raw, default=raw)
+        translated = store.tr(raw, default=raw)
+        return translated if translated else raw
 
     def _sync_lead_icon(self, instance, value):
+        if not hasattr(self, '_lead_icon'):
+            return
         self._lead_icon.asset = value
         if value and self._lead_icon.parent is None:
             self.add_widget(self._lead_icon, index=len(self.children))
@@ -417,6 +495,8 @@ class StyledComboBox(StyledWidgetMixin, BoxLayout):
             self.remove_widget(self._lead_icon)
 
     def _sync_clear_button(self, *a):
+        if not hasattr(self, '_clear_btn'):
+            return
         should_show = (
             self.allow_clear
             and not self.disabled
@@ -430,31 +510,100 @@ class StyledComboBox(StyledWidgetMixin, BoxLayout):
             self.remove_widget(self._clear_btn)
 
     def _on_disabled_changed(self, instance, value):
+        if not hasattr(self, '_input'):
+            return
         self._input.disabled = value
         self._arrow_btn.disabled = value
         self._clear_btn.disabled = value
         self._sync_clear_button()
         self._redraw()
 
+    # ------------------------------------------------------------------ #
+    #  Keyboard navigation & commit
+    # ------------------------------------------------------------------ #
+
+    def _bind_keyboard(self):
+        if not self._kb_bound:
+            Window.bind(on_key_down=self._on_key_down)
+            self._kb_bound = True
+
+    def _unbind_keyboard(self):
+        if self._kb_bound:
+            Window.unbind(on_key_down=self._on_key_down)
+            self._kb_bound = False
+
+    def _on_key_down(self, window, key, scancode, codepoint, modifiers):
+        popup_open = self._popup is not None and self._popup.is_open
+        if not self._input.focus and not popup_open:
+            return False
+
+        # Up (273) / Down (274)
+        if key in (273, 274):
+            if not popup_open:
+                self.open_menu()
+            else:
+                self._popup.move_selection(-1 if key == 273 else 1)
+            return True
+
+        # Enter (13) / Numpad Enter (271)
+        if key in (13, 271):
+            if popup_open and self._popup.confirm_selection():
+                return True
+            self._commit_text_input()
+            return True
+
+        return False
+
+    def _commit_text_input(self):
+        query = self.text.strip().lower()
+        if query:
+            for idx, spec in enumerate(self.items):
+                row = self._normalize_item(spec, idx)
+                if row['text'].strip().lower() == query:
+                    self._on_popup_item_selected(row)
+                    return
+
+        if self.allow_custom_value:
+            self.value = self.text if self.text else None
+            self.close_menu()
+            self.dispatch('on_select', self.value, None)
+            return
+
+        self.close_menu()
+        if not self.text:
+            self.value = None
+        else:
+            self._rebuild_from_value()
+
+    # ------------------------------------------------------------------ #
+    #  Text sync
+    # ------------------------------------------------------------------ #
+
     def _on_prop_text(self, instance, value):
+        if not hasattr(self, '_input'):
+            return
         if self._input.text != value:
+            was_syncing = self._syncing_text
             self._syncing_text = True
             try:
                 self._input.text = value
             finally:
-                self._syncing_text = False
+                self._syncing_text = was_syncing
         self._sync_clear_button()
 
+
     def _on_input_text(self, instance, value):
+        if self._syncing_text:
+            return
         if self.text != value:
-            self._applying_tr = True
+            self._syncing_text = True
             try:
                 self.text = value
             finally:
-                self._applying_tr = False
+                self._syncing_text = False
         self._sync_clear_button()
 
-        if self._syncing_text or self.disabled or self.readonly:
+        if self.disabled or self.readonly:
             return
 
         if self.filter_on_type:
@@ -466,10 +615,14 @@ class StyledComboBox(StyledWidgetMixin, BoxLayout):
             )
 
     def _on_input_focus(self, instance, focused):
+        self._user_typing = focused
         self.focused = focused or (self._popup is not None and self._popup.is_open)
         self._redraw()
-
-        if not focused:
+        if focused:
+            self._bind_keyboard()
+        else:
+            if not (self._popup is not None and self._popup.is_open):
+                self._unbind_keyboard()
             Clock.schedule_once(self._handle_focus_lost, 0.05)
 
     def _handle_focus_lost(self, *a):
@@ -477,7 +630,6 @@ class StyledComboBox(StyledWidgetMixin, BoxLayout):
             return
         if self._popup is not None and self._popup.is_open:
             return
-
         if self.allow_custom_value:
             self.value = self.text if self.text else None
         else:
@@ -487,10 +639,8 @@ class StyledComboBox(StyledWidgetMixin, BoxLayout):
                 self._rebuild_from_value()
 
     def _on_input_validate(self, instance):
-        if self.allow_custom_value:
-            self.value = self.text if self.text else None
-            self.close_menu()
-            self.dispatch('on_select', self.value, None)
+        self._commit_text_input()
+
 
     # ------------------------------------------------------------------ #
     #  Filtering & Data Normalization
@@ -509,7 +659,6 @@ class StyledComboBox(StyledWidgetMixin, BoxLayout):
                 'item_id': str(spec.get('item_id', val if val is not None else idx)),
                 '_raw': spec,
             }
-
         if isinstance(spec, (tuple, list)):
             raw_text = str(spec[0]) if spec else ''
             val = spec[1] if len(spec) > 1 else (spec[0] if spec else None)
@@ -522,7 +671,6 @@ class StyledComboBox(StyledWidgetMixin, BoxLayout):
                 'item_id': str(val if val is not None else idx),
                 '_raw': spec,
             }
-
         raw_text = str(spec)
         return {
             'text': self._tr_item_text(raw_text),
@@ -536,43 +684,37 @@ class StyledComboBox(StyledWidgetMixin, BoxLayout):
     def _get_filtered_items(self, query: str) -> list[dict]:
         q = query.strip().lower()
         result: list[dict] = []
-
         for idx, spec in enumerate(self.items):
-            if q:
-                if callable(self.filter_fn):
-                    if not self.filter_fn(spec, q):
-                        continue
-                else:
-                    row = self._normalize_item(spec, idx)
-                    haystack = f"{row['text']} {row['secondary_text']}".lower()
-                    if q not in haystack:
-                        continue
-                    result.append(row)
-                    continue
-
-            result.append(self._normalize_item(spec, idx))
-
+            row = self._normalize_item(spec, idx)
+            if callable(self.filter_fn):
+                match = bool(self.filter_fn(spec, q))
+            else:
+                haystack = f"{row['text']} {row['secondary_text']}".lower()
+                match = (q in haystack) if q else True
+            if match:
+                result.append(row)
         return result
 
     def _apply_filter_and_open(self):
-        if self.disabled:
-            return
-        filtered = self._get_filtered_items(self.text)
+        rows = self._get_filtered_items(self.text)
         self._ensure_popup()
-        self._popup.update_items(filtered, self.value)
+        self._popup.update_items(rows, self.value)
         if not self._popup.is_open:
             self._popup.open()
+            self._bind_keyboard()
             self.focused = True
             self._redraw()
             self.dispatch('on_open')
 
     # ------------------------------------------------------------------ #
-    #  Menu Open / Close / Select
+    #  Popup lifecycle
     # ------------------------------------------------------------------ #
 
     def _ensure_popup(self):
         if self._popup is None:
-            self._popup = _ComboBoxPopup(owner=self, theme=self._style_theme)
+            self._popup = _ComboBoxPopup(self, theme=self._style_theme)
+        elif self._popup._style_theme is not self._style_theme:
+            self._popup.theme = self._style_theme
 
     def toggle_menu(self):
         if self._popup is not None and self._popup.is_open:
@@ -588,6 +730,7 @@ class StyledComboBox(StyledWidgetMixin, BoxLayout):
         self._popup.update_items(all_rows, self.value)
         if not self._popup.is_open:
             self._popup.open()
+            self._bind_keyboard()
             self.focused = True
             self._redraw()
             self.dispatch('on_open')
@@ -598,35 +741,36 @@ class StyledComboBox(StyledWidgetMixin, BoxLayout):
 
     def _on_popup_closed(self):
         self.focused = self._input.focus
+        if not self._input.focus:
+            self._unbind_keyboard()
         self._redraw()
         self.dispatch('on_close')
 
     def _on_popup_item_selected(self, item_data: dict):
         val = item_data.get('value')
-        text = item_data.get('text', '')
-
+        raw_spec = item_data.get('_raw', item_data)
+        raw_text = (
+            str(raw_spec.get(self.text_key, ''))
+            if isinstance(raw_spec, dict)
+            else str(raw_spec[0]) if isinstance(raw_spec, (tuple, list)) and raw_spec
+            else str(raw_spec)
+        )
         self._syncing_text = True
-        self._applying_tr = True
         try:
             self.value = val
-            self.text = text
+            self.text = raw_text
         finally:
-            self._applying_tr = False
             self._syncing_text = False
-
         self._sync_clear_button()
         self.close_menu()
-        self.dispatch('on_select', val, item_data.get('_raw', item_data))
+        self.dispatch('on_select', val, raw_spec)
 
     def clear(self):
-        """Clear current text and value."""
         self._syncing_text = True
-        self._applying_tr = True
         try:
             self.value = None
             self.text = ''
         finally:
-            self._applying_tr = False
             self._syncing_text = False
         self._sync_clear_button()
         if self._popup is not None and self._popup.is_open:
@@ -634,29 +778,40 @@ class StyledComboBox(StyledWidgetMixin, BoxLayout):
         self.dispatch('on_select', None, None)
 
     def _rebuild_from_value(self):
-        target_text = ''
+        if self._syncing_text:
+            return
+        raw_target = ''
         if self.value is not None:
             for idx, spec in enumerate(self.items):
                 row = self._normalize_item(spec, idx)
                 if row['value'] == self.value:
-                    target_text = row['text']
+                    raw_spec = row['_raw']
+                    raw_target = (
+                        str(raw_spec.get(self.text_key, ''))
+                        if isinstance(raw_spec, dict)
+                        else str(raw_spec[0]) if isinstance(raw_spec, (tuple, list)) and raw_spec
+                        else str(raw_spec)
+                    )
                     break
         elif self.allow_custom_value and self.text:
             return
 
         self._syncing_text = True
-        self._applying_tr = True
         try:
-            self.text = target_text
+            self.text = raw_target
         finally:
-            self._applying_tr = False
             self._syncing_text = False
         self._sync_clear_button()
 
     def retranslate_ui(self) -> None:
-        """Called automatically by LocalizationMixin when active language changes."""
+        if self._syncing_text or self._user_typing or not self.auto_translate:
+            return
         if self.value is not None:
-            self._rebuild_from_value()
+            self._syncing_text = True
+            try:
+                self._rebuild_from_value()
+            finally:
+                self._syncing_text = False
         if self._popup is not None:
             self._popup._empty_label.auto_translate = self.auto_translate
             self._popup._empty_label.text = self.empty_text
@@ -664,17 +819,22 @@ class StyledComboBox(StyledWidgetMixin, BoxLayout):
                 self.close_menu()
 
     def on_value(self, instance, value):
-        if not self._syncing_text:
-            self._rebuild_from_value()
+        if self._syncing_text:
+            return
+        self._rebuild_from_value()
 
     def on_items(self, instance, value):
+        if self._syncing_text:
+            return
         if self.value is not None:
             self._rebuild_from_value()
 
     def on_parent(self, instance, parent):
+        super().on_parent(instance, parent)
         if parent is None:
             if self._filter_ev is not None:
                 self._filter_ev.cancel()
+            self._unbind_keyboard()
             self.close_menu()
 
     def on_select(self, value, item):
@@ -685,6 +845,69 @@ class StyledComboBox(StyledWidgetMixin, BoxLayout):
 
     def on_close(self):
         pass
+
+    # ------------------------------------------------------------------ #
+    #  AutoSizeMixin contract
+    # ------------------------------------------------------------------ #
+
+    def _measure_content(self):
+        if not hasattr(self, '_input'):
+            return (0, 0)
+
+        l, t, r, b = self.padding
+        lead = self.icon_size if self.icon else 0
+        trail = self.icon_size if getattr(self, '_arrow_btn', None) is not None else 0
+        gap_l = self.spacing if self.icon else 0
+        gap_r = self.spacing if getattr(self, '_arrow_btn', None) is not None else 0
+        clear_w = dp(28) if (
+            self.allow_clear and getattr(self, '_clear_btn', None) is not None
+            and self._clear_btn.parent is not None
+        ) else 0
+
+        input_min_w = dp(80)
+        w = lead + gap_l + input_min_w + clear_w + gap_r + trail + l + r
+
+        line_h = max(
+            float(getattr(self._input, 'minimum_height', 0) or 0),
+            float(self.font_size) * 1.4,
+            dp(32),
+        )
+        line_h = min(line_h, dp(48))
+
+        h = line_h + t + b
+        return (w, h)
+
+    def _subscribe_content(self):
+        if not hasattr(self, '_input'):
+            return
+        self._input.bind(
+            minimum_height=self._update_size,
+            font_size=self._update_size,
+        )
+        self.bind(
+            hint_text=self._update_size,
+            text=self._update_size,
+            icon=self._update_size,
+            font_size=self._update_size,
+        )
+        if getattr(self, '_arrow_btn', None) is not None:
+            self._arrow_btn.bind(width=self._update_size)
+
+    def _unsubscribe_content(self):
+        if not hasattr(self, '_input'):
+            return
+        self._input.unbind(
+            minimum_height=self._update_size,
+            font_size=self._update_size,
+        )
+        self.unbind(
+            hint_text=self._update_size,
+            text=self._update_size,
+            icon=self._update_size,
+            font_size=self._update_size,
+        )
+        if getattr(self, '_arrow_btn', None) is not None:
+            self._arrow_btn.unbind(width=self._update_size)
 
 
 Factory.register('StyledComboBox', cls=StyledComboBox)

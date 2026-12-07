@@ -8,8 +8,8 @@ mgr = get_assets()
 from kivy.app import App
 
 from ui import Theme, UI
-from view.sokoban_screen import SokobanScreen
-from viewmodel.sokoban_vm import SokobanViewModel
+from draft.sokoban.view.sokoban_screen import SokobanScreen
+from draft.sokoban.viewmodel.sokoban_vm import SokobanViewModel
 
 
 class SokobanApp(App):
@@ -25,9 +25,9 @@ class SokobanApp(App):
         mgr.load_lang('ui')
         mgr.load_bundle('explosion')
         mgr.load_sound('explosion')
-        mgr.load_tileset('sokoban_light', scope=CacheScope.SHARED)
-        mgr.load_tileset('sokoban_dark', scope=CacheScope.SHARED)
-
+        # mgr.load_tileset('sokoban_light', scope=CacheScope.SHARED)
+        # mgr.load_tileset('sokoban_dark', scope=CacheScope.SHARED)
+        mgr.load_world_bundle('sokoban')
 
 if __name__ == '__main__':
     SokobanApp().run()

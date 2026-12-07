@@ -8,10 +8,11 @@ from kivy.properties import BooleanProperty, DictProperty, NumericProperty, Stri
 
 from asset_kit.asset_cache import CacheScope
 from asset_kit.manager.asset_manager import AssetManager
-from model.sokoban_world import (
+from draft.sokoban.model.sokoban_world import (
     MovePlayerCommand,
     RestartLevelCommand,
     SelectLevelCommand,
+    SokobanLevelDeadlockEvent,
     SokobanLevelWinEvent,
     SokobanStateChangedEvent,
     SokobanWorld,
@@ -42,14 +43,21 @@ class SokobanViewModel(EventDispatcher):
         self.lang = assets.lang or 'en'
 
         self._boom = self.assets.load_sound('explosion')
+
+        bundle = self.assets.load_bundle('sokoban')
+        worlds = bundle.get('worlds', {})
         self._tilesets: dict[str, dict[str, Any]] = {
             'light': self.assets.load_tileset('sokoban_light', scope=CacheScope.SHARED),
             'dark':  self.assets.load_tileset('sokoban_dark', scope=CacheScope.SHARED),
         }
 
-        self.world = SokobanWorld(tileset_spec=self._tilesets[self.mode])
+        self.world = SokobanWorld(
+            worlds_bundle=worlds,
+            tileset_name=f'sokoban_{self.mode}',
+        )
         self.world.on(SokobanStateChangedEvent, self._on_state_changed)
         self.world.on(SokobanLevelWinEvent, self._on_level_win)
+        self.world.on(SokobanLevelDeadlockEvent, self._on_level_deadlock)
 
         self._sync_initial_state()
 
@@ -84,8 +92,8 @@ class SokobanViewModel(EventDispatcher):
         self.world.send_command(SelectLevelCommand(level_index=index))
 
     def next_level(self) -> None:
-        if self.world.core.has_next_level:
-            self.select_level(self.world.core.level_index + 1)
+        if self.world.has_next_level:
+            self.select_level(self.world.level_index + 1)
 
     def set_language(self, new_lang: str) -> None:
         if new_lang and self.lang != new_lang:
@@ -95,7 +103,7 @@ class SokobanViewModel(EventDispatcher):
     def apply_theme(self, seed: str, mode: str) -> None:
         self.seed = seed
         self.mode = mode
-        self.world.apply_tileset_spec(self._tilesets[mode])
+        self.world.set_tileset(f'sokoban_{mode}')
         self.dispatch('on_theme_changed', seed, mode, self.current_bg_color)
 
     # ------------------------------------------------------------------ #
@@ -107,9 +115,9 @@ class SokobanViewModel(EventDispatcher):
         self.moves_text = f'{min(999, core.moves):03d}'
         self.pushes_text = f'{min(999, core.pushes):03d}'
         self.can_undo = core.can_undo
-        self.selected_level = core.level_index
+        self.selected_level = self.world.level_index
         self.status_key = 'sokoban.status.playing'
-        self.status_args = {'level': core.level_index + 1, 'total': core.level_count}
+        self.status_args = {'level': self.world.level_index + 1, 'total': self.world.level_count}
 
     def _on_state_changed(self, ev: SokobanStateChangedEvent) -> None:
         self.moves_text = f'{min(999, ev.moves):03d}'
@@ -117,7 +125,7 @@ class SokobanViewModel(EventDispatcher):
         self.can_undo = ev.can_undo
         self.selected_level = ev.level_index
 
-        if ev.step_event != 'win':
+        if ev.step_event not in ('win', 'deadlock'):
             self.face_icon = 'emoticon-happy-outline'
             self.status_key = 'sokoban.status.playing'
             self.status_args = {'level': ev.level_index + 1, 'total': ev.level_count}
@@ -142,4 +150,22 @@ class SokobanViewModel(EventDispatcher):
                 },
             ),
             0.45,
+        )
+
+    def _on_level_deadlock(self, ev: SokobanLevelDeadlockEvent) -> None:
+        self.face_icon = 'emoticon-dead-outline'
+        self.status_key = 'sokoban.status.deadlock'
+        self.status_args = {'level': ev.level_index + 1}
+        Clock.schedule_once(
+            lambda _dt: self.dispatch(
+                'on_dialog',
+                'deadlock',
+                {
+                    'level': ev.level_index + 1,
+                    'moves': ev.moves,
+                    'pushes': ev.pushes,
+                    'can_undo': ev.can_undo,
+                },
+            ),
+            0.25,
         )

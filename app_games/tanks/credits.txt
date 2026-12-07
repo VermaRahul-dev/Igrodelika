@@ -9,7 +9,7 @@ vfx explosion
     Kenney  (https://kenney.nl/assets/smoke-particles) 
 
 sfx explosion
-    Kronbits (https://kronbits.itch.io/freesfx?download_
+    Kronbits (https://kronbits.itch.io/freesfx?download_)
 
 tank
     sparklinlabs (https://github.com/sparklinlabs/superpowers-asset-packs/blob/master/top-down-shooter/characters/tank.png)

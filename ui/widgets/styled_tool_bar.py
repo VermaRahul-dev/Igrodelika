@@ -93,6 +93,58 @@ class StyledToolBar(StyledBoxLayout):
                 widget.size_x = 'fill'
             if widget.size_y is None and widget.size_hint_y == 1:
                 widget.size_y = 'fill'
+
+
+    # def _configure_kv_child(self, widget) -> None:
+    #         if widget.parent is not self:
+    #             return
+    #         is_horiz = (self.orientation == 'horizontal')
+    
+    #         if isinstance(widget, StyledDivider):
+    #             widget.orientation = 'vertical' if is_horiz else 'horizontal'
+    #             if widget not in self._dividers:
+    #                 self._dividers.append(widget)
+    #             return
+    
+    #         if isinstance(widget, StyledButton) and not isinstance(widget, StyledDropdown):
+    #             is_icon_only = (widget.style == 'icon-button' or not widget.text)
+    #             if is_horiz:
+    #                 if widget.size_y is None:
+    #                     widget.size_hint_y = 1
+    #                 if widget.size_x is None:
+    #                     if is_icon_only:
+    #                         widget.size_x = dp(40)
+    #                     else:
+    #                         widget.size_x = 'auto'
+    
+    #                 if is_icon_only:
+    #                     widget.set_override('icon_size', dp(22))
+    #                     widget.set_override('icon_gravity', 'center')
+    #                 elif widget.icon and 'icon_gravity' not in widget._user_overrides:
+    #                     widget.set_override('icon_gravity', 'left')
+    #             else:
+    #                 if widget.size_x is None:
+    #                     widget.size_hint_x = 1
+    #                 if widget.size_y is None:
+    #                     widget.size_y = dp(40) if is_icon_only else 'auto'
+    
+    #             if hasattr(widget, '_update_size'):
+    #                 widget._update_size()
+    
+    #             tid = getattr(widget, 'tool_id', '') or widget.text or widget.icon
+    #             if tid and not getattr(widget, '_toolbar_bound', False):
+    #                 widget._toolbar_bound = True
+    #                 widget.bind(
+    #                     on_release=lambda *_a, t=tid: self.tool_action(t) if callable(self.tool_action) else None
+    #                 )
+    #             return
+    
+    #         if isinstance(widget, StyledLabel):
+    #             if widget.size_x is None and widget.size_hint_x == 1:
+    #                 widget.size_x = 'fill'
+    #             if widget.size_y is None and widget.size_hint_y == 1:
+    #                 widget.size_y = 'fill'
+                    
     # ------------------------------------------------------------------ #
     #  Python imperative API
     # ------------------------------------------------------------------ #

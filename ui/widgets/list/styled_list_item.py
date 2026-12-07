@@ -27,6 +27,8 @@ from ..styled_icon import StyledIcon
 class StyledListItem(ButtonBehavior, StyledWidgetMixin, BoxLayout):
     """One row in a StyledList. Selectable, clickable, themed."""
 
+    # M3 touch-target по умолчанию; можно переопределить через min_size_y
+    default_min_height = NumericProperty(dp(48))
     text = StringProperty('')
     secondary_text = StringProperty('')
     font_size = NumericProperty(0)
@@ -317,8 +319,7 @@ class StyledListItem(ButtonBehavior, StyledWidgetMixin, BoxLayout):
         icon_h = self.icon_size if self.icon else 0
         content_h = max(content_h, icon_h)
         l, t, r, b = self.padding
-        result = max(48, content_h + t + b)
-        return (0, result)
+        return (0, content_h + t + b)
 
     def _subscribe_content(self):
         self.bind(

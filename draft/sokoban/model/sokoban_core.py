@@ -1,39 +1,21 @@
 from __future__ import annotations
 
-# Стандартный формат XSB:
-# '#' — стена, '.' — цель, '$' — ящик, '*' — ящик на цели, '@' — игрок, '+' — игрок на цели
-LEVELS: tuple[tuple[str, ...], ...] = (
-    # Уровень 1 — Разминка (7x8)
-    (
-        '########',
-        '#   .  #',
-        '#  $   #',
-        '# .@$  #',
-        '#  $ . #',
-        '#      #',
-        '########',
-    ),
-    # Уровень 2 — Складской коридор (8x9)
-    (
-        '#########',
-        '#  . .  #',
-        '# # # # #',
-        '#  $$$  #',
-        '##  @  ##',
-        '#  .    #',
-        '#       #',
-        '#########',
-    ),
-)
+from game_engine.worlds.tile.tile_map import TileMap
+
+TILE_FLOOR = 0
+TILE_WALL = 1
+TILE_TARGET_FLOOR = 2
+
+ICON_EMPTY = 0
+ICON_TARGET = 1
+ICON_BOX = 2
+ICON_BOX_ON_TARGET = 3
 
 
 class SokobanCore:
-    """Чистая модель Сокобана (множества стен, целей и ящиков + стек отмены хода Undo)."""
+    """Чистая модель Сокобана (стены, цели, ящики, детектор тупика + стек отмены Undo)."""
 
-    def __init__(self, levels: tuple[tuple[str, ...], ...] = LEVELS) -> None:
-        self.levels = levels
-        self.level_index: int = 0
-
+    def __init__(self) -> None:
         self.rows: int = 0
         self.cols: int = 0
         self.walls: set[tuple[int, int]] = set()
@@ -45,69 +27,79 @@ class SokobanCore:
         self.moves: int = 0
         self.pushes: int = 0
         self.level_completed: bool = False
+        self.level_deadlocked: bool = False
         self._history: list[tuple[tuple[int, int], tuple[int, int], frozenset[tuple[int, int]], int, int]] = []
-
-        self.load_level(0)
-
-    @property
-    def level_count(self) -> int:
-        return len(self.levels)
-
-    @property
-    def has_next_level(self) -> bool:
-        return self.level_index + 1 < len(self.levels)
 
     @property
     def can_undo(self) -> bool:
         return len(self._history) > 0 and not self.level_completed
 
-    def load_level(self, index: int) -> None:
-        self.level_index = max(0, min(len(self.levels) - 1, index))
-        raw = self.levels[self.level_index]
-
-        self.rows = len(raw)
-        self.cols = max(len(row) for row in raw)
+    def load_from_map(self, tmap: TileMap, player_pos: tuple[int, int]) -> None:
+        """Считывает геометрию уровня из стартовых слоёв TileMap."""
+        self.rows = tmap.rows
+        self.cols = tmap.cols
         self.walls.clear()
         self.targets.clear()
         self.boxes.clear()
         self._history.clear()
 
-        for r, line in enumerate(raw):
-            for c, ch in enumerate(line):
-                pos = (r, c)
-                if ch == '#':
-                    self.walls.add(pos)
-                elif ch == '.':
-                    self.targets.add(pos)
-                elif ch == '$':
-                    self.boxes.add(pos)
-                elif ch == '*':
-                    self.targets.add(pos)
-                    self.boxes.add(pos)
-                elif ch == '@':
-                    self.player_pos = pos
-                elif ch == '+':
-                    self.targets.add(pos)
-                    self.player_pos = pos
+        board = tmap.visual_layers['board'].data
+        icons = tmap.visual_layers['icons'].data
 
+        for r in range(self.rows):
+            for c in range(self.cols):
+                b_val = int(board[r, c])
+                i_val = int(icons[r, c])
+                pos = (r, c)
+                if b_val == TILE_WALL:
+                    self.walls.add(pos)
+                elif b_val == TILE_TARGET_FLOOR or i_val in (ICON_TARGET, ICON_BOX_ON_TARGET):
+                    self.targets.add(pos)
+                if i_val in (ICON_BOX, ICON_BOX_ON_TARGET):
+                    self.boxes.add(pos)
+
+        self.player_pos = player_pos
         self.player_dir = (0, 1)
         self.moves = 0
         self.pushes = 0
         self.level_completed = False
+        self.level_deadlocked = False
 
-    def reset_level(self) -> None:
-        self.load_level(self.level_index)
+    def is_deadlocked(self) -> bool:
+        """Проверяет, есть ли на поле ящик не на цели, который невозможно сдвинуть."""
+        solid = self.walls | self.boxes
 
-    def next_level(self) -> bool:
-        if not self.has_next_level:
-            return False
-        self.load_level(self.level_index + 1)
-        return True
+        for r, c in self.boxes:
+            if (r, c) in self.targets:
+                continue
+
+            up = (r - 1, c) in self.walls
+            down = (r + 1, c) in self.walls
+            left = (r, c - 1) in self.walls
+            right = (r, c + 1) in self.walls
+
+            # 1. Угловой тупик (две перпендикулярные стены)
+            if (up or down) and (left or right):
+                return True
+
+            # 2. Квадрат 2x2 из стен/ящиков (ни один элемент блока не сдвинется)
+            for dr in (-1, 0):
+                for dc in (-1, 0):
+                    quad = {
+                        (r + dr, c + dc),
+                        (r + dr + 1, c + dc),
+                        (r + dr, c + dc + 1),
+                        (r + dr + 1, c + dc + 1),
+                    }
+                    if quad <= solid and any(pos in self.boxes and pos not in self.targets for pos in quad):
+                        return True
+
+        return False
 
     def move(self, dr: int, dc: int) -> str:
         """
         Делает шаг игрока на (dr, dc).
-        Возвращает 'blocked' | 'moved' | 'pushed' | 'win'.
+        Возвращает 'blocked' | 'moved' | 'pushed' | 'deadlock' | 'win'.
         """
         if self.level_completed or (dr == 0 and dc == 0):
             return 'blocked'
@@ -120,11 +112,8 @@ class SokobanCore:
         if next_pos in self.walls:
             return 'blocked'
 
-        # Если впереди ящик — проверяем клетку за ним
         if next_pos in self.boxes:
-            box_nr = nr + dr
-            box_nc = nc + dc
-            box_next = (box_nr, box_nc)
+            box_next = (nr + dr, nc + dc)
             if box_next in self.walls or box_next in self.boxes:
                 return 'blocked'
 
@@ -137,17 +126,23 @@ class SokobanCore:
 
             if self.boxes == self.targets:
                 self.level_completed = True
+                self.level_deadlocked = False
                 return 'win'
+
+            if self.is_deadlocked():
+                self.level_deadlocked = True
+                return 'deadlock'
+
+            self.level_deadlocked = False
             return 'pushed'
 
-        # Свободный пол
         self._save_snapshot()
         self.player_pos = next_pos
         self.moves += 1
         return 'moved'
 
     def undo(self) -> bool:
-        """Отменяет последний шаг (включая сдвиг ящика)."""
+        """Отменяет последний шаг (включая сдвиг ящика и состояние тупика)."""
         if not self._history or self.level_completed:
             return False
         prev_pos, prev_dir, prev_boxes, prev_moves, prev_pushes = self._history.pop()
@@ -156,6 +151,7 @@ class SokobanCore:
         self.boxes = set(prev_boxes)
         self.moves = prev_moves
         self.pushes = prev_pushes
+        self.level_deadlocked = self.is_deadlocked()
         return True
 
     def _save_snapshot(self) -> None:

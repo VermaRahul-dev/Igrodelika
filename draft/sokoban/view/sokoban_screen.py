@@ -7,16 +7,17 @@ from kivy.metrics import dp
 
 from ui import StyledBoxLayout, StyledButton, StyledLabel, Theme, UI
 from ui.dialogs.styled_popup import StyledPopup
+from ui.dialogs.theme_picker_dialog import ThemePickerDialog
 from ui.game.tilemap.tilemap_view import TileMapView
+from ui.widgets.styled_combo_box import StyledComboBox
 from ui.widgets.styled_dropdown import StyledDropdown
 from ui.widgets.styled_timer import StyledSegmentDisplay
 from ui.widgets.styled_tool_bar import StyledToolBar
-from ui.dialogs.theme_picker_dialog import ThemePickerDialog
-from viewmodel.sokoban_vm import SokobanViewModel
+from draft.sokoban.viewmodel.sokoban_vm import SokobanViewModel
 
 
 class SokobanScreen(StyledBoxLayout):
-    """Экран Сокобана: выбор уровня, кнопка Undo, клавиатура и свайпы."""
+    """Экран Сокобана: выбор/ввод уровня через StyledComboBox, Undo, клавиатура и свайпы."""
 
     def __init__(self, vm: SokobanViewModel, **kwargs: Any) -> None:
         super().__init__(
@@ -30,7 +31,7 @@ class SokobanScreen(StyledBoxLayout):
         )
         self.vm = vm
         self._touch_start: tuple[float, float] | None = None
-
+        self._dir_stack: list[tuple[int, int]] = []
         self._build_toolbar()
         self._build_hud()
         self._build_board_area()
@@ -40,25 +41,27 @@ class SokobanScreen(StyledBoxLayout):
     def _build_toolbar(self) -> None:
         top_bar = StyledToolBar(height=dp(48), tool_action=self._on_toolbar_action)
 
-        # Выбор уровня (легко масштабируется при добавлении новых уровней)
+        
         level_items = [
-            {'text': f'Lvl {i + 1}', 'value': i}
-            for i in range(self.vm.world.core.level_count)
+            {'text': f'{i + 1}', 'value': i}
+            for i in range(self.vm.world.level_count)
         ]
-        self.level_dropdown = StyledDropdown(
-            trailing_icon='chevron-down',
+        self.level_combo = StyledComboBox(           
             style='outlined-button',
-            auto_translate=False,
-            size_hint=(None, None),
-            width=dp(105),
-            height=dp(38),
-            auto_size=False,
+            allow_clear=False,
+            size_x = "120dp",
+            size_y = "fill",
+                 padding = [dp(16), dp(8), dp(16), dp(8)],           
+            item_height=dp(32),
             menu_width_mode='field',
+            menu_max_height=dp(400),
+            auto_translate=False,        # ← ОТКЛЮЧАЕМ ПЕРЕВОД
+            items=level_items,           # например: [1, 2, 3, ...] или ['1','2','3',...]
             value=int(self.vm.selected_level),
-            items=level_items,
-            on_select=lambda _dd, val, *_a: self.vm.select_level(int(val)),
+            on_select=self._on_level_selected,
         )
-        top_bar.add_widget(self.level_dropdown)
+        #self.level_combo.value = int(self.vm.selected_level)
+        top_bar.add_widget(self.level_combo)
 
         top_bar.add_tool(
             'sokoban.toolbar.undo',
@@ -77,11 +80,14 @@ class SokobanScreen(StyledBoxLayout):
         self.lang_dropdown = StyledDropdown(
             trailing_icon='chevron-down',
             style='outlined-button',
+            padding = [dp(16), dp(8), dp(16), dp(8)],        
             auto_translate=False,
-            size_hint=(None, None),
-            width=dp(88),
-            height=dp(38),
-            auto_size=False,
+            size_x = "88dp",
+            size_y = "fill",
+            # size_hint=(None, None),
+            # width=dp(88),
+            # height=dp(38),
+            # auto_size=False,
             menu_width_mode='field',
             value=self.vm.lang,
             items=[
@@ -112,7 +118,6 @@ class SokobanScreen(StyledBoxLayout):
             size_y='auto',
         )
 
-        # Слева — количество шагов
         self.moves_display = StyledSegmentDisplay(
             display_text=self.vm.moves_text,
             render_mode='led_red',
@@ -123,7 +128,6 @@ class SokobanScreen(StyledBoxLayout):
 
         hud.add_widget(StyledBoxLayout(size_x='fill', size_y=1))
 
-        # По центру — смайлик сброса уровня
         self.face_btn = StyledButton(
             text='',
             icon=self.vm.face_icon,
@@ -138,7 +142,6 @@ class SokobanScreen(StyledBoxLayout):
 
         hud.add_widget(StyledBoxLayout(size_x='fill', size_y=1))
 
-        # Справа — количество сдвигов ящиков
         self.pushes_display = StyledSegmentDisplay(
             display_text=self.vm.pushes_text,
             render_mode='led_red',
@@ -164,6 +167,7 @@ class SokobanScreen(StyledBoxLayout):
             cell_size=44.0,
             spacing=1.5,
             background_color=self.vm.current_bg_color,
+            background_shader = 'radar',
             selection_mode='none',
             box_select_button='none',
             pan_button='middle',
@@ -183,14 +187,35 @@ class SokobanScreen(StyledBoxLayout):
             face_icon=lambda _vm, val: setattr(self.face_btn, 'icon', val),
             status_key=lambda _vm, val: setattr(self.status_lbl, 'text', val),
             status_args=lambda _vm, val: setattr(self.status_lbl, 'tr_args', dict(val)),
-            selected_level=self._sync_level_dropdown,
+            selected_level=self._sync_level_combo,
             on_dialog=self._on_vm_dialog,
             on_theme_changed=self._on_vm_theme_changed,
         )
 
-    def _sync_level_dropdown(self, _vm: Any, idx: int) -> None:
-        if int(self.level_dropdown.value) != int(idx):
-            self.level_dropdown.value = int(idx)
+    def _sync_level_combo(self, _vm: Any, idx: int) -> None:
+        if self.level_combo.value != int(idx):
+            self.level_combo.value = int(idx)
+
+    def _on_level_selected(self, _cb: Any, value: Any, raw_item: Any) -> None:
+        if value is None:
+            return
+        if raw_item is not None:
+            self.vm.select_level(int(value))
+            return
+
+        # Ручной ввод: "2", "Lvl 2", "level_2" + Enter
+        raw_str = str(value).strip().lower()
+        if raw_str in self.vm.world.level_ids:
+            idx = self.vm.world.level_ids.index(raw_str)
+            self.vm.select_level(idx)
+            self.level_combo.value = idx
+            return
+
+        digits = ''.join(ch for ch in raw_str if ch.isdigit())
+        if digits:
+            idx = max(0, min(self.vm.world.level_count - 1, int(digits) - 1))
+            self.vm.select_level(idx)
+            self.level_combo.value = idx
 
     def _on_toolbar_action(self, tool_id: str) -> None:
         if tool_id == 'undo':
@@ -214,8 +239,30 @@ class SokobanScreen(StyledBoxLayout):
         Window.bind(on_key_down=self._on_key_down)
         self.game_map.bind(on_touch_down=self._on_touch_down, on_touch_up=self._on_touch_up)
 
+    def _is_text_input_focused(self) -> bool:
+        for root in (self, *Window.children):
+            for widget in root.walk(restrict=True):
+                if bool(getattr(widget, 'focus', False)):
+                    return True
+        return False
+
+
+    def _key_to_dir(self, key: int, scancode: int) -> tuple[int, int] | None:
+        if key in (273, 119, 1094) or scancode == 26:     # Up / W / Ц
+            return (-1, 0)
+        if key in (274, 115, 1099) or scancode == 22:     # Down / S / Ы
+            return (1, 0)
+        if key in (276, 97, 1092) or scancode == 4:       # Left / A / Ф
+            return (0, -1)
+        if key in (275, 100, 1074) or scancode == 7:      # Right / D / В
+            return (0, 1)
+        return None
+
+
     def _on_key_down(self, _window: Any, key: int, scancode: int, *_args: Any) -> bool:
         if any(isinstance(w, StyledPopup) for w in Window.children):
+            return False
+        if self._is_text_input_focused():
             return False
 
         if key in (273, 119, 1094) or scancode == 26:     # Up / W / Ц
@@ -261,6 +308,9 @@ class SokobanScreen(StyledBoxLayout):
     def _on_vm_dialog(self, _vm: Any, kind: str, payload: dict[str, Any]) -> None:
         if kind == 'win':
             self._show_win_popup(payload)
+        elif kind == 'deadlock':
+            self._show_deadlock_popup(payload)
+
 
     def _show_win_popup(self, data: dict[str, Any]) -> None:
         actions: list[dict[str, Any]] = [
@@ -289,6 +339,40 @@ class SokobanScreen(StyledBoxLayout):
                     'level': data['level'],
                     'moves': data['moves'],
                     'pushes': data['pushes'],
+                },
+                style='body-medium',
+                size_x='fill',
+                size_y='auto',
+            ),
+            actions=actions,
+        ).open()
+
+    def _show_deadlock_popup(self, data: dict[str, Any]) -> None:
+        actions: list[dict[str, Any]] = [
+            {'text': 'sokoban.popup.btn.close', 'style': 'text-button'},
+        ]
+        if data.get('can_undo'):
+            actions.append({
+                'text': 'sokoban.toolbar.undo',
+                'style': 'outlined-button',
+                'on_release': lambda _p: self.vm.undo(),
+            })
+        actions.append({
+            'text': 'sokoban.popup.btn.replay',
+            'style': 'button',
+            'on_release': lambda _p: self.vm.restart_level(),
+        })
+
+        StyledPopup(
+            title='sokoban.popup.deadlock.title',
+            show_close_button=True,
+            size_x=dp(420),
+            size_y='auto',
+            content_widget=StyledLabel(
+                text='sokoban.popup.deadlock.body',
+                tr_args={
+                    'level': data['level'],
+                    'moves': data['moves'],
                 },
                 style='body-medium',
                 size_x='fill',

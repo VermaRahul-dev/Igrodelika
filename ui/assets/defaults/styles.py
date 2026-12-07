@@ -230,7 +230,7 @@ BUILTIN_STYLES: dict[str, dict[str, Any]] = {
         'border_width': [1, 1, 1, 1],
         'border_radius': ['sm', 'sm', 'sm', 'sm'],
         'padding': ['xs', 'xs', 'xs', 'xs'],
-        'elevation': 3,
+        'elevation': 0,
     },
     'menu-item': {
         'background_color': (0.0, 0.0, 0.0, 0.0),
@@ -352,6 +352,29 @@ BUILTIN_STYLES: dict[str, dict[str, Any]] = {
         'border_width': [0, 0, 0, 1],
         'padding': ['md', 'xs', 'md', 'xs'],
         'spacing': 0,
+    },
+
+        # --- combo box (editable, with filter) ---
+    'combobox': {
+        'background_color': 'surface_variant',
+        'color': 'on_surface',
+        'hint_color': 'on_surface_variant',
+        'border_color': 'outline_variant',
+        'border_width': 1,
+        'border_radius': 8,
+        'padding': ['md', 'xs', 'sm', 'xs'],   # L, T, R, B — под иконки
+        'spacing': 'sm',
+    },
+    'combobox-outlined': {
+        'extends': 'combobox',
+        'background_color': (0, 0, 0, 0),
+        'border_color': 'outline',
+    },
+    'combobox-filled': {
+        'extends': 'combobox',
+        'background_color': 'surface_variant',
+        'border_color': (0, 0, 0, 0),
+        'border_width': 0,
     },
 
 }

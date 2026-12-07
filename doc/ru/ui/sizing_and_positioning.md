@@ -180,3 +180,19 @@ btn = StyledButton(
 5. **Изменение `min_size_*` на лету пересчитывает размер** — можно менять границы в рантайме (например, при смене темы или плотности экрана).
 6. **Не используйте `auto_size_x` без `size_hint_x=None`** — по контракту миксина автоподбор работает только при `size_hint_x is None`. `size_x='auto'` делает это за вас.
 
+## 7. Композитные виджеты (BoxLayout и др.)
+
+`AutoSizeMixin` по умолчанию измеряет контент через `texture_size`.
+Это работает для `StyledLabel`, `StyledButton`, `StyledTextInput`,
+но НЕ для композитных виджетов (`BoxLayout`, `GridLayout`), у которых
+`texture_size` нет.
+
+Если ваш класс наследует `BoxLayout`/`GridLayout` и хочет использовать
+`size_x='auto'`/`size_y='auto'`, переопределите три хука:
+
+- `_measure_content(self) -> (w, h)` — вернуть желаемый размер.
+- `_subscribe_content(self)` — подписаться на изменения контента,
+  вызывая `self._update_size`.
+- `_unsubscribe_content(self)` — отписаться.
+
+Пример: см. `StyledDropdown._measure_content` в `ui/widgets/styled_dropdown.py`.

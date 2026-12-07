@@ -11,6 +11,9 @@
   "sokoban.popup.btn.next": "Next Level",
   "sokoban.popup.btn.ok": "Got it",
   "sokoban.popup.rules.title": "Sokoban Rules",
-  "sokoban.popup.rules.body": "Move the worker with Arrow keys, WASD, or swipes to push all boxes onto the target spots. You can only push one box at a time. Press Z or Undo to revert your last move."
+  "sokoban.popup.rules.body": "Move the worker with Arrow keys, WASD, or swipes to push all boxes onto the target spots. You can only push one box at a time. Press Z or Undo to revert your last move.",
+  "sokoban.status.deadlock": "Level {level}: box stuck! Undo or restart.",
+  "sokoban.popup.deadlock.title": "No Moves Left!",
+  "sokoban.popup.deadlock.body": "A box is stuck and can no longer be moved (Moves: {moves}).\nUndo your last move or restart Level {level}."
 
 }

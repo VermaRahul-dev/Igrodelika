@@ -7,28 +7,24 @@ from game_engine.protocols import WorldEvent
 from game_engine.world import WorldCommand
 from game_engine.worlds.tile.tile_object import TileGameObject
 from game_engine.worlds.tile.tile_world import TileWorld
-from model.sokoban_core import SokobanCore
+from draft.sokoban.model.sokoban_core import (
+    ICON_BOX,
+    ICON_BOX_ON_TARGET,
+    ICON_EMPTY,
+    ICON_TARGET,
+    TILE_FLOOR,
+    TILE_TARGET_FLOOR,
+    TILE_WALL,
+    SokobanCore,
+)
 
-TILE_FLOOR = 0
-TILE_WALL = 1
-TILE_TARGET_FLOOR = 2
-
-ICON_EMPTY = 0
-ICON_TARGET = 1
-ICON_BOX = 2
-ICON_BOX_ON_TARGET = 3
-
+# Углы поворота в Kivy Rotate (если спрайт нарисован головой вверх)
 DIR_TO_ANGLE: dict[tuple[int, int], float] = {
-    (0, 1): 0.0,
-    (-1, 0): 90.0,
-    (0, -1): 180.0,
-    (1, 0): 270.0,
+    (-1, 0): 0.0,    # вверх
+    (0, -1): 90.0,   # влево
+    (1, 0): 180.0,   # вниз
+    (0, 1): 270.0,   # вправо
 }
-
-
-# ------------------------------------------------------------------ #
-#  Команды (ViewModel -> World)
-# ------------------------------------------------------------------ #
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,11 +48,6 @@ class SelectLevelCommand(WorldCommand):
     level_index: int = 0
 
 
-# ------------------------------------------------------------------ #
-#  События (World -> ViewModel)
-# ------------------------------------------------------------------ #
-
-
 @dataclass(frozen=True, slots=True)
 class SokobanStateChangedEvent(WorldEvent):
     level_index: int = 0
@@ -75,129 +66,167 @@ class SokobanLevelWinEvent(WorldEvent):
     has_next: bool = False
 
 
-# ------------------------------------------------------------------ #
-#  Игровой мир Сокобана (мультикарты по уровням)
-# ------------------------------------------------------------------ #
+@dataclass(frozen=True, slots=True)
+class SokobanLevelDeadlockEvent(WorldEvent):
+    level_index: int = 0
+    moves: int = 0
+    pushes: int = 0
+    can_undo: bool = False
 
 
 class SokobanWorld(TileWorld):
-    """Мир Сокобана, где каждый уровень хранится как отдельная TileMap в self.maps."""
+    """Мир Сокобана на базе декларативного бандла sokoban.world."""
 
-    def __init__(self, tileset_spec: dict[str, Any] | None = None) -> None:
+    def __init__(self, worlds_bundle: dict[str, dict[str, Any]], tileset_name: str = 'sokoban_dark') -> None:
+        super().__init__(team_count=1, selection_enabled=False)
         self.core = SokobanCore()
-        self._init_tileset = tileset_spec
+        self._worlds = worlds_bundle
+        self.level_ids: list[str] = list(worlds_bundle.keys())
+        self.level_index: int = 0
+        self._tileset_name: str = tileset_name
         self._fx_seq: int = 0
-        self.player_obj: TileGameObject | None = None
+        self._queued_dir: tuple[int, int] | None = None
 
-        super().__init__(
-            team_count=1,
-            selection_enabled=False,
-            auto_initialize=True,
-        )
+        self.load_level(0)
 
-    def first_build_map(self) -> None:
-        # Создаём отдельную TileMap для каждого уровня заранее
-        for idx, raw in enumerate(self.core.levels):
-            rows = len(raw)
-            cols = max(len(line) for line in raw)
-            tmap = self.build_map(
-                f'level_{idx}',
-                rows=rows,
-                cols=cols,
-                fog_enabled=False,
-                hazards_enabled=False,
-                default_move_cost=None,
-                set_active=(idx == 0),
-            )
-            tmap.add_visual_layer('board', z_index=0, default=TILE_FLOOR)
-            tmap.add_visual_layer('icons', z_index=1, default=ICON_EMPTY)
+    @property
+    def level_count(self) -> int:
+        return len(self.level_ids)
 
-        if self._init_tileset is not None:
-            self.apply_tileset_spec(self._init_tileset)
+    @property
+    def has_next_level(self) -> bool:
+        return self.level_index + 1 < len(self.level_ids)
 
-    def first_spawn(self) -> None:
-        self._activate_current_level_map()
-        self._spawn_player()
-        self._sync_level()
+    @property
+    def player_obj(self) -> TileGameObject | None:
+        ent = self.entities.get('worker')
+        return ent if isinstance(ent, TileGameObject) else None
+
+    def load_level(self, index: int) -> None:
+        if not self.level_ids:
+            return
+
+        self._queued_dir = None
+        self.level_index = max(0, min(len(self.level_ids) - 1, index))
+        manifest = self._worlds[self.level_ids[self.level_index]]
+        self.build(manifest, default_tileset=self._tileset_name)
+
+        worker = self.player_obj
+        start_pos = (int(round(worker.row)), int(round(worker.col))) if worker else (1, 1)
+        self.core.load_from_map(self.map, start_pos)
+        self._sync_level('reset')
         self._emit_state('reset')
 
-    def apply_tileset_spec(self, spec: dict[str, Any]) -> None:
-        self._init_tileset = spec
-        ts_cfg = spec.get('tileset', spec)
-        for tmap in self.maps.values():
-            for layer_name, raw_tiles in ts_cfg.get('layers', {}).items():
-                if layer_name in tmap.visual_layers and isinstance(raw_tiles, dict):
-                    tiles = {int(tid): val for tid, val in raw_tiles.items()}
-                    tmap.set_layer_tileset(layer_name, tiles)
+    def restart_level(self) -> None:
+        """Мягкий перезапуск уровня без пересоздания TileMap."""
+        self._queued_dir = None
+        level_id = self.level_ids[self.level_index]
+        manifest = self._worlds[level_id]
+        cfg = manifest.get('world', manifest)
+
+        self.clear(maps=False, entities=True, clear_layers=('board', 'icons'))
+        for layer_name in ('board', 'icons'):
+            grid = cfg.get('layers', {}).get(layer_name, {}).get('grid')
+            if grid is not None:
+                self.map.visual_layers[layer_name].data[:] = grid
+
+        self.spawn(cfg.get('spawn') or cfg.get('objects'))
+        worker = self.player_obj
+        start_pos = (int(round(worker.row)), int(round(worker.col))) if worker else (1, 1)
+        self.core.load_from_map(self.map, start_pos)
+        self._sync_level('reset')
+        self._emit_state('reset')
+
+    def set_tileset(self, tileset_name: str) -> None:
+        self._tileset_name = tileset_name
+        if self.map is not None:
+            self.map.set_tileset(tileset_name)
+
 
     def handle_command(self, command: WorldCommand) -> None:
         if isinstance(command, MovePlayerCommand):
+            worker = self.player_obj
+            # Если рабочий ещё едет в целевую клетку — ставим следующий шаг в очередь
+            if worker is not None and worker.is_moving:
+                self._queued_dir = (command.dr, command.dc)
+                return
+
+            prev_pushes = self.core.pushes
             res = self.core.move(command.dr, command.dc)
-            if res != 'blocked':
-                self._sync_level()
-                self._emit_state(res)
-                if res == 'win':
-                    self._spawn_win_fx()
-                    self.emit_event(
-                        SokobanLevelWinEvent(
-                            level_index=self.core.level_index,
-                            moves=self.core.moves,
-                            pushes=self.core.pushes,
-                            has_next=self.core.has_next_level,
-                        )
+            if res == 'blocked':
+                self._queued_dir = None
+                if worker is not None:
+                    worker.facing_mode = 'none'
+                    worker.angle = DIR_TO_ANGLE.get(self.core.player_dir, worker.angle)
+                return
+
+            did_push = self.core.pushes > prev_pushes
+            self._sync_level(res, did_push=did_push)
+            self._emit_state(res)
+
+            if res == 'win':
+                self._queued_dir = None
+                self._spawn_win_fx()
+                self.emit_event(
+                    SokobanLevelWinEvent(
+                        level_index=self.level_index,
+                        moves=self.core.moves,
+                        pushes=self.core.pushes,
+                        has_next=self.has_next_level,
                     )
+                )
+            elif res == 'deadlock':
+                self._queued_dir = None
+                self.emit_event(
+                    SokobanLevelDeadlockEvent(
+                        level_index=self.level_index,
+                        moves=self.core.moves,
+                        pushes=self.core.pushes,
+                        can_undo=self.core.can_undo,
+                    )
+                )
         elif isinstance(command, UndoMoveCommand):
+            self._queued_dir = None
             if self.core.undo():
-                self._sync_level()
+                self._sync_level('undo')
                 self._emit_state('undo')
         elif isinstance(command, RestartLevelCommand):
-            self.core.reset_level()
-            self.reset_world(clear_layers=('board', 'icons'))
+            self.restart_level()
         elif isinstance(command, SelectLevelCommand):
-            self.core.load_level(command.level_index)
-            self.reset_world(clear_layers=('board', 'icons'))
+            self.load_level(command.level_index)
 
-    # ------------------------------------------------------------------ #
-    #  Внутренние методы работы с мультикартами и синхронизации
-    # ------------------------------------------------------------------ #
+    def _on_worker_arrive(self, worker: TileGameObject) -> None:
+        self._set_worker_state(worker, 'idle')
+        if self._queued_dir is not None and not self.core.level_completed:
+            dr, dc = self._queued_dir
+            self._queued_dir = None
+            self.handle_command(MovePlayerCommand(dr, dc))
 
-    def _activate_current_level_map(self) -> None:
-        map_id = f'level_{self.core.level_index}'
-        if map_id in self.maps:
-            self.set_active_map(map_id)
-
-    def _spawn_player(self) -> None:
-        r, c = self.core.player_pos
-        self.player_obj = TileGameObject(
-            entity_id='worker',
-            kind='worker',
-            row=float(r),
-            col=float(c),
-            scale=0.82,
-            show_route=False,
-            tint_color=(0.20, 0.78, 0.95, 1.0),
-            assets={'default': 'mdi:account-hard-hat'},
-        )
-        self.spawn(self.player_obj)
+    def _set_worker_state(self, worker: TileGameObject, desired: str) -> None:
+        if desired in worker.assets:
+            worker.state = desired
+        elif 'default' in worker.assets:
+            worker.state = 'default'
 
     def _spawn_win_fx(self) -> None:
         for r, c in self.core.targets:
             self._fx_seq += 1
-            boom = TileGameObject(
-                entity_id=f'soko_fx_{self._fx_seq}',
-                kind='explosion',
-                is_effect=True,
-                row=float(r),
-                col=float(c),
-                scale=1.3,
-                assets={'boom': 'explosion'},
-                initial_state='boom',
+            self.add_entity(
+                TileGameObject(
+                    entity_id=f'soko_fx_{self._fx_seq}',
+                    kind='explosion',
+                    is_effect=True,
+                    row=float(r),
+                    col=float(c),
+                    scale=1.3,
+                    assets={'boom': 'explosion'},
+                    initial_state='boom',
+                )
             )
-            self.spawn(boom)
 
-    def _sync_level(self) -> None:
-        self.map.clear_layer('board')
-        self.map.clear_layer('icons')
+    def _sync_level(self, step_event: str = '', *, did_push: bool = False) -> None:
+        self.map.clear_layer('board', TILE_FLOOR)
+        self.map.clear_layer('icons', ICON_EMPTY)
 
         for r in range(self.core.rows):
             for c in range(self.core.cols):
@@ -212,17 +241,32 @@ class SokobanWorld(TileWorld):
             icon_id = ICON_BOX_ON_TARGET if (r, c) in self.core.targets else ICON_BOX
             self.map.set_tile('icons', r, c, icon_id)
 
-        if self.player_obj is not None:
+        worker = self.player_obj
+        if worker is not None:
+            worker.facing_mode = 'none'
+            worker.auto_replan = False
+            worker.use_terrain_cost = False
+            worker.flip_x = False
+            worker.speed = 6.5
+            worker.angle = DIR_TO_ANGLE.get(self.core.player_dir, 0.0)
+
             pr, pc = self.core.player_pos
-            self.player_obj.row = float(pr)
-            self.player_obj.col = float(pc)
-            self.player_obj.angle = DIR_TO_ANGLE.get(self.core.player_dir, 0.0)
+            if step_event in ('', 'reset', 'undo'):
+                worker.teleport(pr, pc, self)
+                self._set_worker_state(worker, 'idle')
+            else:
+                self._set_worker_state(worker, 'push' if did_push else 'idle')
+                worker.move_along(
+                    [(pr, pc)],
+                    on_arrive=self._on_worker_arrive,
+                    goal_cell=(pr, pc),
+                )
 
     def _emit_state(self, step_event: str) -> None:
         self.emit_event(
             SokobanStateChangedEvent(
-                level_index=self.core.level_index,
-                level_count=self.core.level_count,
+                level_index=self.level_index,
+                level_count=self.level_count,
                 moves=self.core.moves,
                 pushes=self.core.pushes,
                 can_undo=self.core.can_undo,
