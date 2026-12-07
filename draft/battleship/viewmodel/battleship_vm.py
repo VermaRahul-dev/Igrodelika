@@ -8,7 +8,7 @@ from kivy.event import EventDispatcher
 from kivy.properties import BooleanProperty, DictProperty, StringProperty
 
 from asset_kit.asset_cache import CacheScope
-from asset_kit.asset_manager import AssetManager
+from asset_kit.manager.asset_manager import AssetManager
 from model.battleship_core import BattleshipCore
 from model.battleship_world import BattleshipBoardWorld
 

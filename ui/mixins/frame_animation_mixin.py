@@ -13,7 +13,7 @@ from kivy.properties import (
 )
 
 
-from asset_kit.asset_manager import AssetManager
+from asset_kit.manager.asset_manager import AssetManager
 from bootstrap import get_assets
 
 

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from kivy.properties import BooleanProperty, DictProperty, NumericProperty
 
-from asset_kit.asset_manager import AssetManager
+from asset_kit.manager.asset_manager import AssetManager
 
 class LocalizationMixin:
     """

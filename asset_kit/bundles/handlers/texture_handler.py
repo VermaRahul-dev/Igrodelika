@@ -3,8 +3,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from ..bundle_context import BundleContext
-from ..types.texture import Texture
+from ..context import BundleContext
+from ...types.texture import Texture
 
 
 class TextureSectionHandler:

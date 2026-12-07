@@ -6,7 +6,7 @@ from kivy.clock import Clock
 from kivy.event import EventDispatcher
 from kivy.properties import DictProperty, NumericProperty, StringProperty
 
-from asset_kit.asset_manager import AssetManager
+from asset_kit.manager.asset_manager import AssetManager
 from app_games.pacman.model.pacman_world import (
     PacmanExplosionEvent,
     PacmanGameOverEvent,

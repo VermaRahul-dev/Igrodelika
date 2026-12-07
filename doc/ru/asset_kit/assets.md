@@ -19,7 +19,13 @@ project_root/
     ├── fonts/         # Шрифты (.ttf, .otf)
     ├── lang/          # Файлы текстов и переводов (.json, .lang, .txt)
     ├── levels/        # Уровни и карты (.json, .lvl, .map, .txt)
-    ├── animations/    # Анимации (.anim, .json, .txt)
+    ├── tilesets/      # Правила и таблицы тайлов (.tileset, .json, .txt)
+    ├── tilemaps/      # Отдельные тайловые карты (.tilemap, .json, .txt)
+    ├── worlds/        # Декларативные миры (.world, .json, .txt)
+    ├── animations/    # 2D-анимации (.anim, .json, .txt)
+    ├── models/        # 3D-модели (.obj, .glb)
+    ├── animations3d/  # 3D-скелетные анимации (.glb)
+    ├── shaders/       # Шейдеры (.shader, .vert, .frag, .glsl)
     ├── themes/        # Визуальные темы и палитры (.theme, .json, .txt)
     ├── styles/        # Стили отдельных виджетов (.style, .json, .txt)
     └── menus/         # Описания экранов и верстка меню (.menu, .json, .txt)
@@ -44,7 +50,7 @@ assets/
 ### Как это работает в коде
 
 ```python
-from asset_resolver import AssetPathResolver
+from asset_kit import AssetPathResolver
 
 # Инициализируем резолвер с русским языком
 resolver = AssetPathResolver(lang='ru')
@@ -95,10 +101,10 @@ path = resolver.resolve('textures', 'play_button')
 ### Пример подключения мода или локального пака уровня
 
 ```python
-# Подключаем папку с модом — она встанет ПЕРЕД стандартной assets/
+# Подключаем папку с модом — она встанет ПЕРЕД стандартным корнем проекта
 resolver.prepend_paths('mods/winter_theme')
 
-# Если в mods/winter_theme/textures/ru/play_button.png есть файл — возьмётся он.
+# Если в mods/winter_theme/assets/textures/ru/play_button.png есть файл — возьмётся он.
 # Если нет — поиск продолжится в стандартной папке assets/.
 path = resolver.resolve('textures', 'play_button')
 ```
@@ -119,7 +125,13 @@ path = resolver.resolve('textures', 'play_button')
 | `fonts` | `.ttf`, `.otf` |
 | `lang` | `.json`, `.lang`, `.txt` |
 | `levels` | `.json`, `.lvl`, `.map`, `.txt` |
+| `tilesets` | `.tileset`, `.json`, `.txt` |
+| `tilemaps` | `.tilemap`, `.json`, `.txt` |
+| `worlds` | `.world`, `.json`, `.txt` |
 | `animations` | `.anim`, `.json`, `.txt` |
+| `models` | `.obj`, `.glb` |
+| `animations3d` | `.glb` |
+| `shaders` | `.shader`, `.vert`, `.frag`, `.glsl` |
 | `themes` | `.theme`, `.json`, `.txt` |
 | `styles` | `.style`, `.json`, `.txt` |
 | `menus` | `.menu`, `.json`, `.txt` |

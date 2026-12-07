@@ -7,7 +7,7 @@ from kivy.event import EventDispatcher
 from kivy.properties import BooleanProperty, DictProperty, NumericProperty, StringProperty
 
 from asset_kit.asset_cache import CacheScope
-from asset_kit.asset_manager import AssetManager
+from asset_kit.manager.asset_manager import AssetManager
 from model.sokoban_world import (
     MovePlayerCommand,
     RestartLevelCommand,

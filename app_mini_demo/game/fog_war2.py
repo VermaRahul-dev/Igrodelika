@@ -14,7 +14,7 @@ from kivy.metrics import dp
 
 from game_engine.worlds import TileGameObject, TileMap
 from ui import Theme, UI, StyledBoxLayout, StyledLabel, StyledSlider
-from asset_kit.asset_manager import AssetManager
+from asset_kit.manager.asset_manager import AssetManager
 from ui.game.tilemap.old.styled_game_map import StyledGameMap
 from ui.game.tilemap.old.tile_map_adapter import TileMapAdapter
 from ui.widgets.styled_tool_bar import StyledToolBar

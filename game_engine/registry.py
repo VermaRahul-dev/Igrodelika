@@ -25,7 +25,14 @@ class EntityRegistry:
         return self._by_id.get(entity_id)
 
     @staticmethod
-    def _resolve_cells(entity: Any) -> tuple[tuple[int, int], ...]:
+    def _matches_map(obj: Any, map_name: str | None) -> bool:
+        if not map_name:
+            return True
+        obj_map = getattr(obj, 'map_name', '')
+        return not obj_map or obj_map == map_name
+
+    @staticmethod
+    def _resolve_cells(entity:Any) -> tuple[tuple[int, int], ...]:
         """Extract all grid cells occupied by ``entity`` (supports multi-cell footprints)."""
         occupied = getattr(entity, 'occupied_cells', None)
         if occupied:
@@ -78,9 +85,12 @@ class EntityRegistry:
                 self._tracked_cells[eid] = new_cells
                 self._insert_into_cells(entity, new_cells)
 
-    def at_cell(self, row: int, col: int) -> list[Any]:
+    def at_cell(self, row: int, col: int, *, map_name: str | None = None) -> list[Any]:
         """Return a shallow list of entities occupying ``(row, col)``."""
-        return list(self._cell_index.get((row, col), ()))
+        bucket = self._cell_index.get((row, col), ())
+        if not map_name:
+            return list(bucket)
+        return [obj for obj in bucket if self._matches_map(obj, map_name)]
 
     def is_cell_blocked(
         self,
@@ -89,10 +99,13 @@ class EntityRegistry:
         *,
         domain: str | None = None,
         ignore_entity_id: str | None = None,
+        map_name: str | None = None,
     ) -> bool:
         """Return ``True`` if a blocking entity occupies ``(row, col)`` in ``domain``."""
         for obj in self._cell_index.get((row, col), ()):
             if obj.entity_id == ignore_entity_id:
+                continue
+            if not self._matches_map(obj, map_name):
                 continue
             if not getattr(obj, 'is_blocking', False):
                 continue
@@ -107,6 +120,8 @@ class EntityRegistry:
         c_min: int,
         r_max: int,
         c_max: int,
+        *,
+        map_name: str | None = None,
     ) -> list[Any]:
         """Return unique entities within the inclusive grid rectangle for frustum culling."""
         seen: set[str] = set()
@@ -117,6 +132,8 @@ class EntityRegistry:
                 if not bucket:
                     continue
                 for obj in bucket:
+                    if not self._matches_map(obj, map_name):
+                        continue
                     eid = obj.entity_id
                     if eid not in seen:
                         seen.add(eid)

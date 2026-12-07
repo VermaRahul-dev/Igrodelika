@@ -1,27 +1,29 @@
 # AssetPathResolver — Документация
 
-`AssetPathResolver` отвечает за поиск и разрешение путей к игровым и UI-ассетам с учетом локализации, параметров экрана/плотности пикселей, приоритетов директорий и сборки через PyInstaller.
+`AssetPathResolver` отвечает за поиск и разрешение путей к игровым, 3D- и UI-ассетам с учетом локализации, параметров экрана/плотности пикселей, приоритетов директорий и сборки через PyInstaller.
 
 ---
 
 ## 1. Быстрый старт
 
-    from your_module import AssetPathResolver
+```python
+from asset_kit import AssetPathResolver
 
-    # Использование глобального экземпляра (Singleton)
-    resolver = AssetPathResolver.default()
-    resolver.lang = 'ru'
-    resolver.screen = 'large'
-    resolver.density = 'hdpi'
+# Использование глобального экземпляра (Singleton)
+resolver = AssetPathResolver.default()
+resolver.lang = 'ru'
+resolver.screen = 'large'
+resolver.density = 'hdpi'
 
-    # Поиск файла (выбросит FileNotFoundError, если файл не найден)
-    bg_path = resolver.resolve('textures', 'background')
+# Поиск файла (выбросит FileNotFoundError, если файл не найден)
+bg_path = resolver.resolve('textures', 'background')
 
-    # Безопасный поиск (вернет None, если файл не найден)
-    icon_path = resolver.find('icons', 'settings')
+# Безопасный поиск (вернет None, если файл не найден)
+icon_path = resolver.find('icons', 'settings')
 
-    # Получить список всех доступных имен (stem) для категории
-    all_levels = resolver.list_assets('levels')
+# Получить список всех доступных имен (stem) для категории
+all_levels = resolver.list_assets('levels')
+```
 
 ---
 
@@ -38,6 +40,12 @@
 | `sfx` | `.wav`, `.ogg`, `.mp3` | Нет |
 | `animations` | `.anim`, `.json`, `.txt` | Нет |
 | `levels` | `.json`, `.lvl`, `.map`, `.txt` | Нет |
+| `tilesets` | `.tileset`, `.json`, `.txt` | Нет |
+| `tilemaps` | `.tilemap`, `.json`, `.txt` | Нет |
+| `worlds` | `.world`, `.json`, `.txt` | Нет |
+| `models` | `.obj`, `.glb` | Нет |
+| `animations3d` | `.glb` | Нет |
+| `shaders` | `.shader`, `.vert`, `.frag`, `.glsl` | Нет |
 | `lang` | `.json`, `.lang`, `.txt` | Нет |
 | `themes` | `.theme`, `.json`, `.txt` | Нет |
 | `styles` | `.style`, `.json`, `.txt` | Нет |
@@ -78,22 +86,30 @@
 
 ### Локальные ассеты для отдельной сцены или демки
 
-    # Папка demo_dir/assets/... получит высший приоритет
-    resolver.prepend_paths(Path(__file__).parent)
+```python
+# Папка demo_dir/assets/... получит высший приоритет
+resolver.prepend_paths(Path(__file__).parent)
+```
 
 ### Смена языка или DPI на лету
 Переиндексация при смене параметров не требуется:
 
-    resolver.lang = 'en'
-    voice_en = resolver.resolve('sfx', 'voice')  # Найдет assets/sfx/en/voice.wav или assets/sfx/voice.wav
+```python
+resolver.lang = 'en'
+voice_en = resolver.resolve('sfx', 'voice')  # Найдет assets/sfx/en/voice.wav или assets/sfx/voice.wav
+```
 
 ### Получение пути для сохранения пользовательских данных
 В собранной игре автоматически вернет путь рядом с `.exe` (а не во временную папку PyInstaller):
 
-    save_file = resolver.resolve_save_path('levels', 'custom_tutorial_1', fmt='json')
+```python
+save_file = resolver.resolve_save_path('levels', 'custom_tutorial_1', fmt='json')
+```
 
 ### Горячая перезагрузка кэша директорий
-Резолвер кэширует содержимое просканированных папок в памяти (`os.scandir`). Если пользователь добавил новые файлы в папку во время работы программы, сбросьте кэш:
+Резолвер кэширует содержимое просканированных папок в памяти (`os.scandir`) и не делает повторных обращений к диску при `resolve()`. Если пользователь добавил, удалил или переместил файлы во время работы программы, сбросьте кэш:
 
-    resolver.invalidate_cache()
-    updated_levels = resolver.list_assets('levels')
+```python
+resolver.invalidate_cache()
+updated_levels = resolver.list_assets('levels')
+```

@@ -4,20 +4,19 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from .asset_cache import CacheScope
-from .bundle_context import BundleContext, BundleSectionHandler
+from ..asset_cache import CacheScope
+from ..io.asset_io import AssetIO
+from ..types.texture import Texture
+from .context import BundleContext, BundleSectionHandler
 from .handlers import (
     AnimationSectionHandler,
     MapSectionHandler,
+    ModelSectionHandler,
+    ShaderSectionHandler,
     TextureSectionHandler,
     TilesetSectionHandler,
-    ModelSectionHandler,
     WorldSectionHandler,
-    ShaderSectionHandler,
-    
 )
-from .io.asset_io import AssetIO
-from .types.texture import Texture
 
 
 class BundleLoader:
@@ -32,8 +31,14 @@ class BundleLoader:
         'tilesets',
         'tilemaps',
         'models',
-        'worlds'
+        'worlds',
     )
+
+    DEFAULT_SUFFIX_BY_KIND: dict[str, str] = {
+        'models': '.model',
+        'worlds': '.world',
+        'shaders': '.shader',
+    }
 
     def __init__(
         self,
@@ -44,15 +49,19 @@ class BundleLoader:
         self._handlers: list[BundleSectionHandler] = []
         self._loaded_manifests: dict[str, tuple[dict[str, Any], Path]] = {}
 
-        default_handlers = handlers if handlers is not None else [
-            TextureSectionHandler(),
-            ShaderSectionHandler(),
-            AnimationSectionHandler(),
-            TilesetSectionHandler(),
-            MapSectionHandler(),
-            ModelSectionHandler(),
-            WorldSectionHandler(),
-        ]
+        default_handlers = (
+            handlers
+            if handlers is not None
+            else [
+                TextureSectionHandler(),
+                ShaderSectionHandler(),
+                AnimationSectionHandler(),
+                TilesetSectionHandler(),
+                MapSectionHandler(),
+                ModelSectionHandler(),
+                WorldSectionHandler(),
+            ]
+        )
         for h in default_handlers:
             self.register_handler(h)
 
@@ -98,11 +107,13 @@ class BundleLoader:
             resolve_texture=self._make_resolver(parsed, cache),
         )
 
-        if any(k in raw for k in ('rows', 'cols', 'layers', 'tileset')) and 'world' not in raw and 'worlds' not in raw:
-            raw = {'world': raw}
+        for handler in self._handlers:
+            norm_fn = getattr(handler, 'normalize_root', None)
+            if callable(norm_fn):
+                raw = norm_fn(raw)
 
-        if ('mesh' in raw or 'animations3d' in raw) and 'model' not in raw and 'models' not in raw:
-            raw = {'model': raw}
+        if isinstance(raw.get('shared'), dict):
+            ctx.extra['__root_shared__'] = raw['shared']
 
         for handler in self._handlers:
             target_kind = getattr(handler, 'kind', '')
@@ -116,12 +127,12 @@ class BundleLoader:
                 if target_kind:
                     parsed.setdefault(target_kind, {}).update(result)
                 else:
-                    # Fallback if a custom handler returns nested {kind: {name: val}}
                     for k, v in result.items():
                         if isinstance(v, dict):
                             parsed.setdefault(k, {}).update(v)
 
         return parsed
+
 
     @staticmethod
     def _make_resolver(
@@ -154,26 +165,15 @@ class BundleLoader:
         if self.io.resolver is None:
             raise RuntimeError('AssetPathResolver is required when loading bundle by str name.')
 
+        has_suffix = bool(Path(target).suffix)
         for kind in self.DEFAULT_MANIFEST_KINDS:
-            # lookup = (
-            #     f'{target}.model'
-            #     if (kind == 'models' and not Path(target).suffix)
-            #     else target
-            # )
-            if kind == 'models' and not Path(target).suffix:
-                lookup = f'{target}.model'
-            elif kind == 'worlds' and not Path(target).suffix:
-                lookup = f'{target}.world'
-            elif kind == 'shaders' and not Path(target).suffix:
-                lookup = f'{target}.shader'
-            else:
-                lookup = target
+            suffix = self.DEFAULT_SUFFIX_BY_KIND.get(kind, '') if not has_suffix else ''
+            lookup = f'{target}{suffix}'
             path = self.io.resolver.find(kind, lookup)
             if path is not None:
                 return self.io.load_dict(path)
 
         raise FileNotFoundError(f'Asset bundle {target!r} not found.')
-
 
 
 __all__ = [

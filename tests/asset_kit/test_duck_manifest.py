@@ -11,7 +11,7 @@ import struct
 import zlib
 import pytest
 
-from asset_kit.asset_manager import AssetManager
+from asset_kit.manager.asset_manager import AssetManager
 from asset_kit.io.asset_io import AssetIO
 from asset_kit.io.backends import TextureBackend
 from asset_kit.localization import LocalizationStore

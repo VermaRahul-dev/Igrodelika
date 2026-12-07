@@ -17,7 +17,7 @@ from kivy.properties import (
 from kivy.uix.widget import Widget
 
 from ...mixins.auto_size_mixin import AutoSizeMixin
-from asset_kit.asset_manager import AssetManager
+from asset_kit.manager.asset_manager import AssetManager
 
 
 

@@ -51,11 +51,43 @@ class TileWorld(TileNavigationMixin, TileSelectionMixin, World):
     # ------------------------------------------------------------------ #
 
     def _build_environment(self, cfg: dict[str, Any]) -> None:
-        """Build TileMap, visual layers, tilesets, and initial cell matrices from ``cfg``."""
+        """Build one or multiple TileMaps, visual layers, and tilesets from ``cfg``."""
         if not cfg:
             return
 
+        maps_bucket = cfg.get('maps')
+        if isinstance(maps_bucket, dict) and maps_bucket:
+            first_map_id: str | None = None
+            collected_objects: list[Any] = list(cfg.get('objects') or [])
+
+            for m_key, m_cfg in maps_bucket.items():
+                if not isinstance(m_cfg, dict):
+                    continue
+                mid = str(m_key)
+                if first_map_id is None:
+                    first_map_id = mid
+                self._build_single_map(mid, m_cfg)
+
+                for obj in m_cfg.get('objects') or ():
+                    if isinstance(obj, dict):
+                        obj_copy = dict(obj)
+                        obj_copy.setdefault('map', mid)
+                        collected_objects.append(obj_copy)
+
+            if collected_objects:
+                cfg['objects'] = collected_objects
+
+            target_active = str(cfg.get('active_map') or first_map_id or 'default')
+            if target_active in self.maps:
+                self.set_active_map(target_active)
+            return
+
         map_id = str(cfg.get('id') or cfg.get('name') or 'default')
+        self._build_single_map(map_id, cfg)
+        self.set_active_map(map_id)
+
+    def _build_single_map(self, map_id: str, cfg: dict[str, Any]) -> TileMap:
+        """Build and populate a single TileMap instance from a normalized map spec."""
         rows = int(cfg.get('rows', 10))
         cols = int(cfg.get('cols', 10))
         fog_enabled = bool(cfg.get('fog_enabled', False))
@@ -96,6 +128,7 @@ class TileWorld(TileNavigationMixin, TileSelectionMixin, World):
                     blocks_move=bool(lcfg.get('blocks_move', False)),
                     blocks_vision=bool(lcfg.get('blocks_vision', False)),
                     move_costs=lcfg.get('move_costs'),
+                    domain=str(lcfg.get('domain', 'ground')),
                 )
 
                 grid = lcfg.get('grid') if 'grid' in lcfg else lcfg.get('data')
@@ -127,7 +160,10 @@ class TileWorld(TileNavigationMixin, TileSelectionMixin, World):
                             {int(tid): val for tid, val in layer_tiles.items()},
                         )
 
-        self.set_active_map(map_id)
+        return tmap
+
+
+    
 
     def _create_entity_from_spec(self, spec: dict[str, Any], index: int) -> TileGameObject:
         """Instantiate a ``TileGameObject`` from a manifest object entry."""
@@ -164,6 +200,7 @@ class TileWorld(TileNavigationMixin, TileSelectionMixin, World):
             row=row,
             col=col,
             layer=str(spec.get('layer', '')),
+            map_name=str(spec.get('map', '')),
             blocks_cell=bool(spec.get('blocks_cell', False)),
             vision_radius=int(spec.get('vision_radius', 0)),
             scale=float(spec.get('scale', 1.0)),
@@ -353,3 +390,7 @@ class TileWorld(TileNavigationMixin, TileSelectionMixin, World):
             self.remove_entity(eid)
 
         self._update_team_fog()
+
+    #-------------------------------------------------------------------------
+
+ 

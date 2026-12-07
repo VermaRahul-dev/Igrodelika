@@ -11,7 +11,7 @@ from kivy.core.window import Window
 from kivy.metrics import dp
 from kivy.uix.boxlayout import BoxLayout
 
-from asset_kit.asset_manager import AssetManager
+from asset_kit.manager.asset_manager import AssetManager
 from ui import *
 from ui.dialogs.styled_font_dialog import StyledFontDialog
 

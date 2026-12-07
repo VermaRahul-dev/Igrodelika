@@ -82,6 +82,7 @@ class TileGameObject:
         'kind',
         'entity_type',
         'layer',
+         'map_name',
         'team',
         'team_id',
         'movement_domain',
@@ -165,6 +166,7 @@ class TileGameObject:
         props: dict[str, Any] | None = None,
         assets: dict[str, Any] | Iterable[str] | None = None,
         layer: str | None = None,
+        map_name: str = '',
         overlay_layers: Iterable[Any] | None = None,
         initial_state: str = '',
         facing_mode: str = 'none',
@@ -205,7 +207,8 @@ class TileGameObject:
         self.team = str(team)
         self.team_id = int(team_id)
         self.layer: str = str(layer) if layer is not None else ''
-
+        self.map_name: str = str(map_name or '')
+        
         resolved_type = 'effect' if is_effect else str(entity_type).strip().lower()
         self.entity_type = resolved_type
         def_sel, def_grp, def_blk, def_z = _ENTITY_TYPE_DEFAULTS.get(

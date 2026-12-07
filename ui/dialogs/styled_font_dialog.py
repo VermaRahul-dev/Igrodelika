@@ -8,7 +8,7 @@ from kivy.metrics import dp
 from kivy.properties import BooleanProperty, StringProperty
 
 from asset_kit.asset_cache import CacheScope
-from asset_kit.asset_manager import AssetManager
+from asset_kit.manager.asset_manager import AssetManager
 from vfs import VfsNode
 
 from ..widgets.layouts import StyledBoxLayout

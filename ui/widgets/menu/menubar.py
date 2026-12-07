@@ -35,7 +35,7 @@ from kivy.uix.boxlayout import BoxLayout
 from ...mixins.styled_widget_mixin import StyledWidgetMixin
 from ..styled_button import StyledButton
 from .menu import StyledMenu
-from asset_kit.asset_manager import AssetManager
+from asset_kit.manager.asset_manager import AssetManager
 from asset_kit.menu_parser import MenuParser
 
 

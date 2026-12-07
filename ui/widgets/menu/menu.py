@@ -47,7 +47,7 @@ from ..layouts.styled_scroll_view import StyledScrollView
 from ..styled_divider import StyledDivider
 from ..styled_label import StyledLabel
 from .menu_item import StyledMenuItem
-from asset_kit.asset_manager import AssetManager
+from asset_kit.manager.asset_manager import AssetManager
 from asset_kit.menu_parser import MenuParser
 
 

@@ -3,8 +3,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from ..bundle_context import BundleContext
-from ..types.shader import ShaderAsset
+from ..context import BundleContext
+from ...types.shader import ShaderAsset
 
 
 class ShaderSectionHandler:

@@ -35,6 +35,7 @@
 
 ### Структура файлов пакета `game_engine` и `game_engine/worlds/tile`
 * `game_engine/world.py` — абстрактный базовый класс `World` (`build`, `clear`, `spawn`, `update`, шина событий и очередь команд).
+* `game_engine/registry.py` — `EntityRegistry` (пространственный индекс с поддержкой многоклеточных зданий и фильтрацией по `map_name`).
 * `game_engine/teams.py` — `TeamManager`, `TeamConfig`, дипломатия (`Relation.ALLY`, `ENEMY`, `NEUTRAL`).
 * `game_engine/selection.py` — `SelectionManager` (одиночное и групповое выделение).
 * `game_engine/hazards.py` — `HazardSystem` (векторное затухание яда, огня, дыма, кислоты и расчёт урона).
@@ -43,32 +44,32 @@
 * `game_engine/worlds/tile/layer/visual_layer.py` — `VisualLayer` (датакласс визуального слоя с `data`, `z_index`, `visible`, `tileset_version` и композицией с `LayerRule`).
 * `game_engine/worlds/tile/layer/layer_rule.py` — `LayerRule` (таблица тайлов `tileset`, предкомпиляция стоимостей и блокировки обзора).
 * `game_engine/worlds/tile/layer/map_layers.py` — `TileMapLayersMixin` (управление `VisualLayer`, `data_layers` и темами тайлсетов карты).
-* `game_engine/worlds/tile/map_navigation.py` — `TileNavigationMixin` (мульти-доменная проходимость, высоты/пандусы).
+* `game_engine/worlds/tile/map_navigation.py` — `TileMapNavigationMixin` (мульти-доменная проходимость, высоты/пандусы).
 * `game_engine/worlds/tile/map_fog.py` — `TileMapFogMixin` (командный туман войны с трассировкой лучей).
 * `game_engine/worlds/tile/tile_navigation_mixin.py` — `TileNavigationMixin` (поиск пути `query_path` / `find_path` и движение отрядов).
 * `game_engine/worlds/tile/tile_selection_mixin.py` — `TileSelectionMixin` (выделение точкой и рамкой).
 * `game_engine/worlds/tile/tile_object.py` — `TileGameObject` и `TilePhysicsGameObject`.
-* `game_engine/worlds/tile/registry.py` — `EntityRegistry` (пространственный индекс с поддержкой многоклеточных зданий).
 * `game_engine/worlds/tile/pathfinding/world_adapter.py` — `WorldGridView` и `WorldPathfinder`.
 
 ---
 
-## 2. Жизненный цикл и симуляция (`World` и `TileWorld`)
+## 2. Жизненный цикл, мульти-карты и симуляция (`World` и `TileWorld`)
 
-`TileWorld` наследует декларативный жизненный цикл базового `World` и добавляет управление одной или несколькими картами (`self.maps`, активная карта доступна через свойство `world.map`).
+`TileWorld` наследует декларативный жизненный цикл базового `World` и поддерживает как одиночную карту, так и несколько карт в одном мире (`self.maps`, например `'surface'` и `'dungeon'` или разные проекции одной местности). Активная карта доступна через свойство `world.map`.
 
 ### Основные методы `TileWorld`
 * `build(manifest: dict | None = None, **overrides)` — единая точка сборки мира:
   1. Вызывает `self.clear()` для полного сброса предыдущего состояния.
   2. Сливает `manifest` с `overrides` и сохраняет конфиг в `self.metadata`.
-  3. В `_build_environment(cfg)` создаёт карту через `TileMap.from_manifest(cfg)`, регистрирует её и активирует через `set_active_map(map_id)` (эмитит `MapChangedEvent`).
-  4. Вызывает `spawn(cfg.get('objects'))` — спавнит сущности из манифеста через `_create_entity_from_spec` либо вызывает `spawn_default()`.
+  3. В `_build_environment(cfg)` создаёт одну или несколько карт (`maps:`) через `_build_single_map`, регистрирует их и активирует стартовую карту (`active_map`) через `set_active_map(map_id)` (эмитит `MapChangedEvent`).
+  4. Вызывает `spawn(cfg.get('objects'))` — спавнит сущности из манифеста (включая развёрнутые из `object_types` + `spawn`) через `_create_entity_from_spec` либо вызывает `spawn_default()`.
+* `set_active_map(name: str)` / `get_map(name: str | None = None)` — переключение активной карты мира с публикацией `MapChangedEvent`. Сущности с `map_name == ''` (объявленные в корне мира) остаются общими для всех карт, а сущности с конкретным `map_name` (объявленные внутри `maps.<name>`) отображаются, выделяются и блокируют клетки только на своей карте.
 * `clear(*, maps=True, entities=True, clear_layers=(), queues=True, reset_time=True)` — полный сброс мира или быстрый рестарт партии на существующей карте (`maps=False, clear_layers=('board', 'icons')`).
 * `update(dt: float)` — продвигает время на `dt * time_scale` (если `paused == False`), исполняет команды (`handle_command`), вызывает `update_world(scaled_dt)` и рассылает события (`flush_events()`).
 * `add_entity(entity)` / `remove_entity(entity_id)` — регистрация и удаление объектов из мира и выделения.
 * `emit_event(event)` / `on(EventType, handler)` / `drain_events()` — шина событий кадра.
-* `select_at_point(row, col, team_id=...)` / `select_in_world_rect(...)` — выделение юнитов (отключается параметром `selection_enabled=False`).
-* `query_path(start, goal, domain='ground', ...)` / `find_path(...)` — поиск маршрута с учётом рельефа, домена движения и динамических препятствий.
+* `select_at_point(row, col, team_id=...)` / `select_in_world_rect(...)` — выделение юнитов на активной карте (отключается параметром `selection_enabled=False`).
+* `query_path(start, goal, domain='ground', ...)` / `find_path(...)` — поиск маршрута на активной карте с учётом рельефа, домена движения и динамических препятствий.
 
 ### Пример инициализации мира
 
@@ -87,7 +88,9 @@ world = TileWorld(
 
 # Сборка из загруженного .world-манифеста (или с переопределением параметров):
 world.build(world_manifest, fog_enabled=True)
-world.pathfinder = WorldPathfinder(world.map, world.entities, AStarPathfinder(diagonal=True))
+
+# Передаём сам объект `world`, чтобы WorldPathfinder автоматически отслеживал переключение карт:
+world.pathfinder = WorldPathfinder(world, world.entities, AStarPathfinder(diagonal=True))
 
 # В игровом цикле (60 FPS):
 world.update(1.0 / 60.0)
@@ -137,7 +140,7 @@ tmap.add_visual_layer(
 * **Домены движения (`move_cost_layers`)**: независимые матрицы стоимости для `'ground'`, `'naval'`, `'submarine'`, `'air'` (`tmap.add_movement_domain(...)`, `tmap.set_move_cost_rect(...)`).
 * **Высоты и пандусы**: слой `height` задаёт уровни возвышенностей (переход через обрыв запрещён без бита в `ramps`).
 * **Командный туман войны**: 3 состояния (`FOG_UNEXPLORED = 0`, `FOG_EXPLORED = 1`, `FOG_VISIBLE = 2`) с трассировкой лучей Брезенхэма по маске `vision_block` для всех сущностей с `vision_radius > 0`.
-
+  > **Примечание (TODO):** Фог разделён по командам (`tmap.fog_layers[team_id]`), но в текущей реализации пересчитывается только для активной карты `world.map`. Фоновый пересчёт тумана по всем картам `self.maps` с изоляцией источников обзора по `entity.map_name` вынесен в план доработки.
 
 ---
 
@@ -146,6 +149,7 @@ tmap.add_visual_layer(
 `TileGameObject` представляет любую сущность на карте: юнита, многоклеточное здание, предмет, декорацию или визуальный эффект.
 
 ### Ключевые возможности
+* **Привязка к карте (`map_name`):** пустая строка `''` делает объект общим для всех карт мира (например, герой при переключении представлений `normal` / `astral`), а имя конкретной карты (например, `'dungeon'`) ограничивает его видимость, выделение и коллизии этой картой.
 * **Реактивные характеристики (`props`):** словарь `_TrackedProps` автоматически устанавливает бит `DIRTY_VISUAL` при изменении любого ключа (`unit.props['hp'] = 80`), чтобы рендерер обновлял только изменившиеся объекты.
 * **Батчинг визуальных изменений (`_dirty_mask`):** битовые флаги `DIRTY_POS`, `DIRTY_TRANSFORM`, `DIRTY_ANIM`, `DIRTY_VISUAL` позволяют виду (`TileMapView`) перестраивать только затронутые инструкции холста.
 * **Режимы ориентации (`facing_mode`):**
@@ -288,7 +292,19 @@ boom = TileGameObject(
 world.add_entity(boom)
 ```
 
-### Рецепт Б: Групповой селект (`Box Selection`) и массовая застройка
+### Рецепт Б: Мульти-картовый мир (`surface` + `dungeon`) с `shared` и `object_types`
+```python
+# В .world-файле объявлены shared, object_types, maps (surface, dungeon) и spawn
+world.build(assets.load_world_bundle('chapter_1'))
+
+# Переключение героя в подземелье:
+hero = world.entities.get('main_hero')
+hero.map_name = 'dungeon'
+hero.set_cell(3, 5)
+world.set_active_map('dungeon')
+```
+
+### Рецепт В: Групповой селект (`Box Selection`) и массовая застройка
 ```python
 # 1. Выделение всех союзных юнитов игрока в рамке (r0..r1, c0..c1)
 selected_ids = world.select_in_world_rect(2.0, 2.0, 15.0, 15.0, team_id=1, additive=False)

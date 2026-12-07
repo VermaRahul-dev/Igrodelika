@@ -75,7 +75,6 @@ def test_cwd_and_prepend_paths_override_project_root(project_tree: Path, monkeyp
     resolver2.prepend_paths(demo_dir)
     assert resolver2.resolve('textures', 'bg') == local_tex
 
-
 def test_screen_and_density_qualifiers_cascade(project_tree: Path):
     base_dir = project_tree / 'assets' / 'textures'
     for sub in ('', 'hdpi', 'large', 'large-hdpi'):
@@ -88,14 +87,17 @@ def test_screen_and_density_qualifiers_cascade(project_tree: Path):
 
     # Удаляем large-hdpi -> должен сработать фолбэк на 'large'
     (base_dir / 'large-hdpi' / 'button.png').unlink()
+    resolver.invalidate_cache()
     assert resolver.resolve('textures', 'button') == base_dir / 'large' / 'button.png'
 
     # Удаляем large -> фолбэк на 'hdpi'
     (base_dir / 'large' / 'button.png').unlink()
+    resolver.invalidate_cache()
     assert resolver.resolve('textures', 'button') == base_dir / 'hdpi' / 'button.png'
 
     # Удаляем hdpi -> фолбэк на базовую папку
     (base_dir / 'hdpi' / 'button.png').unlink()
+    resolver.invalidate_cache()
     assert resolver.resolve('textures', 'button') == base_dir / 'button.png'
 
 
@@ -128,10 +130,12 @@ def test_localization_cascade_and_fallback(project_tree: Path):
 
     # Убираем ru_RU -> фолбэк на короткий код 'ru'
     f_ru_full.unlink()
+    resolver.invalidate_cache()
     assert resolver.resolve('lang', 'ui') == f_ru
 
     # Убираем ru -> фолбэк на базовый файл
     f_ru.unlink()
+    resolver.invalidate_cache()
     assert resolver.resolve('lang', 'ui') == f_default
 
 

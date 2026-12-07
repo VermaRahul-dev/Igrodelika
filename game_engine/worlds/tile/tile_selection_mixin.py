@@ -11,6 +11,11 @@ class TileSelectionMixin:
 
     selection: SelectionManager | None
     entities: Any
+    active_map_name: str
+
+    def _is_entity_on_active_map(self, obj: Any) -> bool:
+        obj_map = getattr(obj, 'map_name', '')
+        return not obj_map or obj_map == getattr(self, 'active_map_name', '')
 
     def select_at_point(
         self,
@@ -28,6 +33,8 @@ class TileSelectionMixin:
         candidates = self.entities.query_rect(cr - 1, cc - 1, cr + 1, cc + 1)
         for obj in reversed(candidates):
             if getattr(obj, 'is_effect', False) or getattr(obj, 'destroyed', False):
+                continue
+            if not self._is_entity_on_active_map(obj):
                 continue
             if not getattr(obj, 'selectable', True):
                 continue
@@ -55,8 +62,10 @@ class TileSelectionMixin:
         if self.selection is None:
             return list()
 
-        min_r, max_r = min(r0, r1), max(r0, r1)
-        min_c, max_c = min(c0, c1), max(c0, c1)
+        min_r = min(r0, r1)
+        max_r = max(r0, r1)
+        min_c = min(c0, c1)
+        max_c = max(c0, c1)
 
         candidates = self.entities.query_rect(
             int(min_r) - 1,
@@ -67,6 +76,8 @@ class TileSelectionMixin:
         matched_ids: list[str] = list()
         for obj in candidates:
             if getattr(obj, 'is_effect', False) or getattr(obj, 'destroyed', False):
+                continue
+            if not self._is_entity_on_active_map(obj):
                 continue
             if not getattr(obj, 'selectable', True):
                 continue
@@ -79,7 +90,7 @@ class TileSelectionMixin:
 
         self.selection.select_many(matched_ids, additive=additive)
         return matched_ids
-
+    
     def move_selected_to(
         self,
         target: tuple[int, int],
@@ -97,6 +108,8 @@ class TileSelectionMixin:
         for eid in self.selection.selected_ids:
             ent = self.entities.get(eid)
             if ent is None or getattr(ent, 'destroyed', False):
+                continue
+            if not self._is_entity_on_active_map(ent):
                 continue
             if team_id is not None and getattr(ent, 'team_id', 0) != team_id:
                 continue

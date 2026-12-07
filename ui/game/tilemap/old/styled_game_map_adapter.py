@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Callable, Iterable
 import weakref
 
 from kivy.uix.widget import Widget
-from asset_kit.asset_manager import AssetManager
+from asset_kit.manager.asset_manager import AssetManager
 
 from game_engine.worlds.tile_game_object import (
     DIRTY_ANIM,

@@ -13,7 +13,7 @@ from kivy.app import App
 from kivy.metrics import dp
 
 from vfs.local_file_engine import LocalFileEngine
-from asset_kit.asset_manager import AssetManager
+from asset_kit.manager.asset_manager import AssetManager
 from ui.dialogs import (
     StyledConfirmDialog,
     StyledDirDialog,

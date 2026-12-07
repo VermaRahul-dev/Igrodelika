@@ -8,7 +8,7 @@ from kivy.uix.boxlayout import BoxLayout
 
 from ui import *
 from ui.widgets.layouts import StyledScrollView
-from asset_kit.asset_manager import AssetManager
+from asset_kit.manager.asset_manager import AssetManager
 
 
 BROWN = Theme(seed='brown', mode='light', name='brown')

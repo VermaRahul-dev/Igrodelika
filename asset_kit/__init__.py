@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from .asset_cache import AssetCache, CacheScope
 from .asset_entry import AssetEntry, AssetOrigin
-from .asset_manager import AssetManager
+from .manager.asset_manager import AssetManager
 from .io.asset_io import AssetIO
 from .localization import LocalizationStore
 from .path_resolver import AssetPathResolver

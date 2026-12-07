@@ -26,7 +26,7 @@ from kivy.properties import (
     BooleanProperty,
 )
 
-from asset_kit.asset_manager import AssetManager
+from asset_kit.manager.asset_manager import AssetManager
 
 _STATE_LAYER_KEYS = {
     'pressed':   'pressed_color',

@@ -16,20 +16,45 @@ self.sky_canvas['u_resolution'] = (float(self.width), float(self.height))
 
 ---
 
-### 2. Как адаптировать чужой шейдер (Shadertoy / GitHub) под движок `Igrodelika`
+### 2. Подключение шейдера через манифест `.shader` и `AssetManager`
+В `asset_kit` шейдеры оформляются либо парой файлов (`starfield.vert` + `starfield.frag`), либо декларативным манифестом `assets/shaders/starfield.shader` с дефолтными `uniform`-значениями:
+
+```text
+# assets/shaders/starfield.shader
+shader:
+    fragment: starfield.frag
+    uniforms:
+        u_time: 0.0
+        u_resolution: [1280.0, 720.0]
+```
+
+> **Вершинный шейдер по умолчанию:**
+> * Для 2D-эффектов (например, полноэкранный фон `Rectangle`) поле `vertex` можно не указывать — Kivy автоматически подставит свой встроенный 2D-вершинный шейдер с `vPosition` и `vTexCoords0`.
+> * Для 3D-объектов (`.model` / `Mesh` с `POS3_NORM_UV`) необходимо явно указать `vertex: lit3d.vert` (в планах TODO — добавить поддержку флага `space: 3d`, чтобы `ShaderSectionHandler` подставлял дефолтный 3D-вершинный шейдер автоматически).
+
+Загрузка и применение в коде сцены:
+```python
+shader = assets.load_shader('starfield')
+self.sky_canvas.shader.vs = shader.vs
+self.sky_canvas.shader.fs = shader.fs
+for name, val in shader.uniforms.items():
+    self.sky_canvas[name] = val
+```
+
+---
+
+### 3. Как адаптировать чужой шейдер (Shadertoy / GitHub) под движок `Igrodelika`
 Большинство бесплатных фрагментных шейдеров в сети написаны в стиле **Shadertoy**, где используются свои имена стандартных переменных. Чтобы такой шейдер заработал в Kivy (`OpenGL ES 2.0` / `GLSL 1.20`), достаточно сделать 3 механические правки:
 
 | Что в Shadertoy / GitHub | На что меняем в Kivy (`Igrodelika`) |
 | :--- | :--- |
 | `void mainImage(out vec4 fragColor, in vec2 fragCoord)` | `void main(void)` и запись результата в `gl_FragColor = ...;` |
-| `iTime` | `uniform float u_time;` (передаём накопленное время из `update(dt)`) |
+| `iTime` | `uniform float u_time;` (передаём накопное время из `update(dt)`) |
 | `iResolution` | `uniform vec2 u_resolution;` (или используем нормализованные UV `tex_coord0` от `0.0` до `1.0`) |
 | `fragCoord / iResolution.xy` | Готовый `varying vec2 tex_coord0;` из вершинного шейдера |
 | `iChannel0` (текстура шума) | `uniform sampler2D texture0;` (передаётся автоматически, если у `Mesh`/`Rectangle` задан `texture=...`) |
 
 ### Пример готового шейдера звёздного неба для стрелялки (`assets/shaders/starfield.frag`)
-Вершинный шейдер берём стандартный (`lit3d.vert` или 2D-вариант с `vPosition` и `vTexCoords0`), а во фрагментном пишем процедурную генерацию нескольких слоёв движущихся звёзд вообще без текстур:
-
 ```glsl
 #ifdef GL_ES
     precision highp float;

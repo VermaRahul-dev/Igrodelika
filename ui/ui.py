@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from kivy.core.window import Window
 
-from asset_kit.asset_manager import AssetManager
+from asset_kit.manager.asset_manager import AssetManager
 
 from .assets import Style, Theme, WidgetTracker
 from .widgets import *

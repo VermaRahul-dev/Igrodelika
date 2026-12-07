@@ -7,7 +7,7 @@ from kivy.core.audio import SoundLoader
 from kivy.event import EventDispatcher
 from kivy.properties import BooleanProperty, DictProperty, StringProperty
 
-from asset_kit.asset_manager import AssetManager
+from asset_kit.manager.asset_manager import AssetManager
 from app_games.arkanoid.model.arkanoid_world import (
     ArkanoidExplosionEvent,
     ArkanoidGameOverEvent,

@@ -15,6 +15,7 @@ class TileNavigationMixin:
     pathfinder: WorldPathfinder | None
     map: Any
     entities: Any
+    active_map_name: str
 
     def query_path(
         self,
@@ -79,6 +80,7 @@ class TileNavigationMixin:
             return list()
 
         tmap = self.map
+        active_map = getattr(self, 'active_map_name', '')
         tr, tc = target
         picked: list[tuple[int, int]] = list()
         visited: set[tuple[int, int]] = {(tr, tc)}
@@ -94,6 +96,7 @@ class TileNavigationMixin:
                 passable = is_unexplored or tmap.is_passable(r, c, domain=domain)
                 occupied = any(
                     o.entity_id not in (ignore_ids or set())
+                    and (not getattr(o, 'map_name', '') or o.map_name == active_map)
                     and not getattr(o, 'is_moving', False)
                     and not getattr(o, 'is_effect', False)
                     for o in self.entities.at_cell(r, c)

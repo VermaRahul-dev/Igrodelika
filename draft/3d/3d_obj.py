@@ -15,7 +15,7 @@ from kivy.graphics.opengl import (
 )
 from kivy.graphics.transformation import Matrix
 
-from asset_kit.asset_manager import AssetManager
+from asset_kit.manager.asset_manager import AssetManager
 from asset_kit.factories.model_factory import ModelFactory
 from asset_kit.types.animation3d import ModelAnimator
 from asset_kit.types.model import Model

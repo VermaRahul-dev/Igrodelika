@@ -9,7 +9,7 @@
 Сам `ScreenMetrics` не импортирует Kivy или другой графический движок. При использовании стандартной точки входа `get_assets()` (или `bootstrap_assets(backend='kivy')`) метрики снимаются автоматически один раз при инициализации до загрузки стилей и тем:
 
 ```python
-from asset_kit import get_assets
+from bootstrap import get_assets
 from asset_kit.metrics import ScreenMetrics
 
 # Автоматически считывает Window.size, Metrics.density, Metrics.fontscale и Metrics.dpi

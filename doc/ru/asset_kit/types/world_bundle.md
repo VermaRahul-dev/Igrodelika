@@ -4,9 +4,9 @@
 Файлы с расширением **`.world`** позволяют описывать уровни, арены и сцены в декларативном отступном формате (`IndentedParser`) без жёсткой привязки к коду игры.
 
 Обработка разделена на три слоя:
-1. **`WorldSectionHandler` (`asset_kit/handlers/world_handler.py`)** — парсит секции `world:` / `worlds:` (или плоский `.world`-файл без корневой обёртки), определяет тип мира (`tile`, `2d`, `3d`) и подтягивает вложенные или внешние ресурсы (тайлсеты, текстуры, покадровые анимации, `.model`-бандлы).
-2. **`BundleLoader` (`asset_kit/bundle_loader.py`)** — находит `<name>.world` в директориях поиска `worlds` (`assets/worlds/`) и прогоняет его через зарегистрированные хендлеры в порядке приоритета.
-3. **`AssetManager` (`asset_kit/asset_manager.py`)** — сохраняет нормализованный словарь мира в `AssetCache` (`kind='worlds'`) и раскладывает побочные ресурсы (`__tilesets__`, `__animations__`, `__models__`, `__textures__`, `__shaders__`, `__animations3d__`) по соответствующим разделам кэша.
+1. **`WorldSectionHandler` (`asset_kit/bundles/handlers/world_handler.py`)** — парсит секции `world:` / `worlds:` (или плоский `.world`-файл без корневой обёртки), разворачивает рекурсивный `shared` и каталог `object_types` + `spawn`, определяет тип мира (`tile`, `2d`, `3d`) и подтягивает вложенные или внешние ресурсы (тайлсеты, текстуры, покадровые анимации, `.model`-бандлы).
+2. **`BundleLoader` (`asset_kit/bundles/loader.py`)** — находит `<name>.world` в директориях поиска `worlds` (`assets/worlds/`) и прогоняет его через зарегистрированные хендлеры в порядке приоритета.
+3. **`AssetManager` (`asset_kit/manager/`, `BundleAssetMixin`)** — сохраняет нормализованный словарь мира в `AssetCache` (`kind='worlds'`) и раскладывает побочные ресурсы (`__tilesets__`, `__animations__`, `__models__`, `__textures__`, `__shaders__`, `__animations3d__`) по соответствующим разделам кэша.
 
 ### Особенности синтаксиса `IndentedParser`
 - Каждая строка должна содержать разделитель `:` (`ключ: значение` или `секция:`).
@@ -18,11 +18,11 @@
 ## 2. Загрузка в коде игры
 
 ```python
-from asset_kit.asset_manager import AssetManager
+from asset_kit import AssetManager
 
 assets = AssetManager.default()
 
-# Загрузить конкретный мир по имени файла assets/worlds/level_01.world
+# Загрузить конкретный мир по имени файла assets/worlds/level_01.world (id мира = 'level_01')
 world_spec = assets.load_world_bundle('level_01')
 
 # Или загрузить общий бандл, внутри которого есть секция world: / worlds:
@@ -37,7 +37,7 @@ world_spec = bundle['worlds']['level_01']
 ## 3. Типы миров (`type`)
 
 `WorldSectionHandler` поддерживает три типа миров. Поле `type` можно указать явно или опустить — хендлер определит его автоматически по ключам:
-- **`type: tile`** — если есть ключи `rows`, `cols`, `layers`, `tileset` или `tilesets`.
+- **`type: tile`** — если есть ключи `rows`, `cols`, `layers`, `tileset`, `tilesets` или `maps`.
 - **`type: 3d`** — если есть ключи `models`, `camera`, `colliders` или `lighting`.
 - **`type: 2d`** — во всех остальных случаях (аркады, шутеры, физические арены).
 
@@ -46,12 +46,10 @@ world_spec = bundle['worlds']['level_01']
 ## 4. Примеры манифестов `.world`
 
 ### Вариант А. Тайловый мир — всё в одном файле (`assets/worlds/dungeon_01.world`)
-Удобен для автономных уровней: текстуры, тайлсет, слои сетки и стартовые сущности лежат в одном файле.
+Удобен для автономных уровней: текстуры, тайлсет, слои сетки и стартовые сущности лежат в одном файле (идентификатор `'dungeon_01'` берётся из имени файла).
 
 ```text
 world:
-  id: dungeon_01
-  type: tile
   rows: 6
   cols: 8
   fog_enabled: true
@@ -68,6 +66,8 @@ world:
           1: { asset: wall.png, blocks_move: true, blocks_vision: true }
 
   layers:
+    shared:
+      default: 0
     terrain:
       z_index: 0
       tileset: dungeon
@@ -97,46 +97,87 @@ world:
     { id: hero, kind: warrior, team: player, row: 1, col: 2 },
     { id: orc_1, kind: orc, team: enemy, row: 4, col: 6 }
   ]
-
 ```
 
 ---
 
-### Вариант Б. Мультикарты со сменой тем тайлсетов (`assets/worlds/minesweeper.world`)
-Удобен, когда в одном бандле хранятся несколько уровней или уровней сложности (`worlds:`), а также несколько тем оформления (`tilesets: [ms_light, ms_dark]`) для переключения в игре на лету.
+### Вариант Б. Несколько уровней в одном файле с `shared` (`assets/worlds/minesweeper.world`)
+Удобен, когда в одном бандле хранятся несколько уровней сложности (`worlds:`), а общие настройки, слои и темы оформления вынесены в корневой блок `shared:`:
 
 ```text
+shared:
+  fog_enabled: false
+  tilesets: [ms_light, ms_dark]
+  default_tileset: ms_light
+  background_shader: radar_grid
+  layers:
+    shared:
+      default: 0
+    board: { z_index: 0 }
+    icons: { z_index: 1 }
+
 worlds:
   small:
     label: size.small
     rows: 9
     cols: 9
     mines: 10
-    fog_enabled: false
-    tilesets: [ms_light, ms_dark]
-    default_tileset: ms_light
-    background_shader: radar_grid
-    layers:
-      board: { z_index: 0, default: 0 }
-      icons: { z_index: 1, default: 0 }
 
   medium:
     label: size.medium
     rows: 14
     cols: 14
     mines: 32
-    fog_enabled: false
-    tilesets: [ms_light, ms_dark]
-    default_tileset: ms_light
-    background_shader: radar_grid
-    layers:
-      board: { z_index: 0, default: 0 }
-      icons: { z_index: 1, default: 0 }
 ```
 
 ---
 
-### Вариант В. 2D-аркада / шутер (`assets/worlds/space_arena.world`)
+### Вариант В. Мульти-картовый мир (`maps:`) с шаблонами `object_types` и `spawn`
+Используется, когда в одном мире сосуществуют несколько карт (например, поверхность `surface` и подземелье `dungeon`, или разные представления одной локации). Общие параметры выносятся в `shared:`, шаблоны сущностей — в `object_types:`, а стартовая расстановка — в `spawn:`:
+
+```text
+shared:
+  rows: 20
+  cols: 20
+  tilesets: [heroes_terrain]
+  object_types:
+    hero:
+      kind: hero
+      team: player
+      vision_radius: 5
+      assets: { default: knight_idle }
+    skeleton:
+      kind: monster
+      team: enemy
+      blocks_cell: true
+      assets: { default: skeleton_idle }
+  layers:
+    shared:
+      default: 0
+    ground: { z_index: 0 }
+
+# Общие сущности мира (видны и активны на всех картах)
+spawn: [
+  { id: main_hero, type: hero, row: 4, col: 4 }
+]
+
+active_map: surface
+maps:
+  surface:
+    layers:
+      ground: { grid: [ ... ] }
+  dungeon:
+    layers:
+      ground: { grid: [ ... ] }
+    # Локальные сущности (активны только при переключении на карту 'dungeon')
+    spawn: [
+      { id: boss_skel, type: skeleton, row: 10, col: 12, scale: 1.3 }
+    ]
+```
+
+---
+
+### Вариант Г. 2D-аркада / шутер (`assets/worlds/space_arena.world`)
 Используется для нетайловых 2D-игр со свободными координатами `(x, y)` и размерами арены.
 
 ```text
@@ -146,7 +187,6 @@ textures:
   asteroid_big: asteroid.png
 
 world:
-  id: space_arena
   type: 2d
   bounds: [1920, 1080]
   background: bg_space
@@ -160,12 +200,11 @@ world:
 
 ---
 
-### Вариант Г. 3D-сцена (`assets/worlds/two_rooms.world`)
+### Вариант Д. 3D-сцена (`assets/worlds/two_rooms.world`)
 Позволяет декларативно описать 3D-уровень с камерой, внешними `.model`-бандлами и стартовой расстановкой объектов.
 
 ```text
 world:
-  id: two_rooms
   type: 3d
 
   camera:
@@ -185,15 +224,7 @@ world:
 ---
 
 ## 5. Правила и рекомендации
-- **Плоский синтаксис**: если в `.world`-файле описывается один тайловый мир, корневую секцию `world:` можно опустить — `BundleLoader` автоматически обернёт ключи `rows`, `cols`, `layers`, `tileset` в `{'world': raw}`.
-- **Порядок секций в одном файле**: при обработке бандла хендлеры запускаются по приоритету (`textures` → `shaders` → `animations` → `tilesets` → `tilemaps` → `models` → `worlds`), поэтому в `WorldSectionHandler` уже доступны текстуры и шейдеры, объявленные выше в том же файле.
-- **Чистота границ**: `WorldSectionHandler` возвращает только нормализованный словарь конфигурации и ссылки на ассеты `asset_kit`. Создание игровых объектов (`TileMap`, `TileWorld`, `World3D`) выполняется на стороне `game_engine`.
-
-
-
-### Единственное и множественное число секций в манифестах
-Во всех декларативных файлах `asset_kit` (`.world`, `.model`, `.shader`, `.tileset`, `.tilemap` и общих бандлах) основные секции поддерживают **оба варианта записи**:
-- **Единственное число** (`world:`, `model:`, `shader:`, `tileset:`, `tilemap:`) — удобно, когда в файле описывается **один** объект.
-- **Множественное число** (`worlds:`, `models:`, `shaders:`, `tilesets:`, `tilemaps:`) — удобно, когда в одном файле собрано **несколько** именованных объектов (например, все уровни сложности в `minesweeper.world`).
-- **Плоский синтаксис (без корневой обёртки)** — поддерживается в однообъектных файлах `.world`, `.model` и `.tileset` (парсер сам обернёт содержимое в нужную секцию).
-
+- **Единый источник правды для имён:** при одиночной секции (`world:`) или плоском файле идентификатором мира всегда становится имя файла без расширения (`stem`). Во множественных секциях (`worlds:`) идентификатором каждого мира становится ключ его подсекции (кроме зарезервированного ключа `shared`). Дублировать поле `id:` внутри файла не нужно.
+- **Плоский синтаксис:** если в `.world`-файле описывается один тайловый мир, корневую секцию `world:` можно опустить — `WorldSectionHandler.normalize_root()` автоматически обернёт ключи `rows`, `cols`, `layers` в `{'world': raw}`.
+- **Порядок секций в одном файле:** при обработке бандла хендлеры запускаются по приоритету (`textures` → `shaders` → `models` → `animations` → `tilesets` → `tilemaps` → `worlds`), поэтому в `WorldSectionHandler` уже доступны текстуры, шейдеры и модели, объявленные выше в том же файле.
+- **Чистота границ:** `WorldSectionHandler` возвращает только нормализованный словарь конфигурации и ссылки на ассеты `asset_kit`. Создание игровых объектов (`TileMap`, `TileWorld`, `World3D`) выполняется на стороне `game_engine`.

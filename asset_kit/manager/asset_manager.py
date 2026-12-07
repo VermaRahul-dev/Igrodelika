@@ -5,18 +5,18 @@ from pathlib import Path
 import re
 from typing import Any
 
-from .asset_cache import AssetCache, CacheScope
-from .asset_entry import AssetEntry, AssetOrigin
-from .bundle_loader import BundleLoader
-from .io.asset_io import AssetIO
-from .io.backends import FontBackend, GlyphBackend, SoundBackend, TextureBackend
-from .localization import LocalizationStore
-from .screen_metrics import ScreenMetrics
-from .path_resolver import AssetPathResolver
-from .types.texture import Texture
-from .types.sound_pool import SoundPool
-from .types.model import Model, ModelPart
-from .types.shader import ShaderAsset
+from ..asset_cache import AssetCache, CacheScope
+from ..asset_entry import AssetEntry, AssetOrigin
+from ..bundles.loader import BundleLoader
+from ..io.asset_io import AssetIO
+from ..io.backends import FontBackend, GlyphBackend, SoundBackend, TextureBackend
+from ..localization import LocalizationStore
+from ..screen_metrics import ScreenMetrics
+from ..path_resolver import AssetPathResolver
+from ..types.texture import Texture
+from ..types.sound_pool import SoundPool
+from ..types.model import Model, ModelPart
+from ..types.shader import ShaderAsset
 
 _MDI_BARE_NAME_RE = re.compile(r'^[a-zA-Z][a-zA-Z0-9-]*$')
 
@@ -363,7 +363,7 @@ class AssetManager:
     # ------------------------------------------------------------------ #
 
     def load_menubar_from_file(self, path_or_name: str | Path, menubar: Any) -> list[str]:
-        from .menu_parser import MenuParser
+        from ..menu_parser import MenuParser
 
         data, _ = self.io.load_dict(path_or_name, kind='menus')
         loaded: list[str] = []

@@ -5,7 +5,7 @@ from kivy.core.window import Window
 from kivy.properties import ObjectProperty, StringProperty
 from kivy.animation import Animation
 from ..assets import Style, Theme,  WidgetTracker
-from asset_kit.asset_manager import AssetManager
+from asset_kit.manager.asset_manager import AssetManager
 from asset_kit.screen_metrics import resolve_metric_deep
 
 _MISSING = object()

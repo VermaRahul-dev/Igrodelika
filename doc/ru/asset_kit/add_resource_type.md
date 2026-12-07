@@ -1,6 +1,6 @@
 # Руководство по добавлению новых манифестов в `asset_kit`
 
-Архитектура `asset_kit` позволяет добавлять новые типы манифестов (тайловые карты, тайлсеты, диалоги, таблицы лута и т. д.) без изменения ядра `AssetIO` и парсера `TextDicLoader`. Любой новый формат автоматически получает поддержку `.json`, отступного `TextDic`, локализации (`lang`), пользовательских модов и кэширования по `CacheScope`.
+Архитектура `asset_kit` позволяет добавлять новые типы манифестов (диалоги, квесты, таблицы лута, пользовательские форматы уровней и т. д.) без изменения ядра `AssetIO` и парсера `TextDicLoader`. Любой новый формат автоматически получает поддержку `.json`, отступного `TextDic`, локализации (`lang`), пользовательских модов и кэширования по `CacheScope`.
 
 ---
 
@@ -10,139 +10,170 @@
 
 | Сценарий | Описание | Примеры | Что требуется реализовать |
 | :--- | :--- | :--- | :--- |
-| **А. Простой манифест** | Самостоятельная структура данных без подгрузки внешних текстур или звуков. | `LootTable`, `DialogTree`, `Theme`, `Style` | Шаги **1 → 2 → 3** |
-| **Б. Составной манифест** | Ссылается на другие ресурсы (атласы, текстуры, звуки) и должен выгружаться вместе с уровнем. | `TileMap`, `LevelBundle`, `Cutscene` | Шаги **1 → 2 → 3 → 4** |
+| **А. Простой объект (Codec)** | Самостоятельная структура данных без подгрузки текстур, шейдеров или звуков. | `LootTable`, `DialogTree`, `Theme`, `Style` | Шаги **1 → 2 → 3** (`AssetIO.register_codec`) |
+| **Б. Составной бандл (Handler)** | Ссылается на другие ассеты (текстуры, анимации, звуки) и должен компилироваться/выгружаться вместе с уровнем. | `QuestBundle`, `Cutscene`, `World`, `Tileset` | Шаги **1 → 4** (`BundleSectionHandler` + `BundleLoader`) |
 
 ---
 
-## Шаг 1. Регистрация категории (`kind`) в `AssetPathResolver`
+## Шаг 1. Регистрация категории (`kind`) в `AssetPathResolver` и `BundleLoader`
 
-Добавьте новую категорию и список поддерживаемых расширений (в порядке приоритета) в словарь `EXTS_BY_KIND` внутри `AssetPathResolver`:
+1. Добавьте новую категорию и список поддерживаемых расширений (в порядке приоритета) в `EXTS_BY_KIND` внутри `asset_kit/path_resolver.py`:
 
-    EXTS_BY_KIND: dict[str, tuple[str, ...]] = {
-        ...,
-        'tilemaps': ('.tmap', '.tmj', '.json', '.txt'),
-        'tilesets': ('.tset', '.tsj', '.json', '.txt'),
-    }
+```python
+EXTS_BY_KIND: dict[str, tuple[str, ...]] = {
+    ...,
+    'dialogs': ('.dialog', '.json', '.txt'),
+    'quests': ('.quest', '.json', '.txt'),
+}
+```
+
+2. Если манифест будет загружаться через `assets.load_bundle('quest_01')` без указания расширения, добавьте дефолтный суффикс в `DEFAULT_SUFFIX_BY_KIND` внутри `asset_kit/bundles/loader.py`:
+
+```python
+DEFAULT_SUFFIX_BY_KIND: dict[str, str] = {
+    ...,
+    'quests': '.quest',
+}
+```
 
 * Если манифест зависит от разрешения или плотности пикселей экрана, добавьте его также в `SCREEN_QUALIFIED_KINDS`.
-* После этого резолвер начнёт автоматически искать файлы в `assets/<kind>/` (включая подпапки локализации вроде `assets/tilemaps/ru/`) и в пользовательских директориях рядом с `.exe`.
+* После этого резолвер начнёт автоматически искать файлы в `assets/<kind>/` (включая подпапки локализации вроде `assets/quests/ru/`) и в пользовательских директориях рядом с `.exe`.
 
 ---
 
-## Шаг 2. Создание доменной модели (`from_dict` / `to_dict`)
+## Сценарий А: Простой объект через `AssetIO.register_codec`
 
-Создайте dataclass-модель в слое моделей (`asset_kit/models/`), реализующую сериализацию из обычного `dict` и обратно:
+### Шаг 2. Создание доменной модели (`from_dict` / `to_dict`)
 
-    from dataclasses import dataclass, field
-    from typing import Any
+Создайте dataclass-модель в `asset_kit/models/`, реализующую сериализацию из обычного `dict` и обратно:
 
-    @dataclass
-    class TileLayer:
-        name: str
-        width: int
-        height: int
-        data: list[int]
-        visible: bool = True
+```python
+from dataclasses import dataclass, field
+from typing import Any
 
-    @dataclass
-    class TileMap:
-        name: str
-        tile_width: int
-        tile_height: int
-        tileset: str
-        layers: list[TileLayer] = field(default_factory=list)
 
-        @classmethod
-        def from_dict(cls, data: dict[str, Any]) -> 'TileMap':
-            layers = [
-                TileLayer(
-                    name=layer['name'],
-                    width=int(layer['width']),
-                    height=int(layer['height']),
-                    data=[int(x) for x in layer['data']],
-                    visible=bool(layer.get('visible', True)),
-                )
-                for layer in data.get('layers', [])
-            ]
-            return cls(
-                name=data['name'],
-                tile_width=int(data['tile_width']),
-                tile_height=int(data['tile_height']),
-                tileset=data['tileset'],
-                layers=layers,
-            )
+@dataclass
+class DialogLine:
+    speaker: str
+    text: str
 
-        def to_dict(self) -> dict[str, Any]:
-            return {
-                'name': self.name,
-                'tile_width': self.tile_width,
-                'tile_height': self.tile_height,
-                'tileset': self.tileset,
-                'layers': [vars(layer) for layer in self.layers],
-            }
 
----
+@dataclass
+class DialogTree:
+    id: str
+    lines: list[DialogLine] = field(default_factory=list)
 
-## Шаг 3. Регистрация кодека в `AssetIO` (Сценарий А)
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> 'DialogTree':
+        lines = [
+            DialogLine(speaker=str(item['speaker']), text=str(item['text']))
+            for item in data.get('lines', [])
+        ]
+        return cls(id=str(data.get('id', 'default')), lines=lines)
 
-В точке сборки приложения (Composition Root) свяжите `kind` с методами модели через `register_codec`:
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            'id': self.id,
+            'lines': [vars(line) for line in self.lines],
+        }
+```
 
-    io.register_codec('tilemaps', TileMap.from_dict, TileMap.to_dict)
+### Шаг 3. Регистрация кодека в `bootstrap.py`
 
-После регистрации `AssetIO` умеет прозрачно читать и сохранять этот манифест как в `.json`, так и в компактном отступном `TextDic` (например, `assets/tilemaps/forest_01.tmap`):
+В точке сборки приложения (`bootstrap_assets`) свяжите `kind` с методами модели через `register_codec`:
 
-    name: forest_01
-    tile_width: 32
-    tile_height: 32
-    tileset: forest_tiles
-    layers:
-        - name: ground
-          width: 4
-          height: 2
-          data: 1, 1, 2, 1, 1, 3, 2, 1
+```python
+io.register_codec('dialogs', DialogTree.from_dict, DialogTree.to_dict)
+```
 
-### Использование через `AssetIO`
+После регистрации `AssetIO` прозрачно читает и сохраняет манифест как в `.json`, так и в отступном `TextDic` (например, `assets/dialogs/intro.dialog`):
 
-    # Загрузка по логическому имени (с учётом языка и пользовательских модов)
-    tilemap, resolved_path = assets.io.load_object('forest_01', kind='tilemaps')
+```python
+# Загрузка по логическому имени (с учётом языка и пользовательских модов)
+dialog, resolved_path = assets.io.load_object('intro', kind='dialogs')
 
-    # Сохранение в пользовательскую директорию рядом с .exe
-    assets.io.save_object(tilemap, 'custom_map', kind='tilemaps', fmt='tmap')
+# Сохранение в пользовательскую директорию рядом с .exe
+assets.io.save_object(dialog, 'custom_intro', kind='dialogs', fmt='dialog')
+```
 
 ---
 
-## Шаг 4. Оркестрация и кэширование в `AssetManager` (Сценарий Б)
+## Сценарий Б: Составной манифест через `BundleSectionHandler`
 
-Если манифест тянет за собой текстуры, атласы или звуки и должен очищаться при смене уровня (`assets.unload_level()`), добавьте метод-оркестратор в `AssetManager`:
+### Шаг 4. Создание и регистрация хендлера секции
 
-    def load_tilemap(
-        self,
-        target: str | Path,
-        scope: CacheScope = CacheScope.LOCAL,
-        force: bool = False,
-    ) -> TileMap:
-        cache_key = f"tilemap:{target}"
-        if not force:
-            cached = self.cache.get(cache_key)
-            if cached is not None:
-                return cached
+Для манифестов, которые подтягивают текстуры, анимации или раскладываются в `AssetCache` по `CacheScope` (и автоматически очищаются в `assets.unload_level()`), создайте обработчик, реализующий протокол `BundleSectionHandler`:
 
-        # 1. Читаем модель манифеста через AssetIO (поддерживает и str, и Path)
-        tilemap, _ = self.io.load_object(target, kind='tilemaps')
+```python
+from typing import Any
+from asset_kit.bundles.context import BundleContext
 
-        # 2. Подгружаем связанные ресурсы (например, атлас тайлсета) с тем же scope
-        if tilemap.tileset:
-            self.load_bundle(tilemap.tileset, scope=scope, force=force)
 
-        # 3. Сохраняем манифест в AssetCache
-        self.cache.put(cache_key, tilemap, scope=scope)
-        return tilemap
+class QuestSectionHandler:
+    """Обработчик секций `quest` и `quests` в манифестах бандлов."""
+
+    kind: str = 'quests'
+    priority: int = 90  # выполняется после текстур (10), шейдеров (15) и анимаций (50)
+
+    def can_handle(self, section_key: str) -> bool:
+        return section_key in ('quest', 'quests')
+
+    def normalize_root(self, raw: dict[str, Any]) -> dict[str, Any]:
+        """Позволяет писать плоские .quest-файлы без корневой обёртки `quest:`."""
+        if 'quest' in raw or 'quests' in raw:
+            return raw
+        if 'objectives' in raw or 'reward' in raw:
+            return {'quest': dict(raw)}
+        return raw
+
+    def handle(self, section_key: str, value: Any, ctx: BundleContext) -> dict[str, Any]:
+        if not isinstance(value, dict):
+            return {}
+
+        items = {ctx.default_name: value} if section_key == 'quest' else value
+        out: dict[str, Any] = {}
+
+        for quest_id, cfg in items.items():
+            if not isinstance(cfg, dict):
+                continue
+            qid = str(quest_id).strip()
+            spec = dict(cfg)
+            spec['id'] = qid
+
+            # При необходимости можно разрешить иконку квеста из бандла или кэша
+            icon_name = spec.get('icon')
+            if isinstance(icon_name, str) and ctx.resolve_texture is not None:
+                spec['icon_texture'] = ctx.resolve_texture(icon_name)
+
+            out[qid] = spec
+
+        return out
+```
+
+Зарегистрируйте хендлер в `bootstrap_assets()` (или в `BundleLoader._register_default_handlers()`):
+
+```python
+assets.bundles.register_handler(QuestSectionHandler())
+```
+
+После этого квесты автоматически работают через стандартный конвейер бандлов:
+
+```python
+# Загрузит assets/quests/chapter_1.quest и закэширует в AssetCache['quests'] с scope=LOCAL
+assets.load_bundle('chapter_1', scope=CacheScope.LOCAL)
+
+# Получение распарсенного квеста из кэша
+entry = assets.cache.get('quests', 'chapter_1')
+quest_data = entry.value if entry is not None else None
+
+# При выгрузке уровня запись из 'quests' удалится автоматически
+assets.unload_level()
+```
 
 ---
 
 ## Важные нюансы
 
-1. **Единые правила `TextDicLoader`:** для всех не-`.json` расширений (`.tmap`, `.tset`, `.lvl`, `.menu`) автоматически работают отступная вложенность, списки через запятую и кортежи метрик (`16dp`, `50%`).
-2. **Поддержка сторонних редакторов (Tiled):** если карта экспортируется из Tiled в формате `.tmj` (JSON), достаточно поддержать структуру полей Tiled внутри `TileMap.from_dict` (или завести отдельный метод `from_tiled_dict`), не меняя остальной пайплайн `asset_kit`.
-3. **Пользовательские уровни и туториалы:** любой манифест, зарегистрированный по этой схеме, автоматически подхватывается из папки `assets/<kind>/` рядом с `.exe` в собранном билде.
+1. **Единые правила `TextDicLoader`:** для всех не-`.json` расширений (`.quest`, `.dialog`, `.world`, `.tileset`, `.menu`) автоматически работают отступная вложенность, списки через запятую и кортежи метрик (`16dp`, `50%`).
+2. **Единый источник правды для имён:** в одиночных файлах (`chapter_1.quest`) ключом объекта становится `ctx.default_name` (имя файла без расширения), а во множественных секциях (`quests:`) — ключ подсекции. Дублировать поле `id` внутри файла не нужно.
+3. **Пользовательские уровни и моды:** любой манифест, зарегистрированный по этой схеме, автоматически подхватывается из папки `assets/<kind>/` рядом с `.exe` в собранном билде.

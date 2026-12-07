@@ -2,10 +2,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..bundle_context import BundleContext
-from ..types.model import Model
-from ..types.texture import Texture
-from ..types.shader import ShaderAsset
+from ..context import BundleContext
+from ...types.model import Model
+from ...types.texture import Texture
+from ...types.shader import ShaderAsset
 
 
 class ModelSectionHandler:
@@ -152,3 +152,10 @@ class ModelSectionHandler:
                 model.animations = ordered
 
         return model
+
+
+    @staticmethod
+    def normalize_root(raw: dict[str, Any]) -> dict[str, Any]:
+        if ('mesh' in raw or 'animations3d' in raw) and 'model' not in raw and 'models' not in raw:
+            return {'model': raw}
+        return raw

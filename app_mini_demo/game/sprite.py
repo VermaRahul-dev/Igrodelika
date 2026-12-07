@@ -16,7 +16,7 @@ from kivy.metrics import dp
 from kivy.uix.anchorlayout import AnchorLayout
 
 from ui import UI, Theme, StyledBoxLayout, StyledButton, StyledLabel
-from asset_kit.asset_manager import AssetManager
+from asset_kit.manager.asset_manager import AssetManager
 from ui.game.ui_sprite import StyledSprite
 
 

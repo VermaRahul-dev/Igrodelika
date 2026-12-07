@@ -40,7 +40,7 @@ class IconTextures:
 
         # 1. Пробуем найти и зарегистрировать шрифт через AssetManager
         try:
-            from asset_kit.asset_manager import AssetManager
+            from asset_kit.manager.asset_manager import AssetManager
             AssetManager.default().load_font(
                 cls._FONT_NAME, 'materialdesignicons-webfont.ttf'
             )

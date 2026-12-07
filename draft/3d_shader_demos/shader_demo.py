@@ -9,7 +9,7 @@ from kivy.graphics import (
     PushMatrix, PopMatrix, Translate, Rotate
 )
 
-from asset_kit.asset_manager import AssetManager
+from asset_kit.manager.asset_manager import AssetManager
 
 
 class SpaceShooterDemo(Widget):

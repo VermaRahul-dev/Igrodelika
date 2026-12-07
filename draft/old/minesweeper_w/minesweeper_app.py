@@ -15,7 +15,7 @@ from kivy.uix.colorpicker import ColorPicker
 from game_engine.worlds import TileGameObject
 from draft.old.minesweeper_w.model.minesweeper_core import MinesweeperCore
 from ui import Theme, UI, StyledBoxLayout, StyledButton, StyledLabel
-from asset_kit.asset_manager import AssetManager
+from asset_kit.manager.asset_manager import AssetManager
 from ui.game.tilemap.old.styled_game_map import StyledGameMap
 from ui.game.tilemap.old.tile_map_adapter import TileMapAdapter
 from ui.widgets.styled_dropdown import StyledDropdown
