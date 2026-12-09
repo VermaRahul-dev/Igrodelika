@@ -7,7 +7,7 @@ from typing import Any
 from ..context import BundleContext
 from .model_handler import ModelSectionHandler
 from .tilemap_handler import TilesetSectionHandler
-
+from .object_type_handler import ObjectTypeSectionHandler
 
 def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
     """Recursively merge `override` on top of `base` without mutating inputs."""
@@ -31,7 +31,7 @@ class WorldSectionHandler:
 
 
     def normalize_root(self, raw: dict[str, Any]) -> dict[str, Any]:
-        """Wrap flat world manifests into `{'world': ...}` preserving top-level `shared`."""
+        """Wrap flat world manifests into `{'world': ...}` preserving top-level `shared` and object types."""
         if 'world' in raw or 'worlds' in raw:
             return raw
 
@@ -40,13 +40,18 @@ class WorldSectionHandler:
             return raw
 
         data = dict(raw)
+        top_obj_type = data.pop('object_type', None)
+        top_obj_types = data.pop('object_types', None)
         top_shared = data.pop('shared', None)
         if isinstance(top_shared, dict):
             data = _deep_merge(top_shared, data)
-        return {'world': data}
 
-    def can_handle(self, section_key: str) -> bool:
-        return section_key in ('world', 'worlds')
+        result: dict[str, Any] = {'world': data}
+        if top_obj_type is not None:
+            result['object_type'] = top_obj_type
+        if top_obj_types is not None:
+            result['object_types'] = top_obj_types
+        return result
 
     def handle(self, section_key: str, value: Any, ctx: BundleContext) -> dict[str, Any]:
         if not isinstance(value, dict):
@@ -70,6 +75,7 @@ class WorldSectionHandler:
         side_models: dict[str, Any] = {}
         side_textures: dict[str, Any] = {}
         side_anims3d: dict[str, Any] = {}
+        side_object_types: dict[str, Any] = {}
 
         for world_id, cfg in items.items():
             if not isinstance(cfg, dict):
@@ -77,7 +83,7 @@ class WorldSectionHandler:
 
             wid = str(world_id).strip()
             merged_cfg = _deep_merge(top_shared, cfg) if top_shared else dict(cfg)
-            spec = self._apply_world_shared(merged_cfg)
+            spec = self._apply_world_shared(merged_cfg, ctx, side_object_types)
             spec['id'] = wid
 
             wtype = self._detect_type(spec)
@@ -102,15 +108,23 @@ class WorldSectionHandler:
             out['__textures__'] = side_textures
         if side_anims3d:
             out['__animations3d__'] = side_anims3d
+        if side_object_types:
+            out['__object_types__'] = side_object_types
 
         return out
 
-
+    def can_handle(self, section_key: str) -> bool:
+        return section_key in ('world', 'worlds')
 
 
     @classmethod
-    def _apply_world_shared(cls, raw_spec: dict[str, Any]) -> dict[str, Any]:
-        """Resolve `world.shared` into nested `maps`, normalize `layers.shared`, and expand `spawn`."""
+    def _apply_world_shared(
+        cls,
+        raw_spec: dict[str, Any],
+        ctx: BundleContext,
+        side_object_types: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Resolve `world.shared` into nested `maps`, normalize `layers.shared`, and expand `spawn`/`objects`."""
         spec = dict(raw_spec)
         world_shared = spec.pop('shared', None)
 
@@ -135,20 +149,84 @@ class WorldSectionHandler:
         if isinstance(spec.get('layers'), dict):
             spec['layers'] = cls._apply_layers_shared(spec['layers'])
 
-        root_types = spec.get('object_types') if isinstance(spec.get('object_types'), dict) else None
+        root_types = cls._resolve_object_types_on_target(spec, ctx, side_object_types)
         cls._expand_spawns(spec, root_types)
 
         maps_bucket = spec.get('maps')
         if isinstance(maps_bucket, dict):
             for map_id, map_cfg in maps_bucket.items():
                 if isinstance(map_cfg, dict):
-                    cls._expand_spawns(map_cfg, root_types)
+                    map_types = cls._resolve_object_types_on_target(
+                        map_cfg, ctx, side_object_types, inherited_types=root_types
+                    )
+                    cls._expand_spawns(map_cfg, map_types)
                     for obj in map_cfg.get('objects') or ():
                         if isinstance(obj, dict):
                             obj.setdefault('map', str(map_id))
 
         return spec
 
+
+    @staticmethod
+    def _resolve_object_types_on_target(
+        target: dict[str, Any],
+        ctx: BundleContext,
+        side_object_types: dict[str, Any],
+        inherited_types: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Collect `object_type` and `object_types` (inline or file refs) into a unified catalog."""
+        ot_handler = ObjectTypeSectionHandler()
+        catalog: dict[str, Any] = dict(inherited_types) if isinstance(inherited_types, dict) else {}
+
+        raw_single = target.pop('object_type', None)
+        raw_multi = target.get('object_types')
+
+        refs: list[Any] = []
+        if raw_single is not None:
+            refs.append(raw_single)
+
+        if isinstance(raw_multi, dict):
+            parsed = ot_handler.handle('object_types', raw_multi, ctx)
+            catalog.update(parsed)
+            side_object_types.update(parsed)
+        elif isinstance(raw_multi, list):
+            for item in raw_multi:
+                if isinstance(item, str):
+                    refs.append(item)
+                elif isinstance(item, dict):
+                    parsed = ot_handler.handle('object_types', [item], ctx)
+                    catalog.update(parsed)
+                    side_object_types.update(parsed)
+        elif isinstance(raw_multi, str):
+            refs.append(raw_multi)
+
+        for ref in refs:
+            if isinstance(ref, str):
+                name = ref.strip()
+                if not name:
+                    continue
+                if name in side_object_types:
+                    catalog[name] = side_object_types[name]
+                    continue
+                file_target = f'{name}.object' if not Path(name).suffix else name
+                raw_dict, _ = ctx.io.load_dict(file_target, kind='object_types')
+                section = (
+                    'object_type'
+                    if 'object_type' in raw_dict
+                    else ('object_types' if 'object_types' in raw_dict else 'object_type')
+                )
+                payload = raw_dict.get(section, raw_dict)
+                parsed = ot_handler.handle(section, payload, ctx)
+                catalog.update(parsed)
+                side_object_types.update(parsed)
+            elif isinstance(ref, dict):
+                parsed = ot_handler.handle('object_type', ref, ctx)
+                catalog.update(parsed)
+                side_object_types.update(parsed)
+
+        if catalog:
+            target['object_types'] = catalog
+        return catalog
 
     @staticmethod
     def _apply_layers_shared(layers: dict[str, Any]) -> dict[str, Any]:
@@ -325,7 +403,7 @@ class WorldSectionHandler:
 
     @staticmethod
     def _expand_spawns(target: dict[str, Any], inherited_types: dict[str, Any] | None = None) -> None:
-        """Merge `object_types[entry['type']]` with each item in `spawn` and append to `objects`."""
+        """Merge `object_types[entry['type']]` with items in `spawn` and `objects`."""
         catalog: dict[str, Any] = {}
         if isinstance(inherited_types, dict):
             catalog.update(inherited_types)
@@ -334,23 +412,27 @@ class WorldSectionHandler:
             catalog.update(local_types)
             target['object_types'] = catalog
 
-        raw_spawn = target.pop('spawn', None)
-        if not isinstance(raw_spawn, list) or not raw_spawn:
-            return
-
-        expanded: list[Any] = list(target.get('objects') or [])
-        for entry in raw_spawn:
-            if not isinstance(entry, dict):
-                continue
+        def _merge_entry(entry: dict[str, Any]) -> dict[str, Any]:
             type_key = str(entry.get('type') or '').strip()
             base_spec = catalog.get(type_key)
             if isinstance(base_spec, dict):
-                merged_obj = _deep_merge(base_spec, entry)
-                merged_obj.pop('type', None)
-                expanded.append(merged_obj)
-            else:
-                obj_copy = dict(entry)
-                obj_copy.pop('type', None)
-                expanded.append(obj_copy)
+                merged = _deep_merge(base_spec, entry)
+                merged.pop('type', None)
+                return merged
+            # Leave 'type' intact if not found locally so World.spawn_entity can resolve from AssetManager
+            return dict(entry)
 
-        target['objects'] = expanded
+        existing_objects = target.get('objects')
+        expanded: list[Any] = [
+            _merge_entry(obj) if isinstance(obj, dict) else obj
+            for obj in (existing_objects or [])
+        ]
+
+        raw_spawn = target.pop('spawn', None)
+        if isinstance(raw_spawn, list) and raw_spawn:
+            for entry in raw_spawn:
+                if isinstance(entry, dict):
+                    expanded.append(_merge_entry(entry))
+
+        if expanded or 'objects' in target:
+            target['objects'] = expanded

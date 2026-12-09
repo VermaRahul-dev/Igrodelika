@@ -1,0 +1,24 @@
+world:
+  type: 3d
+  ground_y: 0.0
+  camera:
+    position: [0.0, 1.6, 4.0]
+    yaw: 0.0
+    pitch: 0.0
+
+  object_types:
+    chair:
+      entity_type: decoration
+      model: chairDesk
+      fit_height: 1.2
+
+    character:
+      entity_type: unit
+      model: mych
+      fit_height: 1.7
+      gpu_skinning: true
+
+  spawn: [
+    { id: chair_1, type: chair, position: [-1.2, 0.0, -3.0] },
+    { id: hero, type: character, position: [0.8, 0.0, -3.0] }
+  ]

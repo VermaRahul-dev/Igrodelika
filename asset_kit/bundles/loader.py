@@ -15,6 +15,7 @@ from .handlers import (
     ShaderSectionHandler,
     TextureSectionHandler,
     TilesetSectionHandler,
+    ObjectTypeSectionHandler,
     WorldSectionHandler,
 )
 
@@ -31,6 +32,7 @@ class BundleLoader:
         'tilesets',
         'tilemaps',
         'models',
+        'object_types',
         'worlds',
     )
 
@@ -38,6 +40,7 @@ class BundleLoader:
         'models': '.model',
         'worlds': '.world',
         'shaders': '.shader',
+        'object_types': '.object'
     }
 
     def __init__(
@@ -59,6 +62,7 @@ class BundleLoader:
                 TilesetSectionHandler(),
                 MapSectionHandler(),
                 ModelSectionHandler(),
+                ObjectTypeSectionHandler(),
                 WorldSectionHandler(),
             ]
         )

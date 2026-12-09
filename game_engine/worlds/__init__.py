@@ -1,16 +1,20 @@
-"""Auto-generated package exports for `world`."""
+"""Simulation world packages (`tile`, `world3d`)."""
 
-from .tile_game_object import *
-from . import tile_game_object as _game_object
-from .tile_map import (
-    MapLayerSpec,
-    has_line_of_sight,
-    TileMap,
-)
+from __future__ import annotations
+
+from .tile.tile_map import  TileMap
+#MapLayerSpec has_line_of_sight
+from .tile.tile_object import TileGameObject
+from .tile.tile_world import TileWorld
+from .world3d.object3d import GameObject3D
+from .world3d.world3d import World3D
 
 __all__ = [
-    *_game_object.__all__,
-    "MapLayerSpec",
-    "has_line_of_sight",
+    "GameObject3D",
+   # "MapLayerSpec",
+    "TileGameObject",
     "TileMap",
+    "TileWorld",
+    "World3D",
+    #"has_line_of_sight",
 ]

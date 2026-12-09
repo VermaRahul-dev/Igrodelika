@@ -22,7 +22,7 @@ class Transform:
         '_is_inverse_dirty',
         '_cached_cos_z',
         '_cached_sin_z',
-        '_on_dirty',
+        'on_dirty',
     )
 
     def __init__(
@@ -69,14 +69,14 @@ class Transform:
         rad_z = math.radians(self._rotation[2])
         self._cached_cos_z = math.cos(rad_z)
         self._cached_sin_z = math.sin(rad_z)
-        self._on_dirty = on_dirty
+        self.on_dirty = on_dirty
 
     def _mark_dirty(self, mask: int) -> None:
         self._is_dirty = True
         self._is_inverse_dirty = True
         self.render_dirty = True
-        if self._on_dirty is not None:
-            self._on_dirty(mask)
+        if self.on_dirty is not None:
+            self.on_dirty(mask)
 
     # ------------------------------------------------------------------ #
     # Позиция (tx, ty, tz)

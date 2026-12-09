@@ -32,12 +32,16 @@ class EntityRegistry:
         return not obj_map or obj_map == map_name
 
     @staticmethod
-    def _resolve_cells(entity:Any) -> tuple[tuple[int, int], ...]:
-        """Extract all grid cells occupied by ``entity`` (supports multi-cell footprints)."""
+    def _resolve_cells(entity: Any) -> tuple[tuple[int, int], ...]:
+        """Extract all grid cells occupied by ``entity`` (returns empty tuple for non-grid entities)."""
         occupied = getattr(entity, 'occupied_cells', None)
-        if occupied:
+        if occupied is not None:
             return tuple(occupied)
-        return ((int(round(entity.row)), int(round(entity.col))),)
+        row = getattr(entity, 'row', None)
+        col = getattr(entity, 'col', None)
+        if row is not None and col is not None:
+            return ((int(round(row)), int(round(col))),)
+        return ()
 
     def _insert_into_cells(self, entity: Any, cells: tuple[tuple[int, int], ...]) -> None:
         for cell in cells:
@@ -60,8 +64,9 @@ class EntityRegistry:
 
         self._by_id[eid] = entity
         cells = self._resolve_cells(entity)
-        self._tracked_cells[eid] = cells
-        self._insert_into_cells(entity, cells)
+        if cells:
+            self._tracked_cells[eid] = cells
+            self._insert_into_cells(entity, cells)
 
     def remove(self, entity_id: str) -> Any | None:
         """Unregister an entity and remove it from all spatial index buckets."""
@@ -82,8 +87,11 @@ class EntityRegistry:
             if new_cells != old_cells:
                 if old_cells:
                     self._remove_from_cells(entity, old_cells)
-                self._tracked_cells[eid] = new_cells
-                self._insert_into_cells(entity, new_cells)
+                if new_cells:
+                    self._tracked_cells[eid] = new_cells
+                    self._insert_into_cells(entity, new_cells)
+                else:
+                    self._tracked_cells.pop(eid, None)
 
     def at_cell(self, row: int, col: int, *, map_name: str | None = None) -> list[Any]:
         """Return a shallow list of entities occupying ``(row, col)``."""

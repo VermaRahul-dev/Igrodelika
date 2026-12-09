@@ -22,9 +22,10 @@ class AssetPathResolver:
         'animations': ('.anim', '.json', '.txt'),
         'levels':     ('.json', '.lvl', '.map', '.txt'),
         'lang':       ('.json', '.lang', '.txt'),
-        'tilesets':    ('.tileset', '.json', 'txt'),
-        'tilemaps':    ('.tilemap', '.json', 'txt'),
+        'tilesets':    ('.tileset', '.json', '.txt'),
+        'tilemaps':    ('.tilemap','.json', '.txt'),
         'worlds': ('.world', '.json', '.txt'),
+        'object_types': ('.object', '.prefab', '.json', '.txt'),
         # 3d
         'models': ('.obj', '.glb'),
         'animations3d': ('.glb',),

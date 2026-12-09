@@ -8,9 +8,20 @@ from .protocols import WorldCommand
 from .registry import EntityRegistry
 from .selection import SelectionManager
 from .teams import TeamManager
+from .collision_mixin import CollisionEvent, WorldCollisionMixin
+
+def _deep_merge_spec(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+    """Recursively merge `override` on top of `base` without mutating inputs."""
+    result: dict[str, Any] = dict(base)
+    for key, val in override.items():
+        if key in result and isinstance(result[key], dict) and isinstance(val, dict):
+            result[key] = _deep_merge_spec(result[key], val)
+        else:
+            result[key] = val
+    return result
 
 
-class World(ABC):
+class World(WorldCollisionMixin, ABC):
     """Base headless simulation world decoupled from UI and rendering.
 
     Provides a dimension-agnostic lifecycle (``build`` -> ``clear`` ->
@@ -38,6 +49,7 @@ class World(ABC):
         )
         self.entities = EntityRegistry()
         self.metadata: dict[str, Any] = {}
+        self.object_types: dict[str, dict[str, Any]] = {}
 
         self._commands: list[WorldCommand] = []
         self._events: list[Any] = []
@@ -48,28 +60,30 @@ class World(ABC):
     # ------------------------------------------------------------------ #
 
     def build(self, manifest: dict[str, Any] | None = None, **overrides: Any) -> None:
-        """Construct the world from a declarative manifest or default setup.
-
-        Clears existing state, merges ``overrides`` over a shallow copy of
-        ``manifest`` (without mutating the cached asset dict), stores the
-        resulting config in ``self.metadata``, builds the spatial environment,
-        and spawns initial entities.
-        """
+        """Construct the world from a declarative manifest or default setup."""
         self.clear()
         raw = manifest.get('world', manifest) if isinstance(manifest, dict) else {}
         cfg: dict[str, Any] = dict(raw) if isinstance(raw, dict) else {}
         cfg.update(overrides)
         self.metadata = cfg
 
+        self.object_types.clear()
+        raw_single_type = cfg.get('object_type')
+        if isinstance(raw_single_type, dict):
+            t_name = str(raw_single_type.get('name') or raw_single_type.get('kind') or '').strip()
+            if t_name:
+                self.object_types[t_name] = dict(raw_single_type)
+        raw_multi_types = cfg.get('object_types')
+        if isinstance(raw_multi_types, dict):
+            for t_name, t_spec in raw_multi_types.items():
+                if isinstance(t_spec, dict):
+                    self.object_types[str(t_name).strip()] = dict(t_spec)
+
         self._build_environment(cfg)
         self.spawn(cfg.get('objects'))
 
     def _build_environment(self, cfg: dict[str, Any]) -> None:
-        """Build spatial structures (e.g. ``TileMap`` layers or 3D scene/navmesh).
-
-        Override in subclasses to interpret environment-specific sections of
-        ``cfg``.
-        """
+        """Build spatial structures (e.g. ``TileMap`` layers or 3D scene/navmesh)."""
 
     def clear(
         self,
@@ -87,24 +101,65 @@ class World(ABC):
         if entities:
             self.clear_entities()
 
+    def get_object_type(self, type_name: str) -> dict[str, Any] | None:
+        """Look up an entity prefab by name in local world types, then in AssetManager."""
+        key = str(type_name).strip()
+        if not key:
+            return None
+        if key in self.object_types:
+            return self.object_types[key]
+
+        try:
+            from asset_kit.manager.asset_manager import AssetManager
+            mgr = AssetManager.default()
+            getter = getattr(mgr, 'get_object_type', None)
+            if callable(getter):
+                return getter(key)
+            cached = mgr.cache.get('object_types', key)
+            if cached is not None and isinstance(cached.value, dict):
+                return cached.value
+        except Exception:
+            pass
+        return None
+
+    def resolve_entity_spec(self, spec: dict[str, Any]) -> dict[str, Any]:
+        """Merge prefab template referenced by `spec['type']` with instance overrides."""
+        type_key = str(spec.get('type') or '').strip()
+        if not type_key:
+            return dict(spec)
+        base_spec = self.get_object_type(type_key)
+        if isinstance(base_spec, dict):
+            merged = _deep_merge_spec(base_spec, spec)
+            merged.pop('type', None)
+            return merged
+        cleaned = dict(spec)
+        cleaned.pop('type', None)
+        return cleaned
+
     def spawn(self, objects_spec: list[dict[str, Any]] | None = None) -> None:
         """Populate entities from ``objects_spec`` or fall back to ``spawn_default()``."""
         if objects_spec:
             for idx, spec in enumerate(objects_spec):
                 if not isinstance(spec, dict):
                     continue
-                entity = self._create_entity_from_spec(spec, idx)
+                resolved = self.resolve_entity_spec(spec)
+                entity = self._create_entity_from_spec(resolved, idx)
                 if entity is not None:
                     self.add_entity(entity)
         else:
             self.spawn_default()
 
-    def _create_entity_from_spec(self, spec: dict[str, Any], index: int) -> Any:
-        """Instantiate a single world entity from a manifest dictionary.
+    def spawn_entity(self, type_name: str, **overrides: Any) -> Any:
+        """Instantiate and register a single entity from a named prefab with overrides."""
+        raw_spec: dict[str, Any] = {'type': type_name, **overrides}
+        resolved = self.resolve_entity_spec(raw_spec)
+        entity = self._create_entity_from_spec(resolved, len(self.entities))
+        if entity is not None:
+            self.add_entity(entity)
+        return entity
 
-        Override in subclasses (e.g. ``TileWorld`` creates ``TileGameObject``,
-        a 3D world creates a 3D actor/prop). Return ``None`` to skip.
-        """
+    def _create_entity_from_spec(self, spec: dict[str, Any], index: int) -> Any:
+        """Instantiate a single world entity from a manifest dictionary."""
         return None
 
     def spawn_default(self) -> None:
@@ -127,6 +182,8 @@ class World(ABC):
                 self.handle_command(cmd)
 
         self.update_world(scaled_dt)
+        self.resolve_collisions()
+        self.prune_destroyed()
         self.flush_events()
 
         ai_commands = self.teams.collect_commands(scaled_dt, self)
@@ -194,6 +251,15 @@ class World(ABC):
         if self.selection is not None:
             self.selection.remove(entity_id)
         self.entities.remove(entity_id)
+
+    def prune_destroyed(self) -> None:
+        """Invoke ``on_destroy`` and remove all entities marked ``destroyed``."""
+        to_remove = [e for e in self.entities if getattr(e, 'destroyed', False)]
+        for entity in to_remove:
+            hook = getattr(entity, 'on_destroy', None)
+            if callable(hook):
+                hook(self)
+            self.remove_entity(entity.entity_id)
 
     def clear_entities(self) -> None:
         """Clear selection and remove all registered entities."""

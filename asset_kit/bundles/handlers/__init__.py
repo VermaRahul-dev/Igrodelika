@@ -4,6 +4,8 @@ from .tilemap_handler import MapSectionHandler, TilesetSectionHandler
 from .model_handler import ModelSectionHandler
 from .world_handler import WorldSectionHandler
 from .shader_handler import ShaderSectionHandler
+from .object_type_handler import ObjectTypeSectionHandler
+
 __all__ = [
     'TextureSectionHandler',
     'AnimationSectionHandler',
@@ -11,6 +13,7 @@ __all__ = [
     'TilesetSectionHandler',
     'ModelSectionHandler',
     'WorldSectionHandler',
-    'ShaderSectionHandler'
+    'ShaderSectionHandler',
+    'ObjectTypeSectionHandler'
     
 ]

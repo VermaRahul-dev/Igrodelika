@@ -1032,8 +1032,9 @@ class AssetManager:
             'tilemaps': AssetOrigin.FILE,
             'models': AssetOrigin.FILE,
             'animations3d': AssetOrigin.CLIP,
+            'object_types': AssetOrigin.FILE,
             'worlds': AssetOrigin.FILE,
-            'shaders': AssetOrigin.FILE
+            'shaders': AssetOrigin.FILE,
         }
 
         worlds_bucket = parsed.get('worlds')
@@ -1044,6 +1045,7 @@ class AssetManager:
                 ('__models__', 'models'),
                 ('__textures__', 'textures'),
                 ('__animations3d__', 'animations3d'),
+                ('__object_types__', 'object_types'),
             ):
                 side_data = worlds_bucket.pop(side_key, None)
                 if isinstance(side_data, dict):
@@ -1101,6 +1103,7 @@ class AssetManager:
                 )
 
         return parsed
+
 
     def load_bundle(
         self,
@@ -1358,6 +1361,55 @@ class AssetManager:
             allow_ambiguous=True,
         )
         return data
+
+    # ------------------------------------------------------------------ #
+    #  Object Types / Prefabs
+    # ------------------------------------------------------------------ #
+
+    def load_object_types(
+        self,
+        target: str | Path,
+        scope: CacheScope = CacheScope.LOCAL,
+        force: bool = False,
+    ) -> dict[str, dict[str, Any]]:
+        """Load a manifest containing `object_type` or `object_types` and cache them."""
+        parsed = self.load_bundle(target, scope=scope, force=force)
+        return dict(parsed.get('object_types', {}))
+
+    def load_object_type(
+        self,
+        target: str | Path,
+        scope: CacheScope = CacheScope.LOCAL,
+        force: bool = False,
+    ) -> dict[str, Any]:
+        """Load and return a single object prefab dict by name or path."""
+        key = str(target).strip()
+        if not force:
+            cached = self.cache.get('object_types', key)
+            if cached is not None and isinstance(cached.value, dict):
+                return cached.value
+
+        loaded = self.load_object_types(target, scope=scope, force=force)
+        if key in loaded:
+            return loaded[key]
+        stem = Path(key).stem
+        if stem in loaded:
+            return loaded[stem]
+        if loaded:
+            return next(iter(loaded.values()))
+        raise FileNotFoundError(f'No object_type entries found in {target!r}.')
+
+    def get_object_type(self, name: str) -> dict[str, Any] | None:
+        """Retrieve a previously cached object prefab dict by name, or None."""
+        key = str(name).strip()
+        if not key:
+            return None
+        cached = self.cache.get('object_types', key)
+        if cached is not None and isinstance(cached.value, dict):
+            return cached.value
+        return None
+
+
 
 __all__ = [
     'AssetManager',

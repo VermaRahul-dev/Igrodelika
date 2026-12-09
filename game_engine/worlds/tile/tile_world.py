@@ -2,6 +2,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Callable, Iterable
+import math
+import numpy as np
+from math_kit import Collider2D, collide_circle_aabb, collide_polygons_sat
 
 from game_engine.protocols import WorldEvent
 from game_engine.world import World
@@ -166,49 +169,32 @@ class TileWorld(TileNavigationMixin, TileSelectionMixin, World):
     
 
     def _create_entity_from_spec(self, spec: dict[str, Any], index: int) -> TileGameObject:
-        """Instantiate a ``TileGameObject`` from a manifest object entry."""
-        eid = str(spec.get('id') or spec.get('entity_id') or f'obj_{index}')
-        kind = str(spec.get('kind') or 'entity')
-        team = str(spec.get('team') or 'neutral')
-        row = float(spec.get('row', 0))
-        col = float(spec.get('col', 0))
+        """Instantiate a ``TileGameObject`` from a manifest object entry and apply world defaults."""
+        cfg = dict(spec)
+        if 'id' not in cfg and 'entity_id' not in cfg:
+            cfg['entity_id'] = f'obj_{index}'
+        if 'team' not in cfg:
+            cfg['team'] = 'neutral'
+        if 'map_name' not in cfg and 'map' not in cfg:
+            cfg['map_name'] = self.active_map_name
 
-        raw_assets = spec.get('assets')
-        if isinstance(raw_assets, dict):
-            assets = {
-                str(k): v.strip('\'"') if isinstance(v, str) else v
-                for k, v in raw_assets.items()
-            }
-        elif isinstance(spec.get('asset'), str):
-            assets = {'default': spec['asset'].strip('\'"')}
-        else:
-            assets = {}
+        # Support legacy 'asset' shorthand and 3-component 'tint'
+        if 'assets' not in cfg and isinstance(cfg.get('asset'), str):
+            cfg['assets'] = {'idle': cfg['asset'].strip('\'"')}
+        if 'tint_color' not in cfg and 'tint' in cfg:
+            raw_tint = cfg['tint']
+            if isinstance(raw_tint, (list, tuple)) and len(raw_tint) == 3:
+                cfg['tint_color'] = (*raw_tint, 1.0)
+            else:
+                cfg['tint_color'] = raw_tint
 
-        raw_tint = spec.get('tint_color') if 'tint_color' in spec else spec.get('tint')
-        tint_color = (
-            tuple(float(x) for x in raw_tint)
-            if isinstance(raw_tint, (list, tuple)) and len(raw_tint) >= 3
-            else (1.0, 1.0, 1.0, 1.0)
-        )
-        if len(tint_color) == 3:
-            tint_color = (*tint_color, 1.0)
+        tile_size = getattr(self.maps.get(self.active_map_name), 'tile_size', 1.0)
+        obj = TileGameObject.from_spec(cfg, tile_size=tile_size)
 
-        return TileGameObject(
-            entity_id=eid,
-            kind=kind,
-            team=team,
-            row=row,
-            col=col,
-            layer=str(spec.get('layer', '')),
-            map_name=str(spec.get('map', '')),
-            blocks_cell=bool(spec.get('blocks_cell', False)),
-            vision_radius=int(spec.get('vision_radius', 0)),
-            scale=float(spec.get('scale', 1.0)),
-            show_route=bool(spec.get('show_route', True)),
-            tint_color=tint_color,  # type: ignore[arg-type]
-            assets=assets,
-            initial_state=str(spec.get('initial_state') or spec.get('state') or ''),
-        )
+        if obj.team and hasattr(self.teams, 'get_team_id'):
+            obj.team_id = self.teams.get_team_id(obj.team)
+
+        return obj
 
 
     def clear(
@@ -366,7 +352,7 @@ class TileWorld(TileNavigationMixin, TileSelectionMixin, World):
         self.last_fog_diffs = diffs
 
     def update_world(self, dt: float) -> None:
-        """Advance hazards, update entities, sync spatial index, prune dead, and update fog."""
+        """Advance hazards, update entities, sync spatial index, and update fog."""
         if not self.maps:
             return
 
@@ -380,16 +366,86 @@ class TileWorld(TileNavigationMixin, TileSelectionMixin, World):
                     updater(dt, self)
 
         self.entities.sync_spatial_index()
-
-        dead_ids = [
-            entity.entity_id
-            for entity in self.entities
-            if getattr(entity, 'destroyed', False)
-        ]
-        for eid in dead_ids:
-            self.remove_entity(eid)
-
         self._update_team_fog()
+
+    def _resolve_environment_collisions(self) -> None:
+        """Collide dynamic 2D bodies against impassable cells of their TileMap."""
+        if not self.maps:
+            return
+
+        for entity in self.entities:
+            if getattr(entity, 'destroyed', False):
+                continue
+            rb = getattr(entity, 'rigid_body', None)
+            col = getattr(entity, 'collider', None)
+            if rb is None or not isinstance(col, Collider2D):
+                continue
+
+            map_key = getattr(entity, 'map_name', '') or self.active_map_name
+            tmap = self.maps.get(map_key)
+            if tmap is None:
+                continue
+
+            ts = getattr(entity, 'tile_size', 1.0) or 1.0
+            half_ts = 0.5 * ts
+            cx, cy = col.world_center(entity.transform)
+            radius = col.bounding_radius(entity.transform)
+
+            c_min = max(0, int(math.floor((cx - radius) / ts)))
+            c_max = min(tmap.cols - 1, int(math.floor((cx + radius) / ts)))
+            r_min = max(0, int(math.floor((cy - radius) / ts)))
+            r_max = min(tmap.rows - 1, int(math.floor((cy + radius) / ts)))
+
+            domain = getattr(entity, 'movement_domain', 'ground')
+            restitution = float(entity.props.get('restitution', 0.0)) if hasattr(entity, 'props') else 0.0
+
+            for r in range(r_min, r_max + 1):
+                for c in range(c_min, c_max + 1):
+                    if tmap.is_passable(r, c, domain=domain):
+                        continue
+
+                    tile_cx = c * ts
+                    tile_cy = r * ts
+                    min_x, min_y = tile_cx - half_ts, tile_cy - half_ts
+                    max_x, max_y = tile_cx + half_ts, tile_cy + half_ts
+
+                    if col.shape == 'circle':
+                        hit, nx, ny, pen = collide_circle_aabb(cx, cy, radius, min_x, min_y, max_x, max_y)
+                    else:
+                        tile_poly = np.array(
+                            [[min_x, min_y], [max_x, min_y], [max_x, max_y], [min_x, max_y]],
+                            dtype=np.float32,
+                        )
+                        hit = collide_polygons_sat(col.get_world_polygon(entity.transform), tile_poly)
+                        if hit:
+                            dx, dy = cx - tile_cx, cy - tile_cy
+                            dist = math.hypot(dx, dy)
+                            if dist > 1e-6:
+                                nx, ny = dx / dist, dy / dist
+                            else:
+                                nx, ny = 0.0, 1.0
+                            pen = max(0.0, (radius + half_ts) - dist)
+                        else:
+                            nx, ny, pen = 0.0, 0.0, 0.0
+
+                    if not hit:
+                        continue
+
+                    if not col.is_trigger and pen > 0.0:
+                        entity.transform.tx += nx * pen
+                        entity.transform.ty += ny * pen
+                        cx += nx * pen
+                        cy += ny * pen
+                        rb.reflect_velocity(nx, ny, restitution=restitution)
+
+                    self._dispatch_collision(
+                        entity,
+                        None,
+                        (nx, ny, 0.0),
+                        pen,
+                        bool(col.is_trigger),
+                        cell=(r, c),
+                    )
 
     #-------------------------------------------------------------------------
 
