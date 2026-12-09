@@ -8,7 +8,6 @@ from kivy.properties import DictProperty, NumericProperty, StringProperty
 
 from asset_kit.manager.asset_manager import AssetManager
 from app_games.pacman.model.pacman_world import (
-    PacmanExplosionEvent,
     PacmanGameOverEvent,
     PacmanStateChangedEvent,
     PacmanWorld,
@@ -36,8 +35,6 @@ class PacmanViewModel(EventDispatcher):
         self.lang = assets.lang or 'en'
         self._last_direction: str | None = None
 
-        self._boom = self.assets.load_sound('explosion')
-
         bundle = self.assets.load_bundle('pacman')
         worlds_dict = bundle.get('worlds', {})
         self._levels: list[tuple[str, dict[str, Any]]] = list(worlds_dict.items())
@@ -45,7 +42,6 @@ class PacmanViewModel(EventDispatcher):
 
         self.world = PacmanWorld()
         self.world.on(PacmanStateChangedEvent, self._on_state_changed)
-        self.world.on(PacmanExplosionEvent, self._on_explosion)
         self.world.on(PacmanGameOverEvent, self._on_game_over)
 
         self._load_level_at(0, keep_progress=False)
@@ -126,11 +122,6 @@ class PacmanViewModel(EventDispatcher):
 
         if ev.step_event in ('reset', 'hit'):
             self._last_direction = None
-
-    def _on_explosion(self, _ev: PacmanExplosionEvent) -> None:
-        if self._boom is not None:
-            self._boom.stop()
-            self._boom.play()
 
     def _on_game_over(self, ev: PacmanGameOverEvent) -> None:
         if ev.won and self._current_idx + 1 < len(self._levels):

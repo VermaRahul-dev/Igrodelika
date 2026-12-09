@@ -4,7 +4,6 @@ from dataclasses import dataclass
 
 from game_engine.protocols import WorldEvent
 from game_engine.world import WorldCommand
-from game_engine.worlds.tile.tile_object import TileGameObject
 from game_engine.worlds.tile.tile_world import TileWorld
 from model.minesweeper_core import MinesweeperCore
 
@@ -80,17 +79,7 @@ class MinesweeperWorld(TileWorld):
         ))
 
         if status == 'boom':
-            boom = TileGameObject(
-                entity_id=f'boom_{row}_{col}',
-                kind='explosion',
-                is_effect=True,
-                row=float(row),
-                col=float(col),
-                scale=2.6,
-                assets={'boom': 'explosion'},
-                initial_state='boom',
-            )
-            self.add_entity(boom)
+            self.spawn_entity('explosion', entity_id=f'boom_{row}_{col}', row=row, col=col)
             self.emit_event(MinesweeperGameOverEvent(won=False, boom_cell=(row, col)))
         elif status == 'win':
             self.emit_event(MinesweeperGameOverEvent(won=True))

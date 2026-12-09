@@ -242,16 +242,23 @@ class World(WorldCollisionMixin, ABC):
     # ------------------------------------------------------------------ #
 
     def add_entity(self, entity: Any) -> Any:
-        """Register ``entity`` in the world registry and return it."""
+        """Register ``entity`` in the world registry and emit ``EntitySpawnedEvent``."""
+        from game_engine.protocols import EntitySpawnedEvent
+
         self.entities.add(entity)
+        self.emit_event(EntitySpawnedEvent(entity_id=entity.entity_id))
         return entity
 
     def remove_entity(self, entity_id: str) -> None:
         """Remove ``entity_id`` from selection (if active) and entity registry."""
+        from game_engine.protocols import EntityDespawnedEvent
+
         if self.selection is not None:
             self.selection.remove(entity_id)
-        self.entities.remove(entity_id)
-
+        if self.entities.get(entity_id) is not None:
+            self.entities.remove(entity_id)
+            self.emit_event(EntityDespawnedEvent(entity_id=entity_id))
+            
     def prune_destroyed(self) -> None:
         """Invoke ``on_destroy`` and remove all entities marked ``destroyed``."""
         to_remove = [e for e in self.entities if getattr(e, 'destroyed', False)]

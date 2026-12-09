@@ -113,9 +113,10 @@ class GameObject:
         "rigid_body",
         "collider",
         "_state",
-        "assets",
+        "visuals",
+        "sounds",
         "overlay_layers",
-        "_current_asset",
+        "_current_visual",
         "_tint_color",
         "_visible",
         "_playing",
@@ -150,9 +151,10 @@ class GameObject:
         rigid_body: RigidBody | None = None,
         collider: Collider2D | Collider3D | None = None,
         state: str = "idle",
-        assets: dict[str, Any] | None = None,
+        visuals: dict[str, Any] | None = None,
+        sounds: dict[str, Any] | None = None,
         overlay_layers: list[Any] | None = None,
-        current_asset: Any = None,
+        current_visual: Any = None,
         tint_color: tuple[float, float, float, float] = (1.0, 1.0, 1.0, 1.0),
         visible: bool = True,
         playing: bool = True,
@@ -172,7 +174,11 @@ class GameObject:
         self.tags: set[str] = set(tags) if tags else set()
         self.immune_tags: set[str] = set(immune_tags) if immune_tags else set()
         self._props: _TrackedProps = _TrackedProps(self, props)
-        self._components = components
+        
+        self._components: dict[type[Any], Any] = {}
+        if components:
+            for comp in components:
+                self.add_component(comp)
 
         default_sel, default_group_sel, default_z, default_auto_remove = (
             ENTITY_TYPE_DEFAULTS.get(entity_type, _DEFAULT_TYPE_PRESET)
@@ -194,11 +200,14 @@ class GameObject:
         self.collider: Collider2D | Collider3D | None = collider
 
         self._state: str = state.lower()
-        self.assets: dict[str, Any] = (
-            {str(k).lower(): v for k, v in assets.items()} if assets else {}
+        self.visuals: dict[str, Any] = (
+            {str(k).lower(): v for k, v in visuals.items()} if visuals else {}
         )
+
+        self.sounds: dict[str, Any] = dict(sounds) if isinstance(sounds, dict) else {}
+
         self.overlay_layers: list[Any] = list(overlay_layers) if overlay_layers else []
-        self._current_asset: Any = current_asset
+        self._current_visual: Any = current_visual
         self._tint_color: tuple[float, float, float, float] = tint_color
         self._visible: bool = visible
         self._playing: bool = playing
@@ -219,8 +228,8 @@ class GameObject:
         else:
             self.auto_remove = default_auto_remove
 
-        if self._current_asset is None:
-            self._sync_active_asset()
+        if self._current_visual is None:
+            self._sync_active_visual()
 
     # --- Dirty flags management ---
 
@@ -240,11 +249,11 @@ class GameObject:
 
     # --- Active asset and overlay management ---
 
-    def _sync_active_asset(self) -> None:
+    def _sync_active_visual(self) -> None:
         """Compose `current_asset` from `assets[state]` and `overlay_layers`."""
-        base_asset = self.assets.get(self._state)
-        if base_asset is None and self.assets:
-            base_asset = self.assets.get("idle")
+        base_asset = self.visuals.get(self._state)
+        if base_asset is None and self.visuals:
+            base_asset = self.visuals.get("default")
 
         if self.overlay_layers:
             layers: list[Any] = []
@@ -258,35 +267,35 @@ class GameObject:
         else:
             composed = base_asset
 
-        if self._current_asset != composed:
-            self._current_asset = composed
+        if self._current_visual != composed:
+            self._current_visual = composed
             self._mark_dirty(DIRTY_VISUAL)
 
-    def set_asset(self, state: str, asset_spec: Any) -> None:
+    def set_visual(self, state: str, asset_spec: Any) -> None:
         """Assign or replace an asset specification for a given state."""
         normalized = state.lower()
-        self.assets[normalized] = asset_spec
+        self.visuals[normalized] = asset_spec
         if normalized == self._state or (
-            normalized == "idle" and self._state not in self.assets
+            normalized == "default" and self._state not in self.visuals
         ):
-            self._sync_active_asset()
+            self._sync_active_visual()
 
     def set_overlays(self, layers: Iterable[Any]) -> None:
         """Replace all overlay layers and refresh active asset."""
         self.overlay_layers = list(layers)
-        self._sync_active_asset()
+        self._sync_active_visual()
 
     def add_overlay(self, layer_spec: Any) -> None:
         """Append an overlay layer if not already present."""
         if layer_spec not in self.overlay_layers:
             self.overlay_layers.append(layer_spec)
-            self._sync_active_asset()
+            self._sync_active_visual()
 
     def remove_overlay(self, layer_spec: Any) -> bool:
         """Remove an overlay layer if present and refresh active asset."""
         if layer_spec in self.overlay_layers:
             self.overlay_layers.remove(layer_spec)
-            self._sync_active_asset()
+            self._sync_active_visual()
             return True
         return False
 
@@ -321,16 +330,16 @@ class GameObject:
         if self._state != normalized:
             self._state = normalized
             self._mark_dirty(DIRTY_ANIM)
-            self._sync_active_asset()
+            self._sync_active_visual()
 
     @property
-    def current_asset(self) -> Any:
-        return self._current_asset
+    def current_visual(self) -> Any:
+        return self._current_visual
 
-    @current_asset.setter
-    def current_asset(self, value: Any) -> None:
-        if self._current_asset != value:
-            self._current_asset = value
+    @current_visual.setter
+    def current_visual(self, value: Any) -> None:
+        if self._current_visual != value:
+            self._current_visual = value
             self._mark_dirty(DIRTY_VISUAL)
 
     @property
@@ -517,156 +526,146 @@ class GameObject:
     #------------------------------------------------------------------
     @classmethod
     def from_spec(cls, spec: dict[str, Any], **overrides: Any) -> GameObject:
-        """Instantiate a GameObject from a normalized prefab/manifest dictionary."""
+        """Instantiate a GameObject from a prefab/manifest dictionary."""
         cfg: dict[str, Any] = dict(spec)
         if overrides:
             cfg.update(overrides)
 
-        entity_type = str(cfg.get("entity_type") or "unit").strip().lower()
-        is_3d = bool(cfg.get("is_3d", False))
+        entity_id = cfg.get("entity_id") or cfg.get("id")
+        kind = str(cfg.get("kind") or cfg.get("type") or "entity")
+        entity_type = str(cfg.get("entity_type") or "unit")
 
-        # Build optional RigidBody from 'rigid_body' or 'physics' sub-dict
-        rb: RigidBody | None = None
-        rb_cfg = cfg.get("rigid_body") or cfg.get("physics")
-        if isinstance(rb_cfg, dict):
-            rb = RigidBody(
-                mass=float(rb_cfg.get("mass", 1.0)),
-                gravity=float(rb_cfg.get("gravity", 0.0)),
-                drag=float(rb_cfg.get("drag", 0.0)),
-                angular_drag=float(rb_cfg.get("angular_drag", 0.0)),
-                max_speed=rb_cfg.get("max_speed"),
-            )
+        team = cfg.get("team")
+        team_id = int(cfg.get("team_id", 1 if team == "enemy" else 0))
 
-        # Build optional Collider2D / Collider3D from 'collider' sub-dict
-        col_obj: Collider2D | Collider3D | None = None
-        col_cfg = cfg.get("collider")
-        if isinstance(col_cfg, dict):
-            shape = str(col_cfg.get("shape") or ("aabb" if is_3d else "rect")).strip().lower()
-            is_trigger = bool(col_cfg.get("is_trigger", False))
-            if is_3d or shape in ("sphere", "aabb"):
-                is_3d = True
-                offset3 = tuple(col_cfg.get("offset", (0.0, 0.0, 0.0)))
-                if shape == "sphere":
-                    col_obj = Collider3D.sphere(
-                        radius=float(col_cfg.get("radius", 0.5)),
-                        offset=offset3,  # type: ignore[arg-type]
-                        is_trigger=is_trigger,
-                    )
-                else:
-                    size3 = tuple(col_cfg.get("size", (1.0, 1.0, 1.0)))
-                    col_obj = Collider3D.aabb(
-                        size=size3,  # type: ignore[arg-type]
-                        offset=offset3,  # type: ignore[arg-type]
-                        is_trigger=is_trigger,
-                    )
-            else:
-                offset2 = tuple(col_cfg.get("offset", (0.0, 0.0)))
-                if shape == "circle":
-                    col_obj = Collider2D.circle(
-                        radius=float(col_cfg.get("radius", 0.5)),
-                        offset=offset2,  # type: ignore[arg-type]
-                        is_trigger=is_trigger,
-                    )
-                elif shape == "polygon" and col_cfg.get("vertices") is not None:
-                    col_obj = Collider2D.polygon(
-                        vertices=col_cfg["vertices"],
-                        offset=offset2,  # type: ignore[arg-type]
-                        is_trigger=is_trigger,
-                        concave=bool(col_cfg.get("concave", False)),
-                    )
-                else:
-                    col_obj = Collider2D.rect(
-                        width=float(col_cfg.get("width", 1.0)),
-                        height=float(col_cfg.get("height", 1.0)),
-                        offset=offset2,  # type: ignore[arg-type]
-                        is_trigger=is_trigger,
-                    )
-
-        raw_tint = cfg.get("tint_color")
-        tint = (
-            tuple(float(c) for c in raw_tint)  # type: ignore[assignment]
-            if isinstance(raw_tint, (list, tuple)) and len(raw_tint) == 4
+        raw_tint = cfg.get("tint_color") or cfg.get("tint")
+        tint_color = (
+            tuple(float(v) for v in raw_tint[:4])
+            if isinstance(raw_tint, (list, tuple)) and len(raw_tint) >= 4
             else (1.0, 1.0, 1.0, 1.0)
         )
 
+        # RigidBody
+        rb_cfg = cfg.get("rigid_body")
+        rigid_body: RigidBody | None = None
+        if isinstance(rb_cfg, dict):
+            rigid_body = RigidBody(
+                mass=float(rb_cfg.get("mass", 1.0)),
+                drag=float(rb_cfg.get("drag", 0.0)),
+                restitution=float(rb_cfg.get("restitution", 0.0)),
+            )
+
+        # Collider (from `collider` dict or legacy `bound_type` + `bound_value`)
+        col_cfg = cfg.get("collider")
+        collider: Collider2D | Collider3D | None = None
+        if isinstance(col_cfg, dict):
+            shape = str(col_cfg.get("shape", "rect")).strip().lower()
+            offset = tuple(col_cfg.get("offset", (0.0, 0.0)))
+            is_trigger = bool(col_cfg.get("is_trigger", False))
+            if shape == "circle":
+                collider = Collider2D.circle(
+                    float(col_cfg.get("radius", 0.5)),
+                    offset=offset,  # type: ignore[arg-type]
+                    is_trigger=is_trigger,
+                )
+            elif shape in ("rect", "box", "aabb"):
+                sz = col_cfg.get("size") or col_cfg.get("half_extents") or (1.0, 1.0)
+                if isinstance(sz, (list, tuple)) and len(sz) >= 2:
+                    collider = Collider2D.rect(
+                        float(sz[0]),
+                        float(sz[1]),
+                        offset=offset,  # type: ignore[arg-type]
+                        is_trigger=is_trigger,
+                    )
+                else:
+                    collider = Collider2D.rect(
+                        float(sz),
+                        float(sz),
+                        offset=offset,  # type: ignore[arg-type]
+                        is_trigger=is_trigger,
+                    )
+            elif shape == "polygon":
+                verts = col_cfg.get("vertices") or col_cfg.get("points") or []
+                collider = Collider2D.polygon(
+                    verts,
+                    offset=offset,  # type: ignore[arg-type]
+                    is_trigger=is_trigger,
+                    concave=bool(col_cfg.get("concave", False)),
+                )
+            elif shape == "sphere":
+                collider = Collider3D.sphere(float(col_cfg.get("radius", 0.5)))
+
+        if collider is None and "bound_type" in cfg:
+            btype = str(cfg["bound_type"]).strip().lower()
+            bval = cfg.get("bound_value", 0.5)
+            if btype == "circle":
+                collider = Collider2D.circle(float(bval))
+            elif btype in ("rect", "box", "aabb"):
+                if isinstance(bval, (list, tuple)) and len(bval) >= 2:
+                    collider = Collider2D.rect(float(bval[0]) * 2.0, float(bval[1]) * 2.0)
+                else:
+                    collider = Collider2D.rect(float(bval) * 2.0, float(bval) * 2.0)
+
+        # Visuals & Sounds
+        raw_visuals = cfg.get("visuals") or cfg.get("assets")
+        if isinstance(raw_visuals, str):
+            visuals: dict[str, Any] = {"default": raw_visuals}
+        elif isinstance(raw_visuals, dict):
+            visuals = dict(raw_visuals)
+        else:
+            visuals = {}
+
+        raw_sounds = cfg.get("sounds")
+        if isinstance(raw_sounds, str):
+            sounds: dict[str, Any] = {"default": raw_sounds}
+        elif isinstance(raw_sounds, dict):
+            sounds = dict(raw_sounds)
+        else:
+            sounds = {}
+
+        initial_state = str(cfg.get("initial_state") or cfg.get("state") or "default").lower()
+        if isinstance(raw_visuals, str) and initial_state != "default":
+            visuals.setdefault(initial_state, raw_visuals)
+        if isinstance(raw_sounds, str) and initial_state != "default":
+            sounds.setdefault(initial_state, raw_sounds)
+
         obj = cls(
-            entity_id=cfg.get("entity_id") or cfg.get("id"),
-            kind=str(cfg.get("kind") or cfg.get("name") or "entity"),
+            entity_id=entity_id,
+            kind=kind,
             entity_type=entity_type,
-            team=cfg.get("team"),
-            team_id=int(cfg.get("team_id", 0)),
+            team=team,
+            team_id=team_id,
             tags=cfg.get("tags"),
             immune_tags=cfg.get("immune_tags"),
             props=cfg.get("props"),
             z_layer=cfg.get("z_layer"),
             selectable=cfg.get("selectable"),
             group_selectable=cfg.get("group_selectable"),
-            is_3d=is_3d,
-            rigid_body=rb,
-            collider=col_obj,
-            state=str(cfg.get("initial_state") or cfg.get("state") or "idle"),
-            assets=cfg.get("assets"),
+            is_3d=bool(cfg.get("is_3d", False)),
+            rigid_body=rigid_body,
+            collider=collider,
+            state=initial_state,
+            visuals=visuals,
+            sounds=sounds,
             overlay_layers=cfg.get("overlay_layers"),
-            current_asset=cfg.get("current_asset"),
-            tint_color=tint,  # type: ignore[arg-type]
+            current_visual=cfg.get("current_visual"),
+            tint_color=tint_color,  # type: ignore[arg-type]
             visible=bool(cfg.get("visible", True)),
             playing=bool(cfg.get("playing", True)),
             flip_x=bool(cfg.get("flip_x", False)),
             flip_y=bool(cfg.get("flip_y", False)),
-            lifetime=float(cfg["lifetime"]) if cfg.get("lifetime") is not None else None,
+            lifetime=cfg.get("lifetime"),
             auto_remove=cfg.get("auto_remove"),
         )
 
-        # Apply optional Transform coordinates, rotation, and scale
-        pos = cfg.get("position")
-        if isinstance(pos, (list, tuple)):
-            obj.transform.set_pos(
-                float(pos[0]),
-                float(pos[1]),
-                float(pos[2]) if len(pos) > 2 else 0.0,
-            )
-        elif any(k in cfg for k in ("x", "y", "z")):
-            obj.transform.set_pos(
-                float(cfg.get("x", 0.0)),
-                float(cfg.get("y", 0.0)),
-                float(cfg.get("z", 0.0)),
-            )
+        if "angle" in cfg:
+            obj.transform.rz = float(cfg["angle"])
+        elif "rz" in cfg:
+            obj.transform.rz = float(cfg["rz"])
 
-        rot = cfg.get("rotation")
-        if isinstance(rot, (list, tuple)):
-            obj.transform.set_rotation(
-                float(rot[0]),
-                float(rot[1]),
-                float(rot[2]) if len(rot) > 2 else 0.0,
-            )
-        elif any(k in cfg for k in ("rx", "ry", "rz", "angle")):
-            obj.transform.set_rotation(
-                float(cfg.get("rx", 0.0)),
-                float(cfg.get("ry", 0.0)),
-                float(cfg.get("rz", cfg.get("angle", 0.0))),
-            )
-
-        sc = cfg.get("scale")
-        if isinstance(sc, (list, tuple)):
-            obj.transform.set_scale(
-                float(sc[0]),
-                float(sc[1]),
-                float(sc[2]) if len(sc) > 2 else 1.0,
-            )
-        elif sc is not None:
-            s = float(sc)
-            obj.transform.set_scale(s, s, 1.0 if not is_3d else s)
-
-        # Attach optional FacingController if configured in spec
         facing_mode = cfg.get("facing_mode")
-        if isinstance(facing_mode, str) and facing_mode.strip():
+        if facing_mode and str(facing_mode).strip().lower() != "none":
             from game_engine.components.facing import FacingController
-            obj.add_component(
-                FacingController(
-                    mode=facing_mode,
-                    anim_prefix=str(cfg.get("anim_prefix", "walk")),
-                    idle_prefix=str(cfg.get("idle_prefix", "idle")),
-                )
-            )
+            obj.add_component(FacingController(mode=str(facing_mode).strip().lower()))
 
-        return obj    
+        return obj

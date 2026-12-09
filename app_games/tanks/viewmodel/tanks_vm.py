@@ -11,7 +11,6 @@ from app_games.tanks.model.tanks_world import (
     PlayerFireCommand,
     RestartTanksCommand,
     SetPlayerMoveCommand,
-    TanksBoomEvent,
     TanksGameOverEvent,
     TanksStateChangedEvent,
     TanksWorld,
@@ -41,8 +40,6 @@ class TanksViewModel(EventDispatcher):
         self.assets = assets
         self.lang = assets.lang or 'en'
 
-        self._boom = self.assets.load_sound_pool('explosion', channels=4)
-
         bundle = self.assets.load_bundle('tanks')
         worlds_dict = bundle.get('worlds', {})
         self._levels: list[tuple[str, dict[str, Any]]] = list(worlds_dict.items())
@@ -50,7 +47,6 @@ class TanksViewModel(EventDispatcher):
 
         self.world = TanksWorld()
         self.world.on(TanksStateChangedEvent, self._on_state_changed)
-        self.world.on(TanksBoomEvent, self._on_boom)
         self.world.on(TanksGameOverEvent, self._on_game_over)
 
         self._load_level_at(0, keep_progress=False)
@@ -96,10 +92,6 @@ class TanksViewModel(EventDispatcher):
         """Переключиться на следующий уровень из ``tanks.world``, сохранив очки и жизни."""
         self._load_level_at(self._current_idx + 1, keep_progress=True)
 
-    # ------------------------------------------------------------------ #
-    #  Команды от View
-    # ------------------------------------------------------------------ #
-
     def set_move_direction(self, direction: str | None) -> None:
         self.world.send_command(SetPlayerMoveCommand(direction=direction))
 
@@ -125,10 +117,6 @@ class TanksViewModel(EventDispatcher):
         else:
             self.world.send_command(RestartTanksCommand())
 
-    # ------------------------------------------------------------------ #
-    #  Реакция на события TanksWorld
-    # ------------------------------------------------------------------ #
-
     def _sync_initial_state(self) -> None:
         self.score_text = f'{min(9999, self.world.score):04d}'
         rem = self.world._enemies_to_spawn + len(self.world.enemy_tanks)
@@ -150,12 +138,8 @@ class TanksViewModel(EventDispatcher):
             self.status_key = 'tanks.status.playing'
             self.status_args = {'lives': ev.lives}
 
-    def _on_boom(self, _ev: TanksBoomEvent) -> None:
-        self._boom.play()
-
     def _on_game_over(self, ev: TanksGameOverEvent) -> None:
         if ev.won and self._current_idx + 1 < len(self._levels):
-            # Пройден не последний уровень — автоматически переходим на следующий
             self.status_key = 'tanks.status.win'
             self.status_args = {'score': ev.score}
             Clock.schedule_once(lambda _dt: self.next_level(), 0.75)

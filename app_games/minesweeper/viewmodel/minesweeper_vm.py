@@ -15,12 +15,7 @@ from model.minesweeper_world import (
     ToggleFlagCommand,
 )
 
-PRESETS: dict[str, str] = {
-    'small': 'size.small',
-    'medium': 'size.medium',
-    'large': 'size.large',
-    'huge': 'size.huge',
-}
+WORLD_BUNDLE = 'minesweeper'
 
 
 class MinesweeperViewModel(EventDispatcher):
@@ -44,10 +39,20 @@ class MinesweeperViewModel(EventDispatcher):
     def __init__(self, assets: AssetManager, **kwargs: Any) -> None:
         super().__init__(**kwargs)
         self.assets = assets
-        self.presets = PRESETS
         self.lang = assets.lang or 'en'
 
-        self._boom = self.assets.load_sound('explosion')
+        bundle = self.assets.load_bundle(WORLD_BUNDLE)
+        self._world_specs: dict[str, dict[str, Any]] = {
+            str(wid): cfg
+            for wid, cfg in bundle.get('worlds', {}).items()
+            if isinstance(cfg, dict)
+        }
+        self.presets: dict[str, str] = {
+            wid: str(cfg.get('label', wid))
+            for wid, cfg in self._world_specs.items()
+        }
+        if self.preset_key not in self.presets and self.presets:
+            self.preset_key = next(iter(self.presets))
 
         self._elapsed_seconds: int = 0
         self._timer_event = None
@@ -55,7 +60,7 @@ class MinesweeperViewModel(EventDispatcher):
 
         world = MinesweeperWorld()
         self._bind_world(world)
-        self.world.build(self.assets.load_world_bundle(self.preset_key))
+        self.world.build(self._world_specs[self.preset_key])
         self._sync_active_tileset()
         self._update_mines_text(self.world.core.remaining_mines)
 
@@ -150,11 +155,11 @@ class MinesweeperViewModel(EventDispatcher):
         )
 
     def apply_preset(self, key: str) -> None:
-        if self.world is None or key not in self.presets:
+        if self.world is None or key not in self._world_specs:
             return
         self.preset_key = key
         self._reset_ui_indicators()
-        self.world.build(self.assets.load_world_bundle(key))
+        self.world.build(self._world_specs[key])
         self._sync_active_tileset()
         self._update_mines_text(self.world.core.remaining_mines)
 
@@ -208,9 +213,6 @@ class MinesweeperViewModel(EventDispatcher):
             self.status_args = {'seconds': self._elapsed_seconds}
             Clock.schedule_once(lambda _dt: self._emit_result_dialog(True), 0.35)
         else:
-            if self._boom is not None:
-                self._boom.stop()
-                self._boom.play()
             self.face_icon = 'emoticon-dead-outline'
             self.status_key = 'status.boom'
             self.status_args = {}
@@ -227,9 +229,10 @@ class MinesweeperViewModel(EventDispatcher):
         opened_safe = len(core.revealed - core.mines)
         pct = int(round((opened_safe / max(1, safe_total)) * 100))
 
+        mode_label_key = self.presets.get(self.preset_key, self.preset_key)
         self.dispatch('on_dialog', 'result', {
             'won': won,
-            'mode_name': self.assets.tr(self.preset_key),
+            'mode_name': self.assets.tr(mode_label_key),
             'seconds': self._elapsed_seconds,
             'opened': opened_safe,
             'total': safe_total,

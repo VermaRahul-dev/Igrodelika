@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import math
 from typing import Any
-import numpy as np
 
+from math_kit import Collider2D
 from math_kit.geometry2d import (
     broadphase_circles,
     collide_circle_aabb,
@@ -13,60 +13,89 @@ from math_kit.geometry2d import (
 )
 
 
+def _collider_metrics(obj: Any) -> tuple[Collider2D | None, float, float, float]:
+    """Return `(collider, cx, cy, broadphase_radius)` for a `TileGameObject`."""
+    col: Collider2D | None = obj.collider
+    fp_r, fp_c = obj.footprint
+    cx = obj.col + fp_c * 0.5
+    cy = obj.row + fp_r * 0.5
+
+    if col is None:
+        return None, cx, cy, 0.5
+
+    cx += col.offset_x
+    cy += col.offset_y
+
+    if col.shape == 'circle':
+        r = col.radius
+    elif col.shape == 'box':
+        r = math.hypot(col.half_w, col.half_h)
+    else:
+        r = 0.5
+    return col, cx, cy, r
+
+
+def _box_world_polygon(cx: float, cy: float, half_w: float, half_h: float, angle_deg: float) -> list[tuple[float, float]]:
+    local = [(-half_w, -half_h), (half_w, -half_h), (half_w, half_h), (-half_w, half_h)]
+    if abs(angle_deg) < 1e-4:
+        return [(cx + lx, cy + ly) for lx, ly in local]
+    rad = math.radians(angle_deg)
+    cos_a, sin_a = math.cos(rad), math.sin(rad)
+    return [(cx + lx * cos_a - ly * sin_a, cy + lx * sin_a + ly * cos_a) for lx, ly in local]
+
+
 class TileCollisionSystem:
     """
-    Thin collision adapter connecting TileGameObject and TileMap
+    Thin collision adapter connecting TileGameObject (`Collider2D`) and TileMap
     to the pure 2D geometry routines in math_kit.
     """
 
     @staticmethod
     def check_collision(obj1: Any, obj2: Any) -> tuple[bool, float, float, float]:
         """
-        Universal collision check between two TileGameObject instances.
+        Universal collision check between two TileGameObject instances via `Collider2D`.
         Returns (hit, normal_x, normal_y, penetration), with normal pointing from obj2 to obj1.
         """
-        t1 = getattr(obj1, 'bound_type', 'rect')
-        t2 = getattr(obj2, 'bound_type', 'rect')
-        if t1 == 'none' or t2 == 'none':
+        c1, x1, y1, r1 = _collider_metrics(obj1)
+        c2, x2, y2, r2 = _collider_metrics(obj2)
+        if c1 is None or c2 is None:
             return False, 0.0, 0.0, 0.0
 
-        x1, y1 = obj1.center_xy
-        r1 = obj1.bounding_radius
-        x2, y2 = obj2.center_xy
-        r2 = obj2.bounding_radius
+        is_circle1 = c1.shape == 'circle'
+        is_circle2 = c2.shape == 'circle'
 
-        if t1 == 'circle' and t2 == 'circle':
+        if is_circle1 and is_circle2:
             return collide_circles(x1, y1, r1, x2, y2, r2)
 
         if not broadphase_circles(x1, y1, r1, x2, y2, r2):
             return False, 0.0, 0.0, 0.0
 
-        if t1 == 'circle' and t2 == 'rect' and abs(getattr(obj2, 'angle', 0.0)) < 1e-4:
-            verts = obj2.get_world_polygon()
+        if is_circle1 and c2.shape == 'box' and abs(obj2.angle) < 1e-4:
             return collide_circle_aabb(
                 x1, y1, r1,
-                float(np.min(verts[:, 0])), float(np.min(verts[:, 1])),
-                float(np.max(verts[:, 0])), float(np.max(verts[:, 1])),
+                x2 - c2.half_w, y2 - c2.half_h,
+                x2 + c2.half_w, y2 + c2.half_h,
             )
 
-        if t1 == 'rect' and t2 == 'circle' and abs(getattr(obj1, 'angle', 0.0)) < 1e-4:
-            verts = obj1.get_world_polygon()
+        if c1.shape == 'box' and is_circle2 and abs(obj1.angle) < 1e-4:
             hit, nx, ny, pen = collide_circle_aabb(
                 x2, y2, r2,
-                float(np.min(verts[:, 0])), float(np.min(verts[:, 1])),
-                float(np.max(verts[:, 0])), float(np.max(verts[:, 1])),
+                x1 - c1.half_w, y1 - c1.half_h,
+                x1 + c1.half_w, y1 + c1.half_h,
             )
             return hit, -nx, -ny, pen
 
-        if t1 == 'circle':
-            return collide_circle_polygon(x1, y1, r1, obj2.get_world_polygon())
+        if is_circle1 and c2.shape == 'box':
+            poly2 = _box_world_polygon(x2, y2, c2.half_w, c2.half_h, obj2.angle)
+            return collide_circle_polygon(x1, y1, r1, poly2)
 
-        if t2 == 'circle':
-            hit, nx, ny, pen = collide_circle_polygon(x2, y2, r2, obj1.get_world_polygon())
+        if c1.shape == 'box' and is_circle2:
+            poly1 = _box_world_polygon(x1, y1, c1.half_w, c1.half_h, obj1.angle)
+            hit, nx, ny, pen = collide_circle_polygon(x2, y2, r2, poly1)
             return hit, -nx, -ny, pen
 
-        poly1 = obj1.get_world_polygon()
-        poly2 = obj2.get_world_polygon()
+        poly1 = _box_world_polygon(x1, y1, c1.half_w, c1.half_h, obj1.angle)
+        poly2 = _box_world_polygon(x2, y2, c2.half_w, c2.half_h, obj2.angle)
         if collide_polygons_concave(poly1, poly2):
             dx, dy = x1 - x2, y1 - y2
             dist = math.hypot(dx, dy)
@@ -88,8 +117,9 @@ class TileCollisionSystem:
         Check collision between a circular TileGameObject and impassable tiles in TileMap.
         Returns a list of contacts: [(row, col, normal_x, normal_y, penetration), ...].
         """
-        cx, cy = circle_obj.center_xy
-        cr = circle_obj.bounding_radius
+        col, cx, cy, cr = _collider_metrics(circle_obj)
+        if col is None:
+            return []
 
         min_c = int(math.floor(cx - cr))
         max_c = int(math.floor(cx + cr))

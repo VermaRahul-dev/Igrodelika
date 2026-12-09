@@ -1,0 +1,41 @@
+shared:
+  fog_enabled: false
+  tilesets: [ms_light, ms_dark]
+  default_tileset: ms_light
+  background_shader: radar_grid
+  layers:
+    board: { z_index: 0, default: 0 }
+    icons: { z_index: 1, default: 0 }
+  object_type:
+    name: explosion
+    entity_type: effect
+    scale: 2.6
+    initial_state: boom
+    auto_remove: true
+    visuals: explosion
+    sounds: explosion
+
+worlds:
+  small:
+    label: size.small
+    rows: 9
+    cols: 9
+    mines: 10
+
+  medium:
+    label: size.medium
+    rows: 14
+    cols: 14
+    mines: 32
+
+  large:
+    label: size.large
+    rows: 16
+    cols: 24
+    mines: 68
+
+  huge:
+    label: size.huge
+    rows: 20
+    cols: 32
+    mines: 125

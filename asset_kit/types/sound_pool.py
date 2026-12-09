@@ -29,28 +29,32 @@ class SoundPool:
         for snd in self._sounds:
             snd.volume = self._volume
 
-    def play(self, volume: float | None = None) -> None:
+    def play(self, volume: float | None = None, *, loop: bool = False) -> Any:
         """Проигрывает звук на первом свободном канале или перезапускает самый старый."""
         if not self._sounds:
-            return
+            return None
 
         target_vol = self._volume if volume is None else max(0.0, min(1.0, float(volume)))
 
         for snd in self._sounds:
             if getattr(snd, 'state', 'stop') != 'play':
                 snd.volume = target_vol
+                snd.loop = bool(loop)
                 snd.play()
-                return
+                return snd
 
         snd = self._sounds[self._idx]
         self._idx = (self._idx + 1) % len(self._sounds)
         snd.stop()
         snd.volume = target_vol
+        snd.loop = bool(loop)
         snd.play()
+        return snd
 
     def stop(self) -> None:
         """Останавливает воспроизведение на всех каналах пула."""
         for snd in self._sounds:
+            snd.loop = False
             snd.stop()
         self._idx = 0
 

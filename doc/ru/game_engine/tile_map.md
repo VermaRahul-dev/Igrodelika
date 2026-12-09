@@ -146,73 +146,83 @@ tmap.add_visual_layer(
 
 ## 4. Игровые объекты (`TileGameObject` и `TilePhysicsGameObject`)
 
-`TileGameObject` представляет любую сущность на карте: юнита, многоклеточное здание, предмет, декорацию или визуальный эффект.
+`TileGameObject` представляет любую сущность на карте: юнита, многоклеточное здание, предмет, снаряд, декорацию или визуальный эффект.
 
 ### Ключевые возможности
+* **Декларативные префабы (`object_types`) и спавн (`spawn_entity`):** объекты описываются в манифесте `.world` / `.object` (с полями `visuals`, `sounds`, `scale`, `footprint`, `navigable`, `facing_mode`, `props`) и создаются через `world.spawn_entity('<type>', row=..., col=...)` или секцию `spawn:` манифеста.
+* **Словарь визуалов и звуков (`visuals` и `sounds`):** состояние `state` (по умолчанию `'default'`) автоматически выбирает активный клип/спрайт из `visuals[state]` (с откатом на `visuals['default']`) и проигрывает звук из `sounds[state]` при спавне или смене состояния.
+* **Компонентная архитектура (`components`):**
+  * `GridNavigator` — движение по сетке и маршрутам (`move_along(path)`, `move_grid_step`, `set_held_direction`). Подключается автоматически при `navigable: true` в манифесте или через `obj.add_component(GridNavigator(...))`.
+  * `FacingController` — автоматическая ориентация по вектору движения (`'flip_x'`, `'rotate'`, `'flip_tilt'`, `'directional_clips'`). Подключается при указании `facing_mode` в манифесте или через `obj.add_component(FacingController(...))`.
 * **Привязка к карте (`map_name`):** пустая строка `''` делает объект общим для всех карт мира (например, герой при переключении представлений `normal` / `astral`), а имя конкретной карты (например, `'dungeon'`) ограничивает его видимость, выделение и коллизии этой картой.
 * **Реактивные характеристики (`props`):** словарь `_TrackedProps` автоматически устанавливает бит `DIRTY_VISUAL` при изменении любого ключа (`unit.props['hp'] = 80`), чтобы рендерер обновлял только изменившиеся объекты.
 * **Батчинг визуальных изменений (`_dirty_mask`):** битовые флаги `DIRTY_POS`, `DIRTY_TRANSFORM`, `DIRTY_ANIM`, `DIRTY_VISUAL` позволяют виду (`TileMapView`) перестраивать только затронутые инструкции холста.
-* **Режимы ориентации (`facing_mode`):**
-  * `'none'` — ориентация не меняется;
-  * `'flip_x'` — зеркалирование по горизонтали при движении влево/вправо;
-  * `'rotate'` — поворот спрайта на угол движения `angle`;
-  * `'flip_tilt'` — зеркалирование по X + наклон;
-  * `'directional_clips'` — автоматический выбор 8-направленных анимаций (`walk_up`, `walk_down_right`, `idle_left`) с авто-зеркалированием `left -> right` через `flip_x = True`.
 * **Встроенный планировщик таймеров на `dt`:** методы `schedule_once(delay, cb)` и `schedule_interval(interval, cb)` работают от симуляционного времени мира и не зависят от Kivy `Clock`.
-* **Временные эффекты (`lifetime`):** если задать `lifetime=0.6`, объект автоматически выставит `destroyed = True` по истечении времени и будет удалён из `TileWorld` через `remove_entity`.
+* **Временные эффекты (`auto_remove` и `lifetime`):** эффекты с `auto_remove: true` автоматически удаляются из мира по окончании однократной анимации или истечении `lifetime`.
 
-### Пример создания юнита, здания и таймера
+### Пример описания в манифесте и спавна в мире
 
-```python
-from game_engine.worlds.tile.tile_object import TileGameObject
+```yaml
+# В манифесте .world:
+object_types:
+  knight:
+    entity_type: unit
+    speed: 3.5
+    vision_radius: 6
+    navigable: true
+    facing_mode: directional_clips
+    visuals:
+      default: knight_idle_r
+      walk_right: knight_walk_r
+      idle_right: knight_idle_r
+      walk_up: knight_walk_u
+      idle_up: knight_idle_u
+    sounds:
+      attack: sword_swing
+    props: { hp: 120.0, max_hp: 120.0 }
 
-# 1. Юнит с 8-направленной анимацией и радиусом обзора
-hero = TileGameObject(
-    entity_id='knight_1',
-    kind='knight',
-    team_id=1,
-    row=5.0,
-    col=5.0,
-    speed=3.5,
-    movement_domain='ground',
-    vision_radius=6,
-    facing_mode='directional_clips',
-    assets={
-        'walk_right': 'knight_walk_r',
-        'idle_right': 'knight_idle_r',
-        'walk_up':    'knight_walk_u',
-        'idle_up':    'knight_idle_u',
-    },
-    props={'hp': 120.0, 'max_hp': 120.0},
-)
-
-# Вешаем отложенное действие на самого юнита (без Kivy Clock)
-hero.schedule_once(2.0, lambda obj, w: obj.props.update(buff='haste'))
-
-# Отправляем юнита по маршруту
-path = world.find_path((5, 5), (12, 18), ignore_entity_id=hero.entity_id)
-hero.move_along(path, on_arrive=lambda obj: print(f'{obj.entity_id} прибыл!'))
-world.add_entity(hero)
-
-# 2. Многоклеточное здание (занимает 2x3 клетки в EntityRegistry)
-barracks = TileGameObject(
-    entity_id='barracks_1',
-    kind='barracks',
-    entity_type='building',
-    team_id=1,
-    row=10.0,
-    col=10.0,
-    footprint=(2, 3),
-)
-world.add_entity(barracks)
+  barracks:
+    entity_type: building
+    footprint: [2, 3]
+    visuals: barracks_building
 ```
 
-### Физическое тело (`TilePhysicsGameObject`)
-Наследник `TileGameObject` для снарядов, мячей и отбрасывания с поддержкой скорости `(vx, vy)`, ускорения `(ax, ay)`, сопротивления среды `drag` и импульсов:
+```python
+from game_engine.components.grid_navigator import GridNavigator
+
+# 1. Создание сущностей из префабов манифеста:
+hero = world.spawn_entity('knight', entity_id='knight_1', team_id=1, row=5.0, col=5.0)
+barracks = world.spawn_entity('barracks', entity_id='barracks_1', team_id=1, row=10.0, col=10.0)
+
+# 2. Отложенное действие на самом юните (работает от dt мира без Kivy Clock):
+hero.schedule_once(2.0, lambda obj, w: obj.props.update(buff='haste'))
+
+# 3. Отправка юнита по маршруту через компонент GridNavigator:
+nav = hero.get_component(GridNavigator)
+if nav is not None:
+    path = world.find_path((5, 5), (12, 18), ignore_entity_id=hero.entity_id)
+    nav.move_along(path, on_arrive=lambda obj: print(f'{obj.entity_id} прибыл!'))
+```
+
+
+### Физическое тело (`RigidBody` и `Collider2D` в `TileGameObject` / `TilePhysicsGameObject`)
+Физика поддерживается как напрямую на любом `TileGameObject` через `rigid_body` и `collider` (описывается в префабе манифеста или передаётся при спавне), так и через удобную обёртку `TilePhysicsGameObject` для снарядов, мячей и отбрасывания с поддержкой скорости `(vx, vy)`, ускорения `(ax, ay)`, сопротивления среды `drag` и импульсов:
+
+```yaml
+# Декларативный вариант в .world манифесте:
+object_types:
+  grenade:
+    entity_type: projectile
+    visuals: grenade_spin
+    sounds: { default: throw_whoosh }
+    rigid_body: { mass: 1.0, drag: 1.5 }
+    collider: { shape: circle, radius: 0.25 }
+```
 
 ```python
 from game_engine.worlds.tile.tile_object import TilePhysicsGameObject
 
+# Спавн по префабу или через TilePhysicsGameObject:
 grenade = TilePhysicsGameObject(entity_id='grenade_1', row=4.0, col=4.0, mass=1.0, drag=1.5)
 grenade.apply_impulse(8.0, -4.0)
 world.add_entity(grenade)
@@ -252,8 +262,28 @@ tmap.apply_hazard_rect(8, 8, 10, 10, hazard_type=HAZARD_POISON, ttl=6, power=255
 
 ## 6. Рецепты настройки под разные жанры игр
 
-### Рецепт А: Декларативная игра из `.world`-манифеста (Сапёр, головоломки)
-Карта, слои, доступные темы (`tilesets`) и метаданные (`mines`) загружаются из ассета через `world.build(...)`:
+### Рецепт А: Декларативная игра из `.world`-манифеста (Сапёр, Арканоид, головоломки)
+Карта, слои, сетки кирпичей (`grid`), темы (`tilesets`), метаданные (`mines`) и префабы (`object_type` / `object_types`) с графикой `visuals` и звуками `sounds` описываются в `.world`-файле:
+
+```yaml
+# Фрагмент minesweeper.world:
+shared:
+  fog_enabled: false
+  tilesets: [ms_light, ms_dark]
+  default_tileset: ms_light
+  background_shader: radar_grid
+  layers:
+    board: { z_index: 0, default: 0 }
+    icons: { z_index: 1, default: 0 }
+  object_type:
+    name: explosion
+    entity_type: effect
+    scale: 2.6
+    initial_state: boom
+    auto_remove: true
+    visuals: explosion
+    sounds: explosion
+```
 
 ```python
 class MinesweeperWorld(TileWorld):
@@ -267,7 +297,7 @@ class MinesweeperWorld(TileWorld):
 
 world = MinesweeperWorld()
 
-# 1. Загрузка пресета из AssetManager (создаст TileMap, слои board/icons и применит default_tileset)
+# 1. Загрузка пресета из AssetManager (создаст TileMap, слои board/icons, префабы и default_tileset)
 world.build(assets.load_world_bundle('medium'))
 
 # 2. Быстрый рестарт партии того же размера без пересборки карты и потери тем:
@@ -277,24 +307,13 @@ world.spawn()
 # 3. Переключение темы карты на лету:
 world.map.set_tileset('ms_dark')
 
-# 4. Спавн одноразового эффекта взрыва:
-boom = TileGameObject(
-    entity_id='boom_1',
-    kind='explosion',
-    is_effect=True,
-    lifetime=0.5,
-    row=4.0,
-    col=7.0,
-    scale=2.6,
-    assets={'boom': 'explosion'},
-    initial_state='boom',
-)
-world.add_entity(boom)
+# 4. Спавн одноразового эффекта взрыва из префаба манифеста (визуал, звук и auto_remove сработают сами):
+world.spawn_entity('explosion', row=4.0, col=7.0)
 ```
 
-### Рецепт Б: Мульти-картовый мир (`surface` + `dungeon`) с `shared` и `object_types`
+### Рецепт Б: Мульти-картовый мир (`surface` + `dungeon`) с `shared`, `object_types` и `spawn`
 ```python
-# В .world-файле объявлены shared, object_types, maps (surface, dungeon) и spawn
+# В .world-файле объявлены shared, object_types, maps (surface, dungeon) и секция spawn
 world.build(assets.load_world_bundle('chapter_1'))
 
 # Переключение героя в подземелье:

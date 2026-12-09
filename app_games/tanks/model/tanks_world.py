@@ -28,18 +28,12 @@ DIR_VECTORS: dict[str, tuple[int, int]] = {
     'right': (0, 1),
 }
 
-# Спрайты (танки и пули) по умолчанию смотрят вправо (0°)
 DIR_ANGLES: dict[str, float] = {
     'right': 0.0,
     'up': 90.0,
     'left': 180.0,
     'down': 270.0,
 }
-
-
-# ------------------------------------------------------------------ #
-#  Commands & Events
-# ------------------------------------------------------------------ #
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,19 +60,9 @@ class TanksStateChangedEvent(WorldEvent):
 
 
 @dataclass(frozen=True, slots=True)
-class TanksBoomEvent(WorldEvent):
-    big: bool = False
-
-
-@dataclass(frozen=True, slots=True)
 class TanksGameOverEvent(WorldEvent):
     won: bool = False
     score: int = 0
-
-
-# ------------------------------------------------------------------ #
-#  Tanks Simulation World
-# ------------------------------------------------------------------ #
 
 
 class TanksWorld(TileWorld):
@@ -94,7 +78,6 @@ class TanksWorld(TileWorld):
         self._held_dir: str | None = None
         self._spawn_timer: float = 0.5
         self._enemies_to_spawn: int = 10
-        self._uid_seq: int = 0
 
         self.score: int = 0
         self.lives: int = 3
@@ -120,12 +103,8 @@ class TanksWorld(TileWorld):
         raw = self.metadata.get('enemy_spawns', ((0, 0), (0, 7), (0, 14)))
         return [(int(pt[0]), int(pt[1])) for pt in raw]
 
-    def _next_id(self, prefix: str) -> str:
-        self._uid_seq += 1
-        return f'{prefix}_{self._uid_seq}'
-
     def spawn(self, objects_spec: list[dict[str, Any]] | None = None) -> None:
-        """Spawn player entity from manifest ``objects`` and initialize wave state."""
+        """Spawn player entity from manifest ``spawn`` and initialize wave state."""
         self.player_tank = None
         self.enemy_tanks.clear()
         self.bullets.clear()
@@ -147,35 +126,12 @@ class TanksWorld(TileWorld):
         self._enemies_to_spawn = self.total_enemies
         self._spawn_timer = 0.4
 
-        player_obj: TileGameObject | None = None
-        for ent in self.entities:
-            if isinstance(ent, TileGameObject) and ent.entity_id == 'player_tank':
-                player_obj = ent
-                break
-
-        if player_obj is None:
+        player_obj = self.entities.get('player_tank')
+        if not isinstance(player_obj, TileGameObject):
             r, c = self.player_spawn
-            player_obj = TileGameObject(
-                entity_id='player_tank',
-                kind='tank',
-                team='player',
-                row=float(r),
-                col=float(c),
-                scale=0.84,
-                show_route=False,
-                assets={'default': 'tank_player'},
-            )
-            self.add_entity(player_obj)
+            player_obj = self.spawn_entity('player_tank', entity_id='player_tank', row=float(r), col=float(c))
 
-        player_obj.bound_type = 'rect'
-        player_obj.bound_value = (0.40, 0.40)
-        player_obj.show_route = False
-        player_obj.speed = 4.6
-        player_obj.props.update(
-            is_player=True,
-            direction='up',
-            fire_cooldown=0.0,
-        )
+        player_obj.props.update(is_player=True, direction='up', fire_cooldown=0.0)
         self._apply_tank_facing(player_obj, 'up')
         self.player_tank = player_obj
 
@@ -183,7 +139,6 @@ class TanksWorld(TileWorld):
         self._emit_state('reset')
 
     def _restore_layers_from_metadata(self) -> None:
-        """Restore initial ``board`` and ``canopy`` grids on level restart."""
         layers_cfg = self.metadata.get('layers', {})
         if not isinstance(layers_cfg, dict):
             return
@@ -211,9 +166,9 @@ class TanksWorld(TileWorld):
             self.metadata['keep_progress'] = False
             self.clear(maps=False, clear_layers=('board', 'canopy'))
             self._restore_layers_from_metadata()
-            self.spawn(self.metadata.get('objects'))
+            self.spawn()
 
-    def update_world(self, dt: float) -> None:
+    def update_world(self, dt: float):
         super().update_world(dt)
 
         if not self.maps or self.game_over or self.won:
@@ -221,9 +176,9 @@ class TanksWorld(TileWorld):
 
         dt_c = min(dt, 0.033)
 
-        if self._enemies_to_spawn > 0 and len(self.enemy_tanks) < self.max_active_enemies:
+        if self._enemies_to_spawn > 0 and self.max_active_enemies > len(self.enemy_tanks):
             self._spawn_timer -= dt_c
-            if self._spawn_timer <= 0.0:
+            if 0.0 >= self._spawn_timer:
                 if self._spawn_enemy_tank():
                     self._spawn_timer = 2.6
 
@@ -242,21 +197,17 @@ class TanksWorld(TileWorld):
 
             cur_dir = str(enemy.props.get('direction', 'down'))
             moved = self._move_tank(enemy, cur_dir, dt_c)
-            if not moved or turn_timer <= 0.0:
+            if not moved or 0.0 >= turn_timer:
                 enemy.props['direction'] = self._pick_enemy_direction(enemy)
                 enemy.props['ai_turn_timer'] = random.uniform(1.1, 2.6)
 
-            if float(enemy.props['fire_cooldown']) <= 0.0:
+            if 0.0 >= float(enemy.props['fire_cooldown']):
                 self._try_fire(enemy)
 
         self._update_bullets(dt_c)
 
-    # ------------------------------------------------------------------ #
-    #  Physics, AI & Ballistics
-    # ------------------------------------------------------------------ #
-
-    def _spawn_enemy_tank(self) -> bool:
-        if self._enemies_to_spawn <= 0:
+    def _spawn_enemy_tank(self):
+        if 0 >= self._enemies_to_spawn:
             return False
 
         spawns = list(self.enemy_spawns)
@@ -264,21 +215,10 @@ class TanksWorld(TileWorld):
         for sr, sc in spawns:
             if not self._is_rect_blocked(float(sr), float(sc), ignore_obj=None):
                 self._enemies_to_spawn -= 1
-                obj = TileGameObject(
-                    entity_id=self._next_id('enemy'),
-                    kind='tank',
-                    team='enemy',
-                    team_id=1,
-                    bound_type='rect',
-                    bound_value=(0.40, 0.40),
+                obj = self.spawn_entity(
+                    'enemy_tank',
                     row=float(sr),
                     col=float(sc),
-                    speed=3.4,
-                    scale=0.84,
-                    show_route=False,
-                    tint_color=(1.0, 0.42, 0.42, 1.0),
-    
-                    assets={'default': 'tank'},
                     props={
                         'is_player': False,
                         'direction': 'down',
@@ -287,19 +227,15 @@ class TanksWorld(TileWorld):
                     },
                 )
                 self._apply_tank_facing(obj, 'down')
-                self.add_entity(obj)
                 self.enemy_tanks.append(obj)
                 return True
         return False
 
-
-    def _apply_tank_facing(self, obj: TileGameObject, direction: str) -> None:
-        """Orient tank or projectile sprite towards ``direction``."""
-        obj.facing_mode = 'rotate'
+    def _apply_tank_facing(self, obj: TileGameObject, direction: str):
         obj.flip_x = False
         obj.angle = DIR_ANGLES.get(direction, 0.0)
 
-    def _move_tank(self, tank: TileGameObject, direction: str, dt: float) -> bool:
+    def _move_tank(self, tank: TileGameObject, direction: str, dt: float):
         tank.props['direction'] = direction
         self._apply_tank_facing(tank, direction)
 
@@ -310,11 +246,11 @@ class TanksWorld(TileWorld):
 
         if dr != 0:
             aligned_c = round(tank.col)
-            if abs(tank.col - aligned_c) <= 0.26 and not self._is_rect_blocked(new_r, float(aligned_c), tank):
+            if 0.26 >= abs(tank.col - aligned_c) and not self._is_rect_blocked(new_r, float(aligned_c), tank):
                 new_c = float(aligned_c)
         elif dc != 0:
             aligned_r = round(tank.row)
-            if abs(tank.row - aligned_r) <= 0.26 and not self._is_rect_blocked(float(aligned_r), new_c, tank):
+            if 0.26 >= abs(tank.row - aligned_r) and not self._is_rect_blocked(float(aligned_r), new_c, tank):
                 new_r = float(aligned_r)
 
         if not self._is_rect_blocked(new_r, new_c, tank):
@@ -323,13 +259,13 @@ class TanksWorld(TileWorld):
             return True
         return False
 
-    def _is_rect_blocked(self, row: float, col: float, ignore_obj: TileGameObject | None) -> bool:
+    def _is_rect_blocked(self, row: float, col: float, ignore_obj: TileGameObject | None):
         half = 0.40
         cx, cy = col + 0.5, row + 0.5
         left, right = cx - half, cx + half
         top, bottom = cy - half, cy + half
 
-        if left < 0.0 or right > self.map.cols or top < 0.0 or bottom > self.map.rows:
+        if not (left >= 0.0 and self.map.cols >= right and top >= 0.0 and self.map.rows >= bottom):
             return True
 
         min_r = max(0, int(math.floor(top)))
@@ -350,25 +286,22 @@ class TanksWorld(TileWorld):
         for other in all_objs:
             if other is ignore_obj:
                 continue
-            if abs((other.col + 0.5) - cx) < 0.80 and abs((other.row + 0.5) - cy) < 0.80:
+            if not (abs((other.col + 0.5) - cx) >= 0.80 or abs((other.row + 0.5) - cy) >= 0.80):
                 return True
 
         return False
-
-    def _can_step_dir(self, tank: TileGameObject, direction: str) -> bool:
-        """Check if ``tank`` can make a small probe step in ``direction``."""
+    def _can_step_dir(self, tank: TileGameObject, direction: str):
         dr, dc = DIR_VECTORS[direction]
         probe = 0.25
         test_r = tank.row + dr * probe
         test_c = tank.col + dc * probe
-        if dr != 0 and abs(tank.col - round(tank.col)) <= 0.26:
+        if dr != 0 and 0.26 >= abs(tank.col - round(tank.col)):
             test_c = float(round(tank.col))
-        elif dc != 0 and abs(tank.row - round(tank.row)) <= 0.26:
+        elif dc != 0 and 0.26 >= abs(tank.row - round(tank.row)):
             test_r = float(round(tank.row))
         return not self._is_rect_blocked(test_r, test_c, tank)
 
-    def _pick_enemy_direction(self, enemy: TileGameObject) -> str:
-        """Pick an open direction, avoiding immediate reversals unless dead-ended."""
+    def _pick_enemy_direction(self, enemy: TileGameObject):
         cur_dir = str(enemy.props.get('direction', 'down'))
         opposite = {'up': 'down', 'down': 'up', 'left': 'right', 'right': 'left'}.get(cur_dir, '')
 
@@ -376,17 +309,15 @@ class TanksWorld(TileWorld):
         if not open_dirs:
             return opposite or 'down'
 
-        # Стараемся не разворачиваться на 180°, если есть другие открытые проходы
         forward_options = [d for d in open_dirs if d != opposite]
         candidates = forward_options if forward_options else open_dirs
 
-        # Лёгкий приоритет движению вниз к штабу игрока
         weighted: list[str] = []
         for d in candidates:
             weighted.extend([d, d] if d == 'down' else [d])
         return random.choice(weighted)
 
-    def _try_fire(self, tank: TileGameObject) -> None:
+    def _try_fire(self, tank: TileGameObject):
         if float(tank.props.get('fire_cooldown', 0.0)) > 0.0:
             return
         is_player = bool(tank.props.get('is_player', False))
@@ -399,28 +330,16 @@ class TanksWorld(TileWorld):
         b_row = tank.row + dr * 0.45
         b_col = tank.col + dc * 0.45
 
-        b_obj = TileGameObject(
-            entity_id=self._next_id('bullet'),
-            kind='bullet',
-            bound_type='circle',
-            bound_value=0.14,
+        b_obj = self.spawn_entity(
+            'bullet',
             row=b_row,
             col=b_col,
-            speed=11.5,
-            scale=0.32,
-            show_route=False,
-            tint_color=(1.0, 0.92, 0.35, 1.0),
-            assets={'default': 'mdi:circle'},  # как добавишь bullet.png — поменяешь на 'bullet'
-            props={
-                'from_player': is_player,
-                'dr': dr,
-                'dc': dc,
-            },)
+            props={'from_player': is_player, 'dr': dr, 'dc': dc},
+        )
         self._apply_tank_facing(b_obj, direction)
-        self.add_entity(b_obj)
         self.bullets.append(b_obj)
 
-    def _update_bullets(self, dt: float) -> None:
+    def _update_bullets(self, dt: float):
         to_remove: set[str] = set()
 
         for bullet in list(self.bullets):
@@ -451,7 +370,7 @@ class TanksWorld(TileWorld):
                 if hit:
                     to_remove.add(bullet.entity_id)
                     to_remove.add(other.entity_id)
-                    self._spawn_boom(bullet.row, bullet.col, scale=0.8)
+                    self.spawn_entity('explosion', row=bullet.row, col=bullet.col, scale=0.8)
                     hit_other_bullet = True
                     break
             if hit_other_bullet:
@@ -462,18 +381,16 @@ class TanksWorld(TileWorld):
             if tile == TILE_BRICK:
                 self.map.set_tile('board', tr, tc, TILE_GROUND)
                 to_remove.add(bullet.entity_id)
-                self._spawn_boom(float(tr), float(tc), scale=1.0)
-                self.emit_event(TanksBoomEvent(big=False))
+                self.spawn_entity('explosion', row=float(tr), col=float(tc), scale=1.0)
                 continue
             if tile == TILE_STEEL:
                 to_remove.add(bullet.entity_id)
-                self._spawn_boom(bullet.row, bullet.col, scale=0.75)
+                self.spawn_entity('explosion', row=bullet.row, col=bullet.col, scale=0.75)
                 continue
             if tile == TILE_BASE:
                 self.map.set_tile('board', tr, tc, TILE_BASE_DEAD)
                 to_remove.add(bullet.entity_id)
-                self._spawn_boom(float(tr), float(tc), scale=2.2)
-                self.emit_event(TanksBoomEvent(big=True))
+                self.spawn_entity('explosion', row=float(tr), col=float(tc), scale=2.2)
                 self.base_alive = False
                 self.game_over = True
                 self._emit_state('base_destroyed')
@@ -489,8 +406,7 @@ class TanksWorld(TileWorld):
                         break
                 if hit_enemy is not None:
                     to_remove.add(bullet.entity_id)
-                    self._spawn_boom(hit_enemy.row, hit_enemy.col, scale=1.7)
-                    self.emit_event(TanksBoomEvent(big=True))
+                    self.spawn_entity('explosion', row=hit_enemy.row, col=hit_enemy.col, scale=1.7)
                     self.remove_entity(hit_enemy.entity_id)
                     self.enemy_tanks.remove(hit_enemy)
                     self.score += 100
@@ -506,8 +422,7 @@ class TanksWorld(TileWorld):
                 hit, *_ = TileCollisionSystem.check_collision(bullet, self.player_tank)
                 if hit:
                     to_remove.add(bullet.entity_id)
-                    self._spawn_boom(self.player_tank.row, self.player_tank.col, scale=1.8)
-                    self.emit_event(TanksBoomEvent(big=True))
+                    self.spawn_entity('explosion', row=self.player_tank.row, col=self.player_tank.col, scale=1.8)
                     self.lives = max(0, self.lives - 1)
                     if self.lives == 0:
                         self.remove_entity(self.player_tank.entity_id)
@@ -529,20 +444,7 @@ class TanksWorld(TileWorld):
                 self.remove_entity(b.entity_id)
                 self.bullets.remove(b)
 
-    def _spawn_boom(self, row: float, col: float, scale: float = 1.4) -> None:
-        boom = TileGameObject(
-            entity_id=self._next_id('boom'),
-            kind='explosion',
-            is_effect=True,
-            row=row,
-            col=col,
-            scale=scale,
-            assets={'boom': 'explosion'},
-            initial_state='boom',
-        )
-        self.add_entity(boom)
-
-    def _emit_state(self, step_event: str) -> None:
+    def _emit_state(self, step_event: str):
         rem = self._enemies_to_spawn + len(self.enemy_tanks)
         self.emit_event(
             TanksStateChangedEvent(

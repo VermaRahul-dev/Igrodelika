@@ -189,6 +189,26 @@ class TileGameObject(GameObject):
         self.transform.rz = float(value)
 
     @property
+    def center_xy(self) -> tuple[float, float]:
+        fp_r, fp_c = self.footprint
+        return (self.col + fp_c * 0.5, self.row + fp_r * 0.5)
+
+    @property
+    def bounding_radius(self) -> float:
+        col = self.collider
+        if col is None:
+            return 0.5
+        if hasattr(col, 'radius'):
+            return float(col.radius)
+        if hasattr(col, 'half_extents'):
+            hx, hy = col.half_extents[0], col.half_extents[1]
+            return float((hx * hx + hy * hy) ** 0.5)
+        if hasattr(col, 'size'):
+            sx, sy = col.size[0], col.size[1]
+            return float(max(sx, sy) * 0.5)
+        return 0.5
+    
+    @property
     def scale_x(self) -> float:
         return self.transform.sx
 
@@ -374,6 +394,9 @@ class TileGameObject(GameObject):
             else None
         )
 
+        raw_scale = cfg.get("scale", 1.0)
+        init_scale = 1.0 if isinstance(raw_scale, (list, tuple)) else float(raw_scale)
+
         obj = cls(
             row=float(cfg.get("row", 0.0)),
             col=float(cfg.get("col", 0.0)),
@@ -394,7 +417,7 @@ class TileGameObject(GameObject):
             minion_ids=cfg.get("minion_ids"),
             minion_role=cfg.get("minion_role"),
             follow_distance=float(cfg.get("follow_distance", 1.5)),
-            scale=cfg.get("scale", 1.0),
+            scale=init_scale,
             entity_id=base.entity_id,
             kind=base.kind,
             entity_type=base.entity_type,
@@ -409,9 +432,10 @@ class TileGameObject(GameObject):
             rigid_body=base.rigid_body,
             collider=base.collider,
             state=base.state,
-            assets=base.assets,
+            visuals=base.visuals,
+            sounds=base.sounds,
             overlay_layers=base.overlay_layers,
-            current_asset=base.current_asset,
+            current_visual=base.current_visual,
             tint_color=base.tint_color,
             visible=base.visible,
             playing=base.playing,
@@ -422,11 +446,19 @@ class TileGameObject(GameObject):
         )
         obj.transform.rz = base.transform.rz
 
+        if isinstance(raw_scale, (list, tuple)) and len(raw_scale) >= 2:
+            obj.scale_x = float(raw_scale[0])
+            obj.scale_y = float(raw_scale[1])
+        else:
+            if "scale_x" in cfg:
+                obj.scale_x = float(cfg["scale_x"])
+            if "scale_y" in cfg:
+                obj.scale_y = float(cfg["scale_y"])
+
         if base._components:
             for comp in base._components.values():
                 obj.add_component(comp)
 
-        # Attach GridNavigator automatically if navigation options are present
         nav_keys = ("navigable", "use_terrain_cost", "path_algo", "auto_replan", "pass_through_allies")
         if cfg.get("navigable", False) or any(k in cfg for k in nav_keys[1:]):
             from game_engine.components.grid_navigator import GridNavigator

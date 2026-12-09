@@ -1,16 +1,63 @@
+shared:
+  rows: 15
+  cols: 15
+  fog_enabled: false
+  hazards_enabled: false
+  tilesets: [tanks_light, tanks_dark]
+  default_tileset: tanks_light
+
+  object_types:
+    player_tank:
+      entity_type: unit
+      team: player
+      team_id: 0
+      collider: { shape: rect, size: [0.80, 0.80] }
+      speed: 4.6
+      scale: 0.84
+      show_route: false
+      facing_mode: rotate
+      visuals: tank
+      props: { is_player: true, direction: up, fire_cooldown: 0.0 }
+
+
+    enemy_tank:
+      entity_type: unit
+      team: enemy
+      team_id: 1
+      collider: { shape: box, size: [0.80, 0.80] }
+      speed: 3.4
+      scale: 0.84
+      show_route: false
+      facing_mode: rotate
+      tint_color: [1.0, 0.42, 0.42, 1.0]
+      visuals: tank
+      props: { is_player: false, direction: down }
+
+    bullet:
+      entity_type: projectile
+      collider: { shape: circle, radius: 0.14 }
+      speed: 11.5
+      scale: 0.32
+      show_route: false
+      facing_mode: rotate
+      tint_color: [1.0, 0.92, 0.35, 1.0]
+      visuals: mdi:circle
+
+    explosion:
+      entity_type: effect
+      scale: 1.4
+      initial_state: boom
+      auto_remove: true
+      visuals: explosion
+      sounds: explosion
+
 worlds:
   level_1:
     label: level.classic
-    rows: 15
-    cols: 15
     total_enemies: 10
     max_active_enemies: 4
     player_spawn: [14, 4]
     enemy_spawns: [[0, 0], [0, 7], [0, 14]]
-    fog_enabled: false
-    hazards_enabled: false
-    tilesets: [tanks_light, tanks_dark]
-    default_tileset: tanks_light
     layers:
       board:
         z_index: 0
@@ -52,21 +99,16 @@ worlds:
           [ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 ],
           [ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 ]
         ]
-    objects: [
-      { id: player_tank, kind: tank, team: player, row: 14, col: 4, scale: 0.84, show_route: false, assets: { default: tank } }
+    spawn: [
+      { type: player_tank, id: player_tank, row: 14, col: 4 }
     ]
 
   level_2:
     label: level.river_crossing
-    rows: 15
-    cols: 15
     total_enemies: 12
     max_active_enemies: 4
     player_spawn: [14, 4]
     enemy_spawns: [[0, 0], [0, 7], [0, 14]]
-    fog_enabled: false
-    hazards_enabled: false
-    tilesets: [tanks_light, tanks_dark]
     default_tileset: tanks_dark
     layers:
       board:
@@ -109,22 +151,16 @@ worlds:
           [ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 ],
           [ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 ]
         ]
-    objects: [
-      { id: player_tank, kind: tank, team: player, row: 14, col: 4, scale: 0.84, show_route: false, assets: { default: tank } }
+    spawn: [
+      { type: player_tank, id: player_tank, row: 14, col: 4 }
     ]
 
   level_3:
     label: level.citadel
-    rows: 15
-    cols: 15
     total_enemies: 15
     max_active_enemies: 5
     player_spawn: [14, 10]
     enemy_spawns: [[0, 1], [0, 7], [0, 13]]
-    fog_enabled: false
-    hazards_enabled: false
-    tilesets: [tanks_light, tanks_dark]
-    default_tileset: tanks_light
     layers:
       board:
         z_index: 0
@@ -166,6 +202,6 @@ worlds:
           [ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 ],
           [ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 ]
         ]
-    objects: [
-      { id: player_tank, kind: tank, team: player, row: 14, col: 10, scale: 0.84, show_route: false, assets: { default: tank } }
+    spawn: [
+      { type: player_tank, id: player_tank, row: 14, col: 10 }
     ]

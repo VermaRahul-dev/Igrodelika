@@ -52,14 +52,6 @@ class PacmanStateChangedEvent(WorldEvent):
 
 
 @dataclass(frozen=True, slots=True)
-class PacmanExplosionEvent(WorldEvent):
-    """Emitted when Pac-Man collides with a ghost at ``(row, col)``."""
-
-    row: int = 0
-    col: int = 0
-
-
-@dataclass(frozen=True, slots=True)
 class PacmanGameOverEvent(WorldEvent):
     """Emitted when all dots are eaten or all lives are lost."""
 
@@ -81,12 +73,11 @@ class PacmanWorld(TileWorld):
         super().__init__(team_count=1, selection_enabled=False)
         self.core = PacmanCore()
         self._step_accum: float = 0.0
-        self._explosion_seq: int = 0
         self.pacman_obj: TileGameObject | None = None
         self.ghost_objs: list[TileGameObject] = []
 
     def spawn(self, objects_spec: list[dict[str, Any]] | None = None) -> None:
-        """Spawn entities from manifest ``objects`` and bind ``PacmanCore`` to map grids."""
+        """Spawn entities from manifest ``spawn``/``objects`` and bind ``PacmanCore`` to map grids."""
         self.pacman_obj = None
         self.ghost_objs.clear()
         super().spawn(objects_spec)
@@ -125,7 +116,6 @@ class PacmanWorld(TileWorld):
         for ent in self.entities:
             if not isinstance(ent, TileGameObject):
                 continue
-            ent.show_route = False
             if ent.kind == 'pacman' or ent.entity_id == 'pacman':
                 self.pacman_obj = ent
             elif ent.kind == 'ghost' or ent.entity_id.startswith('ghost'):
@@ -143,7 +133,7 @@ class PacmanWorld(TileWorld):
             (
                 int(round(g.row)),
                 int(round(g.col)),
-                tuple(getattr(g, 'tint_color', (0.95, 0.25, 0.25, 1.0))),  # type: ignore[arg-type]
+                tuple(g.tint_color),  # type: ignore[arg-type]
             )
             for g in self.ghost_objs
         ]
@@ -199,11 +189,9 @@ class PacmanWorld(TileWorld):
         step_ev = self.core.step()
 
         if step_ev in ('hit', 'over'):
-            self._spawn_boom(*prev_player)
-            self._sync_board_and_actors()
-            self.emit_event(PacmanExplosionEvent(row=prev_player[0], col=prev_player[1]))
-        else:
-            self._sync_board_and_actors()
+            self.spawn_entity('explosion', row=float(prev_player[0]), col=float(prev_player[1]))
+
+        self._sync_board_and_actors()
 
         self.emit_event(
             PacmanStateChangedEvent(
@@ -221,25 +209,6 @@ class PacmanWorld(TileWorld):
                     score=self.core.score,
                 )
             )
-
-    # ------------------------------------------------------------------ #
-    #  Internal Board & Actor Synchronization
-    # ------------------------------------------------------------------ #
-
-    def _spawn_boom(self, row: int, col: int) -> None:
-        """Spawn an explosion effect entity at ``(row, col)``."""
-        self._explosion_seq += 1
-        boom = TileGameObject(
-            entity_id=f'boom_{self._explosion_seq}',
-            kind='explosion',
-            is_effect=True,
-            row=float(row),
-            col=float(col),
-            scale=2.2,
-            assets={'boom': 'explosion'},
-            initial_state='boom',
-        )
-        self.add_entity(boom)
 
     def _sync_board_and_actors(self) -> None:
         """Project dots/energizers onto ``icons`` layer and update actor transforms."""

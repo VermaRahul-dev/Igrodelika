@@ -55,7 +55,8 @@ class TileMapView(BaseMapView):
         self._fallback_styles: dict[str, dict[int, list[CanvasLayerPlayer]]] = {}
         self._entity_players: dict[str, tuple[Any, list[CanvasLayerPlayer]]] = {}
         self._hazard_colors: dict[int, tuple[float, float, float]] = dict(DEFAULT_HAZARD_COLORS)
-
+        self._sound_pools: dict[str, Any] = {}
+        self._looped_entity_sounds: dict[str, Any] = {}
         self._terrain_dirty = True
         self._grid_dirty = True
         self._entities_dirty = True
@@ -212,9 +213,13 @@ class TileMapView(BaseMapView):
             TileChangedEvent,
         )
         from game_engine.worlds.tile.tile_world import MapChangedEvent
-        
+
         if isinstance(ev, EntitySpawnedEvent):
             self.request_entities_redraw()
+            if self.world is not None:
+                ent = self.world.entities.get(ev.entity_id)
+                if ent is not None:
+                    self._play_entity_sound(ent)
         elif isinstance(ev, EntityDespawnedEvent):
             self._entity_players.pop(ev.entity_id, None)
             self.request_entities_redraw()
@@ -229,7 +234,7 @@ class TileMapView(BaseMapView):
             self.request_terrain_redraw()
         elif isinstance(ev, MapChangedEvent):
             self._last_visual_version = -1
-            self._on_map_geometry_changed() # с этим работает
+            self._on_map_geometry_changed()
 
 
     def _on_map_geometry_changed(self, *_args: Any) -> None:
@@ -909,20 +914,21 @@ class TileMapView(BaseMapView):
         self._paint_entities(self._entities_group, air_entities, tmap)
 
     def _resolve_entity_stack(self, entity: Any) -> list[CanvasLayerPlayer]:
-        asset_sig = getattr(entity, 'current_asset', '')
+        visual_sig = entity.current_visual
         cached = self._entity_players.get(entity.entity_id)
         if cached is not None:
             old_sig, stack = cached
-            if old_sig == asset_sig:
+            if old_sig == visual_sig:
                 return stack
 
         pref_px = max(8, int(round(self.cell_size)))
         new_stack = compile_visual_stack(
-            asset_sig,
+            visual_sig,
             preferred_size=pref_px,
-            auto_play=getattr(entity, 'playing', True),
+            auto_play=entity.playing,
         )
-        self._entity_players[entity.entity_id] = (asset_sig, new_stack)
+        cache_sig = dict(visual_sig) if isinstance(visual_sig, dict) else visual_sig
+        self._entity_players[entity.entity_id] = (cache_sig, new_stack)
         return new_stack
 
     def _paint_entities(
@@ -1109,3 +1115,36 @@ class TileMapView(BaseMapView):
                 indices.extend((v_idx, v_idx + 1))
                 v_idx += 2
             self._grid_group.add(Mesh(vertices=vertices, indices=indices, mode='lines'))
+
+
+
+    def _play_entity_sound(self, entity: Any, state: str | None = None) -> None:
+        sounds = entity.sounds
+        if not sounds:
+            return
+
+        st = (state or entity.state).lower()
+        snd_spec = sounds.get(st)
+        if snd_spec is None:
+            snd_spec = sounds.get('default')
+        if not snd_spec:
+            return
+
+        if isinstance(snd_spec, dict):
+            snd_name = str(snd_spec.get('sound') or snd_spec.get('name') or '').strip()
+            loop = bool(snd_spec.get('loop', False))
+            volume = snd_spec.get('volume')
+        else:
+            snd_name = str(snd_spec).strip()
+            loop = False
+            volume = None
+
+        if not snd_name:
+            return
+
+        from asset_kit.manager.asset_manager import AssetManager
+
+        pool = AssetManager.default().load_sound_pool(snd_name, channels=4)
+        if pool is not None:
+            vol = float(volume) if volume is not None else None
+            pool.play(volume=vol, loop=loop)

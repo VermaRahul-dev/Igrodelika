@@ -3,13 +3,11 @@ from __future__ import annotations
 from typing import Any
 
 from kivy.clock import Clock
-from kivy.core.audio import SoundLoader
 from kivy.event import EventDispatcher
 from kivy.properties import BooleanProperty, DictProperty, StringProperty
 
 from asset_kit.manager.asset_manager import AssetManager
 from app_games.arkanoid.model.arkanoid_world import (
-    ArkanoidExplosionEvent,
     ArkanoidGameOverEvent,
     ArkanoidStateChangedEvent,
     ArkanoidWorld,
@@ -40,20 +38,8 @@ class ArkanoidViewModel(EventDispatcher):
         self.assets = assets
         self.lang = assets.lang or 'en'
 
-        self._boom_pool: list[Any] = []
-        self._boom_idx: int = 0
-        base_boom = self.assets.load_sound('explosion')
-        if base_boom is not None and getattr(base_boom, 'source', None):
-            self._boom_pool = [
-                snd for _ in range(4)
-                if (snd := SoundLoader.load(base_boom.source)) is not None
-            ]
-        elif base_boom is not None:
-            self._boom_pool = [base_boom]
-
         self.world = ArkanoidWorld()
         self.world.on(ArkanoidStateChangedEvent, self._on_state_changed)
-        self.world.on(ArkanoidExplosionEvent, self._on_explosion)
         self.world.on(ArkanoidGameOverEvent, self._on_game_over)
 
         self.world.build(self.assets.load_world_bundle('arkanoid'))
@@ -86,10 +72,6 @@ class ArkanoidViewModel(EventDispatcher):
                 return tuple(ts_spec['background_color'])  # type: ignore[return-value]
         return (0.03, 0.04, 0.06, 1.0)
 
-    # ------------------------------------------------------------------ #
-    #  Команды от View
-    # ------------------------------------------------------------------ #
-
     def set_move_direction(self, move_dir: float) -> None:
         self.world.set_move_direction(move_dir)
 
@@ -114,10 +96,6 @@ class ArkanoidViewModel(EventDispatcher):
         self.display_blinking = False
         self.face_icon = 'emoticon-happy-outline'
         self.world.send_command(RestartArkanoidCommand())
-
-    # ------------------------------------------------------------------ #
-    #  Реакция на события ArkanoidWorld
-    # ------------------------------------------------------------------ #
 
     def _sync_initial_state(self) -> None:
         core = self.world.core
@@ -150,20 +128,6 @@ class ArkanoidViewModel(EventDispatcher):
             bonuses_str = self._format_active_bonuses(ev.active_timers)
             self.status_key = 'arkanoid.status.playing'
             self.status_args = {'lives': f'{ev.lives}{bonuses_str}'}
-
-    def _on_explosion(self, _ev: ArkanoidExplosionEvent) -> None:
-        if not self._boom_pool:
-            return
-
-        for snd in self._boom_pool:
-            if snd.state != 'play':
-                snd.play()
-                return
-
-        snd = self._boom_pool[self._boom_idx]
-        self._boom_idx = (self._boom_idx + 1) % len(self._boom_pool)
-        snd.stop()
-        snd.play()
 
     def _on_game_over(self, ev: ArkanoidGameOverEvent) -> None:
         self.display_blinking = True

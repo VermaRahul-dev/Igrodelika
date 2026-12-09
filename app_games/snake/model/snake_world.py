@@ -16,11 +16,6 @@ ICON_BODY = 2
 ICON_FOOD = 3
 
 
-# ------------------------------------------------------------------ #
-#  Commands (ViewModel -> World)
-# ------------------------------------------------------------------ #
-
-
 @dataclass(frozen=True, slots=True)
 class SetSnakeDirectionCommand(WorldCommand):
     """Queue a direction change for the snake head."""
@@ -33,11 +28,6 @@ class RestartSnakeCommand(WorldCommand):
     """Reset the current Snake session without rebuilding the board map."""
 
 
-# ------------------------------------------------------------------ #
-#  Events (World -> ViewModel)
-# ------------------------------------------------------------------ #
-
-
 @dataclass(frozen=True, slots=True)
 class SnakeStateChangedEvent(WorldEvent):
     """Emitted whenever score, length, or step outcome changes."""
@@ -48,24 +38,11 @@ class SnakeStateChangedEvent(WorldEvent):
 
 
 @dataclass(frozen=True, slots=True)
-class SnakeExplosionEvent(WorldEvent):
-    """Emitted when the snake crashes at ``(row, col)``."""
-
-    row: int = 0
-    col: int = 0
-
-
-@dataclass(frozen=True, slots=True)
 class SnakeGameOverEvent(WorldEvent):
     """Emitted when the player fills the board or collides."""
 
     won: bool = False
     score: int = 0
-
-
-# ------------------------------------------------------------------ #
-#  Snake Simulation World
-# ------------------------------------------------------------------ #
 
 
 class SnakeWorld(TileWorld):
@@ -77,7 +54,6 @@ class SnakeWorld(TileWorld):
         super().__init__(team_count=1, selection_enabled=False)
         self.core = SnakeCore(rows=14, cols=14)
         self._step_accum: float = 0.0
-        self._explosion_seq: int = 0
         self.head_obj: TileGameObject | None = None
 
     @property
@@ -113,17 +89,13 @@ class SnakeWorld(TileWorld):
         self._paint_checkerboard()
 
         hr, hc = self.core.snake[0]
-        self.head_obj = TileGameObject(
+        self.head_obj = self.spawn_entity(
+            'snake_head',
             entity_id='snake_head',
-            kind='snake_head',
             row=float(hr),
             col=float(hc),
-            scale=0.88,
-            show_route=False,
             tint_color=self._head_tint,
-            assets={'default': 'mdi:pac-man'},
         )
-        self.add_entity(self.head_obj)
 
         self._sync_board()
         self.emit_event(
@@ -155,7 +127,7 @@ class SnakeWorld(TileWorld):
             self.clear(maps=False, clear_layers=('icons',))
             self.spawn()
 
-    def update_world(self, dt: float) -> None:
+    def update_world(self, dt: float):
         """Advance entity effects and step grid-based snake movement on fixed intervals."""
         super().update_world(dt)
 
@@ -163,7 +135,7 @@ class SnakeWorld(TileWorld):
             return
 
         self._step_accum += dt
-        if self._step_accum < self.STEP_INTERVAL:
+        if not (self._step_accum >= self.STEP_INTERVAL):
             return
         self._step_accum %= self.STEP_INTERVAL
 
@@ -173,8 +145,7 @@ class SnakeWorld(TileWorld):
             return
 
         if step_ev == 'dead':
-            self._spawn_boom(*head_before)
-            self.emit_event(SnakeExplosionEvent(row=head_before[0], col=head_before[1]))
+            self.spawn_entity('explosion', row=float(head_before[0]), col=float(head_before[1]))
         else:
             self._sync_board()
 
@@ -194,22 +165,7 @@ class SnakeWorld(TileWorld):
                 )
             )
 
-    def _spawn_boom(self, row: int, col: int) -> None:
-        """Spawn an explosion effect entity at ``(row, col)``."""
-        self._explosion_seq += 1
-        boom = TileGameObject(
-            entity_id=f'boom_{self._explosion_seq}',
-            kind='explosion',
-            is_effect=True,
-            row=float(row),
-            col=float(col),
-            scale=2.2,
-            assets={'boom': 'explosion'},
-            initial_state='boom',
-        )
-        self.add_entity(boom)
-
-    def _sync_board(self) -> None:
+    def _sync_board(self):
         """Project food, snake body segments, and head orientation onto the map."""
         self.map.clear_layer('icons')
 

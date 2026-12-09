@@ -33,25 +33,68 @@ def _resolve_asset_entry(value: Any, ctx: BundleContext) -> Any:
 def normalize_object_type_spec(
     name: str,
     raw_spec: dict[str, Any],
-    ctx: BundleContext | None = None,
+    ctx: Any = None,
 ) -> dict[str, Any]:
-    """Normalize a single entity prefab dictionary and resolve embedded texture paths."""
+    """Normalize a single object prefab dict into standard `GameObject.from_spec` format."""
     spec: dict[str, Any] = dict(raw_spec)
-    spec.setdefault('name', name)
-    spec.setdefault('kind', name)
 
-    raw_assets = spec.get('assets')
-    if isinstance(raw_assets, dict) and ctx is not None:
-        spec['assets'] = {
-            str(state_key).strip().lower(): _resolve_asset_entry(asset_val, ctx)
-            for state_key, asset_val in raw_assets.items()
+    kind = str(spec.get('kind') or spec.get('name') or name or 'entity').strip()
+    spec['kind'] = kind
+
+    entity_type = str(spec.get('entity_type') or 'unit').strip().lower()
+    spec['entity_type'] = entity_type
+
+    default_state = str(
+        spec.get('initial_state') or spec.get('state') or 'default'
+    ).strip().lower()
+
+    # Normalize `visuals` (string shorthand or {state: clip | {clip, loop}})
+    raw_visuals = spec.get('visuals')
+    if isinstance(raw_visuals, str) and raw_visuals.strip():
+        clean_val = raw_visuals.strip().strip('\'"')
+        spec['visuals'] = {default_state: clean_val, 'default': clean_val}
+    elif isinstance(raw_visuals, dict):
+        spec['visuals'] = {
+            str(state_key).strip().lower(): (
+                clip_val.strip().strip('\'"')
+                if isinstance(clip_val, str)
+                else dict(clip_val) if isinstance(clip_val, dict) else clip_val
+            )
+            for state_key, clip_val in raw_visuals.items()
         }
 
-    raw_overlays = spec.get('overlay_layers')
-    if isinstance(raw_overlays, list) and ctx is not None:
-        spec['overlay_layers'] = [_resolve_asset_entry(item, ctx) for item in raw_overlays]
+    # Normalize `sounds` (string shorthand or {state: sound | {sound, loop}})
+    raw_sounds = spec.get('sounds')
+    if isinstance(raw_sounds, str) and raw_sounds.strip():
+        clean_snd = raw_sounds.strip().strip('\'"')
+        spec['sounds'] = {default_state: clean_snd}
+    elif isinstance(raw_sounds, dict):
+        norm_sounds: dict[str, Any] = {}
+        for state_key, snd_val in raw_sounds.items():
+            sk = str(state_key).strip().lower()
+            if isinstance(snd_val, str):
+                norm_sounds[sk] = snd_val.strip().strip('\'"')
+            elif isinstance(snd_val, dict):
+                norm_sounds[sk] = {
+                    'sound': str(snd_val.get('sound') or snd_val.get('name') or '').strip().strip('\'"'),
+                    'loop': bool(snd_val.get('loop', False)),
+                }
+        spec['sounds'] = norm_sounds
+
+    # Normalize `tags` and `immune_tags`
+    for tag_key in ('tags', 'immune_tags'):
+        raw_tags = spec.get(tag_key)
+        if isinstance(raw_tags, str):
+            spec[tag_key] = [t.strip() for t in raw_tags.split(',') if t.strip()]
+        elif isinstance(raw_tags, (list, tuple, set)):
+            spec[tag_key] = [str(t).strip() for t in raw_tags if str(t).strip()]
+
+    raw_props = spec.get('props')
+    spec['props'] = dict(raw_props) if isinstance(raw_props, dict) else {}
 
     return spec
+
+
 
 
 class ObjectTypeSectionHandler:

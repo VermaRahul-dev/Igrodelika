@@ -1,14 +1,27 @@
-worlds:
-  snake:
-    label: mode.classic
-    rows: 14
-    cols: 14
-    fog_enabled: false
-    hazards_enabled: false
-    tilesets: [snake_dark, snake_light]
-    default_tileset: snake_dark
-    background_shader: fireflies
-    layers:
-      board: { z_index: 0, default: 0 }
-      icons: { z_index: 1, default: 0 }
+label: mode.classic
+rows: 14
+cols: 14
+fog_enabled: false
+hazards_enabled: false
+tilesets: [snake_dark, snake_light]
+default_tileset: snake_dark
+background_shader: fireflies
 
+object_types:
+  snake_head:
+    entity_type: unit
+    scale: 0.88
+    show_route: false
+    visuals: mdi:pac-man
+
+  explosion:
+    entity_type: effect
+    scale: 2.2
+    initial_state: boom
+    auto_remove: true
+    visuals: explosion
+    sounds: explosion
+
+layers:
+  board: { z_index: 0, default: 0 }
+  icons: { z_index: 1, default: 0 }

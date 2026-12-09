@@ -40,18 +40,11 @@ class WorldSectionHandler:
             return raw
 
         data = dict(raw)
-        top_obj_type = data.pop('object_type', None)
-        top_obj_types = data.pop('object_types', None)
         top_shared = data.pop('shared', None)
         if isinstance(top_shared, dict):
             data = _deep_merge(top_shared, data)
 
-        result: dict[str, Any] = {'world': data}
-        if top_obj_type is not None:
-            result['object_type'] = top_obj_type
-        if top_obj_types is not None:
-            result['object_types'] = top_obj_types
-        return result
+        return {'world': data}
 
     def handle(self, section_key: str, value: Any, ctx: BundleContext) -> dict[str, Any]:
         if not isinstance(value, dict):

@@ -26,7 +26,8 @@ class ArkanoidApp(App):
         mgr.load_lang('ui')
         mgr.load_bundle('explosion')
         mgr.load_sound('explosion')
-        mgr.load_world_bundle('arkanoid')
+        a = mgr.load_world_bundle('arkanoid')
+        print(f"{a}")
 
 
 if __name__ == '__main__':
