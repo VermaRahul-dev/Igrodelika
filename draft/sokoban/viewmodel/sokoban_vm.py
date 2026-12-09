@@ -12,6 +12,7 @@ from draft.sokoban.model.sokoban_world import (
     MovePlayerCommand,
     RestartLevelCommand,
     SelectLevelCommand,
+    SetHeldDirectionCommand,
     SokobanLevelDeadlockEvent,
     SokobanLevelWinEvent,
     SokobanStateChangedEvent,
@@ -77,7 +78,12 @@ class SokobanViewModel(EventDispatcher):
     # ------------------------------------------------------------------ #
 
     def move(self, dr: int, dc: int) -> None:
+        """Одиночный шаг: свайп, тап, короткое нажатие."""
         self.world.send_command(MovePlayerCommand(dr=dr, dc=dc))
+
+    def set_held_direction(self, dr: int, dc: int, active: bool) -> None:
+        """Удержание клавиши: активное направление или сброс."""
+        self.world.send_command(SetHeldDirectionCommand(dr=dr, dc=dc, active=active))
 
     def undo(self) -> None:
         self.world.send_command(UndoMoveCommand())

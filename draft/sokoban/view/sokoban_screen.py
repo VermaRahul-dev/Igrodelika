@@ -16,8 +16,12 @@ from ui.widgets.styled_tool_bar import StyledToolBar
 from draft.sokoban.viewmodel.sokoban_vm import SokobanViewModel
 
 
+_SWIPE_AXIS_BIAS = 1.4
+_SWIPE_MIN_DISTANCE_DP = 20
+
+
 class SokobanScreen(StyledBoxLayout):
-    """Экран Сокобана: выбор/ввод уровня через StyledComboBox, Undo, клавиатура и свайпы."""
+    """Экран Сокобана: выбор/ввод уровня, Undo, клавиатура (удержание) и свайпы."""
 
     def __init__(self, vm: SokobanViewModel, **kwargs: Any) -> None:
         super().__init__(
@@ -31,6 +35,9 @@ class SokobanScreen(StyledBoxLayout):
         )
         self.vm = vm
         self._touch_start: tuple[float, float] | None = None
+        # Стек зажатых направлений. Верхний — активное. При удержании двух
+        # клавиш приоритет у последней нажатой; при отпускании — возврат
+        # к предыдущей зажатой.
         self._dir_stack: list[tuple[int, int]] = []
         self._build_toolbar()
         self._build_hud()
@@ -38,29 +45,31 @@ class SokobanScreen(StyledBoxLayout):
         self._bind_viewmodel()
         self._bind_input()
 
+    # ------------------------------------------------------------------ #
+    #  UI
+    # ------------------------------------------------------------------ #
+
     def _build_toolbar(self) -> None:
         top_bar = StyledToolBar(height=dp(48), tool_action=self._on_toolbar_action)
 
-        
         level_items = [
             {'text': f'{i + 1}', 'value': i}
             for i in range(self.vm.world.level_count)
         ]
-        self.level_combo = StyledComboBox(           
+        self.level_combo = StyledComboBox(
             style='outlined-button',
             allow_clear=False,
-            size_x = "120dp",
-            size_y = "fill",
-                 padding = [dp(16), dp(8), dp(16), dp(8)],           
+            size_x="120dp",
+            size_y="fill",
+            padding=[dp(16), dp(8), dp(16), dp(8)],
             item_height=dp(32),
             menu_width_mode='field',
             menu_max_height=dp(400),
-            auto_translate=False,        # ← ОТКЛЮЧАЕМ ПЕРЕВОД
-            items=level_items,           # например: [1, 2, 3, ...] или ['1','2','3',...]
+            auto_translate=False,
+            items=level_items,
             value=int(self.vm.selected_level),
             on_select=self._on_level_selected,
         )
-        #self.level_combo.value = int(self.vm.selected_level)
         top_bar.add_widget(self.level_combo)
 
         top_bar.add_tool(
@@ -80,14 +89,10 @@ class SokobanScreen(StyledBoxLayout):
         self.lang_dropdown = StyledDropdown(
             trailing_icon='chevron-down',
             style='outlined-button',
-            padding = [dp(16), dp(8), dp(16), dp(8)],        
+            padding=[dp(16), dp(8), dp(16), dp(8)],
             auto_translate=False,
-            size_x = "88dp",
-            size_y = "fill",
-            # size_hint=(None, None),
-            # width=dp(88),
-            # height=dp(38),
-            # auto_size=False,
+            size_x="88dp",
+            size_y="fill",
             menu_width_mode='field',
             value=self.vm.lang,
             items=[
@@ -167,7 +172,7 @@ class SokobanScreen(StyledBoxLayout):
             cell_size=44.0,
             spacing=1.5,
             background_color=self.vm.current_bg_color,
-            background_shader = 'radar',
+            background_shader='radar',
             selection_mode='none',
             box_select_button='none',
             pan_button='middle',
@@ -203,7 +208,6 @@ class SokobanScreen(StyledBoxLayout):
             self.vm.select_level(int(value))
             return
 
-        # Ручной ввод: "2", "Lvl 2", "level_2" + Enter
         raw_str = str(value).strip().lower()
         if raw_str in self.vm.world.level_ids:
             idx = self.vm.world.level_ids.index(raw_str)
@@ -235,8 +239,12 @@ class SokobanScreen(StyledBoxLayout):
         UI.apply_theme(Theme(seed=seed, mode=mode))
         self.game_map.background_color = bg_color
 
+    # ------------------------------------------------------------------ #
+    #  Ввод: удержание клавиши (стек + held) и одиночные свайпы
+    # ------------------------------------------------------------------ #
+
     def _bind_input(self) -> None:
-        Window.bind(on_key_down=self._on_key_down)
+        Window.bind(on_key_down=self._on_key_down, on_key_up=self._on_key_up)
         self.game_map.bind(on_touch_down=self._on_touch_down, on_touch_up=self._on_touch_up)
 
     def _is_text_input_focused(self) -> bool:
@@ -245,7 +253,6 @@ class SokobanScreen(StyledBoxLayout):
                 if bool(getattr(widget, 'focus', False)):
                     return True
         return False
-
 
     def _key_to_dir(self, key: int, scancode: int) -> tuple[int, int] | None:
         if key in (273, 119, 1094) or scancode == 26:     # Up / W / Ц
@@ -258,32 +265,54 @@ class SokobanScreen(StyledBoxLayout):
             return (0, 1)
         return None
 
-
     def _on_key_down(self, _window: Any, key: int, scancode: int, *_args: Any) -> bool:
         if any(isinstance(w, StyledPopup) for w in Window.children):
             return False
         if self._is_text_input_focused():
             return False
 
-        if key in (273, 119, 1094) or scancode == 26:     # Up / W / Ц
-            self.vm.move(-1, 0)
+        d = self._key_to_dir(key, scancode)
+        if d is not None:
+            # Автоповтор ОС игнорируем: если направление уже зажато — ничего.
+            if d not in self._dir_stack:
+                self._dir_stack.append(d)
+                self.vm.set_held_direction(d[0], d[1], True)
             return True
-        if key in (274, 115, 1099) or scancode == 22:     # Down / S / Ы
-            self.vm.move(1, 0)
-            return True
-        if key in (276, 97, 1092) or scancode == 4:       # Left / A / Ф
-            self.vm.move(0, -1)
-            return True
-        if key in (275, 100, 1074) or scancode == 7:      # Right / D / В
-            self.vm.move(0, 1)
-            return True
+
         if key in (122, 1103, 8) or scancode == 29:       # Z / Я / Backspace — Undo
+            self._release_all()
             self.vm.undo()
             return True
-        if key in (114, 1082) or scancode == 21:          # R / К — рестарт уровня
+        if key in (114, 1082) or scancode == 21:          # R / К — рестарт
+            self._release_all()
             self.vm.restart_level()
             return True
         return False
+
+    def _on_key_up(self, _window: Any, key: int, scancode: int, *_args: Any) -> bool:
+        d = self._key_to_dir(key, scancode)
+        if d is None:
+            return False
+
+        if d in self._dir_stack:
+            self._dir_stack.remove(d)
+
+        if self._dir_stack:
+            # Есть ещё зажатая клавиша — переключаемся на неё.
+            top = self._dir_stack[-1]
+            self.vm.set_held_direction(top[0], top[1], True)
+        else:
+            # Все клавиши отпущены.
+            self.vm.set_held_direction(0, 0, False)
+        return True
+
+    def _release_all(self) -> None:
+        self._dir_stack.clear()
+        self.vm.set_held_direction(0, 0, False)
+
+    # ------------------------------------------------------------------ #
+    #  Свайпы — одиночный шаг с гистерезисом по осям
+    # ------------------------------------------------------------------ #
 
     def _on_touch_down(self, widget: Any, touch: Any) -> bool:
         if widget.collide_point(*touch.pos):
@@ -291,26 +320,32 @@ class SokobanScreen(StyledBoxLayout):
         return False
 
     def _on_touch_up(self, _widget: Any, touch: Any) -> bool:
-        if not self._touch_start:
-            return False
-        dx = touch.x - self._touch_start[0]
-        dy = touch.y - self._touch_start[1]
+        start = self._touch_start
         self._touch_start = None
-
-        if max(abs(dx), abs(dy)) < dp(20):
+        if start is None:
             return False
-        if abs(dx) > abs(dy):
+
+        dx = touch.x - start[0]
+        dy = touch.y - start[1]
+
+        if max(abs(dx), abs(dy)) < dp(_SWIPE_MIN_DISTANCE_DP):
+            return False
+
+        if abs(dx) > abs(dy) * _SWIPE_AXIS_BIAS:
             self.vm.move(0, 1 if dx > 0 else -1)
-        else:
+        elif abs(dy) > abs(dx) * _SWIPE_AXIS_BIAS:
             self.vm.move(-1 if dy > 0 else 1, 0)
         return True
+
+    # ------------------------------------------------------------------ #
+    #  Диалоги
+    # ------------------------------------------------------------------ #
 
     def _on_vm_dialog(self, _vm: Any, kind: str, payload: dict[str, Any]) -> None:
         if kind == 'win':
             self._show_win_popup(payload)
         elif kind == 'deadlock':
             self._show_deadlock_popup(payload)
-
 
     def _show_win_popup(self, data: dict[str, Any]) -> None:
         actions: list[dict[str, Any]] = [

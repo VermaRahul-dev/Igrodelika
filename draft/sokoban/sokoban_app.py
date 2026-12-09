@@ -27,7 +27,7 @@ class SokobanApp(App):
         mgr.load_sound('explosion')
         # mgr.load_tileset('sokoban_light', scope=CacheScope.SHARED)
         # mgr.load_tileset('sokoban_dark', scope=CacheScope.SHARED)
-        mgr.load_world_bundle('sokoban')
+        #mgr.load_world_bundle('sokoban') # загружается в виев моделе
 
 if __name__ == '__main__':
     SokobanApp().run()

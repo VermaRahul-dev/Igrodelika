@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections import deque
 from dataclasses import dataclass
 from typing import Any
 
@@ -18,7 +19,8 @@ from draft.sokoban.model.sokoban_core import (
     SokobanCore,
 )
 
-# Углы поворота в Kivy Rotate (если спрайт нарисован головой вверх)
+# Углы поворота в Kivy Rotate (спрайт нарисован головой вверх).
+# ВАЖНО: применяются ТОЛЬКО при facing_mode='none' — движок их не перетирает.
 DIR_TO_ANGLE: dict[tuple[int, int], float] = {
     (-1, 0): 0.0,    # вверх
     (0, -1): 90.0,   # влево
@@ -26,11 +28,28 @@ DIR_TO_ANGLE: dict[tuple[int, int], float] = {
     (0, 1): 270.0,   # вправо
 }
 
+# Максимум команд, накопленных за время одной анимации шага.
+_MOVE_QUEUE_MAXLEN = 2
+
+# Интервал между шагами при удержании клавиши.
+# Должен быть чуть больше времени анимации одного шага (1 / speed).
+# speed = 6.5 → шаг ≈ 0.154 с. Ставим 0.18 — спрайт успевает доехать.
+_MOVE_INTERVAL = 0.18
+
 
 @dataclass(frozen=True, slots=True)
 class MovePlayerCommand(WorldCommand):
+    """Одиночный шаг (свайп, тап, короткое нажатие)."""
     dr: int = 0
     dc: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class SetHeldDirectionCommand(WorldCommand):
+    """Удержание направления: None — отпустили, (dr, dc) — зажали."""
+    dr: int = 0
+    dc: int = 0
+    active: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,9 +104,19 @@ class SokobanWorld(TileWorld):
         self.level_index: int = 0
         self._tileset_name: str = tileset_name
         self._fx_seq: int = 0
-        self._queued_dir: tuple[int, int] | None = None
+
+        # FIFO-очередь шагов (свайпы/тапы), накопившихся за время анимации.
+        self._move_queue: deque[tuple[int, int]] = deque(maxlen=_MOVE_QUEUE_MAXLEN)
+
+        # Удержание клавиши: направление + таймер до следующего шага.
+        self._held_dir: tuple[int, int] | None = None
+        self._move_cooldown: float = 0.0
 
         self.load_level(0)
+
+    # ------------------------------------------------------------------ #
+    #  Свойства
+    # ------------------------------------------------------------------ #
 
     @property
     def level_count(self) -> int:
@@ -102,11 +131,15 @@ class SokobanWorld(TileWorld):
         ent = self.entities.get('worker')
         return ent if isinstance(ent, TileGameObject) else None
 
+    # ------------------------------------------------------------------ #
+    #  Загрузка / рестарт
+    # ------------------------------------------------------------------ #
+
     def load_level(self, index: int) -> None:
         if not self.level_ids:
             return
 
-        self._queued_dir = None
+        self._clear_input_state()
         self.level_index = max(0, min(len(self.level_ids) - 1, index))
         manifest = self._worlds[self.level_ids[self.level_index]]
         self.build(manifest, default_tileset=self._tileset_name)
@@ -119,7 +152,7 @@ class SokobanWorld(TileWorld):
 
     def restart_level(self) -> None:
         """Мягкий перезапуск уровня без пересоздания TileMap."""
-        self._queued_dir = None
+        self._clear_input_state()
         level_id = self.level_ids[self.level_index]
         manifest = self._worlds[level_id]
         cfg = manifest.get('world', manifest)
@@ -142,51 +175,53 @@ class SokobanWorld(TileWorld):
         if self.map is not None:
             self.map.set_tileset(tileset_name)
 
+    # ------------------------------------------------------------------ #
+    #  Тик мира: обработка удержания клавиши
+    # ------------------------------------------------------------------ #
+
+    def update_world(self, dt: float) -> None:
+        super().update_world(dt)
+
+        if not self.maps or self.core.level_completed:
+            return
+
+        if self._move_cooldown > 0.0:
+            self._move_cooldown = max(0.0, self._move_cooldown - dt)
+
+        if self._held_dir is None:
+            return
+
+        worker = self.player_obj
+        if worker is not None and worker.is_moving:
+            # Спрайт ещё едет — не дёргаем логику, ждём on_arrive.
+            return
+
+        if self._move_cooldown > 0.0:
+            return
+
+        dr, dc = self._held_dir
+        prev_moves = self.core.moves
+        self._apply_move(dr, dc)
+        if self.core.moves > prev_moves:
+            self._move_cooldown = _MOVE_INTERVAL
+        else:
+            # Упёрлись в стену/ящик — не долбим каждый кадр, дадим
+            # возможность смены направления.
+            self._move_cooldown = 0.05
+
+    # ------------------------------------------------------------------ #
+    #  Команды
+    # ------------------------------------------------------------------ #
 
     def handle_command(self, command: WorldCommand) -> None:
         if isinstance(command, MovePlayerCommand):
-            worker = self.player_obj
-            # Если рабочий ещё едет в целевую клетку — ставим следующий шаг в очередь
-            if worker is not None and worker.is_moving:
-                self._queued_dir = (command.dr, command.dc)
-                return
-
-            prev_pushes = self.core.pushes
-            res = self.core.move(command.dr, command.dc)
-            if res == 'blocked':
-                self._queued_dir = None
-                if worker is not None:
-                    worker.facing_mode = 'none'
-                    worker.angle = DIR_TO_ANGLE.get(self.core.player_dir, worker.angle)
-                return
-
-            did_push = self.core.pushes > prev_pushes
-            self._sync_level(res, did_push=did_push)
-            self._emit_state(res)
-
-            if res == 'win':
-                self._queued_dir = None
-                self._spawn_win_fx()
-                self.emit_event(
-                    SokobanLevelWinEvent(
-                        level_index=self.level_index,
-                        moves=self.core.moves,
-                        pushes=self.core.pushes,
-                        has_next=self.has_next_level,
-                    )
-                )
-            elif res == 'deadlock':
-                self._queued_dir = None
-                self.emit_event(
-                    SokobanLevelDeadlockEvent(
-                        level_index=self.level_index,
-                        moves=self.core.moves,
-                        pushes=self.core.pushes,
-                        can_undo=self.core.can_undo,
-                    )
-                )
+            # Одиночный шаг (свайп/тап).
+            self._enqueue_or_apply_move(command.dr, command.dc)
+        elif isinstance(command, SetHeldDirectionCommand):
+            self._held_dir = (command.dr, command.dc) if command.active else None
+            self._move_cooldown = 0.0
         elif isinstance(command, UndoMoveCommand):
-            self._queued_dir = None
+            self._clear_input_state()
             if self.core.undo():
                 self._sync_level('undo')
                 self._emit_state('undo')
@@ -195,12 +230,97 @@ class SokobanWorld(TileWorld):
         elif isinstance(command, SelectLevelCommand):
             self.load_level(command.level_index)
 
+    def _enqueue_or_apply_move(self, dr: int, dc: int) -> None:
+        if dr == 0 and dc == 0:
+            return
+        if self.core.level_completed:
+            return
+
+        worker = self.player_obj
+        if worker is not None and worker.is_moving:
+            self._move_queue.append((dr, dc))
+            return
+
+        prev_moves = self.core.moves
+        self._apply_move(dr, dc)
+        if self.core.moves > prev_moves:
+            self._move_cooldown = _MOVE_INTERVAL
+
+    def _apply_move(self, dr: int, dc: int) -> None:
+        worker = self.player_obj
+
+        prev_pushes = self.core.pushes
+        res = self.core.move(dr, dc)
+
+        if res == 'blocked':
+            # facing_mode='none' — движок НЕ перетирает worker.angle.
+            if worker is not None:
+                worker.facing_mode = 'none'
+                worker.flip_x = False
+                worker.angle = DIR_TO_ANGLE.get(self.core.player_dir, worker.angle)
+            return
+
+        did_push = self.core.pushes > prev_pushes
+        self._sync_level(res, did_push=did_push)
+        self._emit_state(res)
+
+        if res == 'win':
+            self._clear_input_state()
+            self._spawn_win_fx()
+            self.emit_event(
+                SokobanLevelWinEvent(
+                    level_index=self.level_index,
+                    moves=self.core.moves,
+                    pushes=self.core.pushes,
+                    has_next=self.has_next_level,
+                )
+            )
+        elif res == 'deadlock':
+            self._clear_input_state()
+            self.emit_event(
+                SokobanLevelDeadlockEvent(
+                    level_index=self.level_index,
+                    moves=self.core.moves,
+                    pushes=self.core.pushes,
+                    can_undo=self.core.can_undo,
+                )
+            )
+
     def _on_worker_arrive(self, worker: TileGameObject) -> None:
         self._set_worker_state(worker, 'idle')
-        if self._queued_dir is not None and not self.core.level_completed:
-            dr, dc = self._queued_dir
-            self._queued_dir = None
-            self.handle_command(MovePlayerCommand(dr, dc))
+
+        if self.core.level_completed:
+            self._clear_input_state()
+            return
+
+        # Сначала — отложенные свайпы/тапы (FIFO).
+        if self._move_queue:
+            dr, dc = self._move_queue.popleft()
+            prev_moves = self.core.moves
+            self._apply_move(dr, dc)
+            if self.core.moves > prev_moves:
+                self._move_cooldown = _MOVE_INTERVAL
+            return
+
+        # Если клавиша всё ещё зажата — сразу начинаем следующий шаг,
+        # не дожидаясь тика update_world (уберет паузу в один кадр).
+        if self._held_dir is not None and not self.core.level_completed:
+            dr, dc = self._held_dir
+            prev_moves = self.core.moves
+            self._apply_move(dr, dc)
+            if self.core.moves > prev_moves:
+                self._move_cooldown = _MOVE_INTERVAL
+            else:
+                self._move_cooldown = 0.05
+
+    def _clear_input_state(self) -> None:
+        self._move_queue.clear()
+        self._held_dir = None
+        self._move_cooldown = 0.0
+
+    # ------------------------------------------------------------------ #
+    #  Синхронизация визуала
+    # ------------------------------------------------------------------ #
 
     def _set_worker_state(self, worker: TileGameObject, desired: str) -> None:
         if desired in worker.assets:

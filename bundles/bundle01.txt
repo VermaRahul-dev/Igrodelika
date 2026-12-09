@@ -1,8 +1,0 @@
-# === BUNDLE METADATA ===
-# src:        C:/workspace/python/IgrodelikaTools/ui/__pycache__
-# extensions: .kv .py
-# separator:  '\n\n'
-# encoding:   utf-8
-# files:      0
-# =======================
-
