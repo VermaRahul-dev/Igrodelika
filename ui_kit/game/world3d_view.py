@@ -1,5 +1,3 @@
-"""Thin Kivy Widget wrapper over `World3D` and `Kivy3DRenderer`."""
-
 from __future__ import annotations
 
 import math
@@ -9,7 +7,9 @@ from kivy.core.window import Window
 from kivy.uix.widget import Widget
 
 from asset_kit.manager.asset_manager import AssetManager
+from di.engine import Engine
 from graphic_kit.renderer.kivy_3d_renderer import Kivy3DRenderer
+from input_kit.state import InputState
 
 
 class World3DView(Widget):
@@ -38,12 +38,11 @@ class World3DView(Widget):
         self.mouse_sensitivity: float = float(mouse_sensitivity)
         self.auto_step: bool = bool(auto_step)
 
-        self._keys: set[int] = set()
-        self._last_touch: tuple[float, float] | None = None
+        self._active_pointer_id: int | None = None
+        self._last_pointer_pos: tuple[float, float] | None = None
         self._world: Any = None
 
         self.bind(size=self._on_viewport_changed, pos=self._on_viewport_changed)
-        Window.bind(on_key_down=self._on_key_down, on_key_up=self._on_key_up)
 
         if world is not None:
             self.set_world(world)
@@ -64,37 +63,58 @@ class World3DView(Widget):
         h = self.height if self.height > 1 else Window.height
         self.renderer.set_viewport(w, h)
 
-    def _on_key_down(self, _window: Any, key: int, *_args: Any) -> None:
-        self._keys.add(key)
-
-    def _on_key_up(self, _window: Any, key: int, *_args: Any) -> None:
-        self._keys.discard(key)
+    # --- Мост для проброса тачей Kivy в Engine.inputs ---
 
     def on_touch_down(self, touch: Any) -> bool:
         if self.collide_point(*touch.pos):
-            self._last_touch = (float(touch.x), float(touch.y))
+            if hasattr(Engine.inputs, "feed_touch_down"):
+                Engine.inputs.feed_touch_down(touch)
             return True
         return super().on_touch_down(touch)
 
     def on_touch_move(self, touch: Any) -> bool:
-        if self.camera_controls and self._last_touch is not None:
-            dx = float(touch.x) - self._last_touch[0]
-            dy = float(touch.y) - self._last_touch[1]
-            self.renderer.yaw += dx * self.mouse_sensitivity
-            self.renderer.pitch = max(
-                -85.0, min(85.0, self.renderer.pitch - dy * self.mouse_sensitivity)
-            )
-            self._last_touch = (float(touch.x), float(touch.y))
-            return True
-        return super().on_touch_move(touch)
+        if hasattr(Engine.inputs, "feed_touch_move"):
+            Engine.inputs.feed_touch_move(touch)
+        return True if self._active_pointer_id == touch.uid else super().on_touch_move(touch)
 
     def on_touch_up(self, touch: Any) -> bool:
-        self._last_touch = None
-        return super().on_touch_up(touch)
+        if hasattr(Engine.inputs, "feed_touch_up"):
+            Engine.inputs.feed_touch_up(touch)
+        return True if self._active_pointer_id == touch.uid else super().on_touch_up(touch)
 
-    def _update_camera_controls(self, dt: float) -> None:
-        if not self.camera_controls or not self._keys:
+    # --- Управление камерой через чистый InputState ---
+
+    def _update_camera_controls(self, dt: float, state: InputState) -> None:
+        if not self.camera_controls:
             return
+
+        # 1. Вращение камеры по активному указателю (мышью или пальцем)
+        if self._active_pointer_id is None:
+            # Ищем новое касание в этом кадре
+            for ptr in state.pointers.values():
+                if ptr.just_pressed and ptr.button == 0:
+                    self._active_pointer_id = ptr.id
+                    self._last_pointer_pos = (ptr.x, ptr.y)
+                    break
+        else:
+            ptr = state.pointers.get(self._active_pointer_id)
+            if ptr is None or ptr.just_released:
+                self._active_pointer_id = None
+                self._last_pointer_pos = None
+            elif self._last_pointer_pos is not None:
+                dx = ptr.x - self._last_pointer_pos[0]
+                dy = ptr.y - self._last_pointer_pos[1]
+                self.renderer.yaw += dx * self.mouse_sensitivity
+                # Так как в InputState Y растет вниз, движение вверх дает отрицательный dy
+                self.renderer.pitch = max(
+                    -85.0, min(85.0, self.renderer.pitch + dy * self.mouse_sensitivity)
+                )
+                self._last_pointer_pos = (ptr.x, ptr.y)
+
+        # 2. Перемещение камеры по WASD / стрелкам
+        if not state.pressed_keys:
+            return
+
         step = self.camera_speed * dt
         rad = math.radians(self.renderer.yaw)
         forward_x = math.sin(rad)
@@ -103,26 +123,26 @@ class World3DView(Widget):
         right_z = math.sin(rad)
 
         cam = self.renderer.cam_pos
-        if 119 in self._keys or 273 in self._keys:  # W / Up
+        if state.is_key_down("w") or state.is_key_down("up"):
             cam[0] += forward_x * step
             cam[2] += forward_z * step
-        if 115 in self._keys or 274 in self._keys:  # S / Down
+        if state.is_key_down("s") or state.is_key_down("down"):
             cam[0] -= forward_x * step
             cam[2] -= forward_z * step
-        if 97 in self._keys or 276 in self._keys:  # A / Left
+        if state.is_key_down("a") or state.is_key_down("left"):
             cam[0] -= right_x * step
             cam[2] -= right_z * step
-        if 100 in self._keys or 275 in self._keys:  # D / Right
+        if state.is_key_down("d") or state.is_key_down("right"):
             cam[0] += right_x * step
             cam[2] += right_z * step
 
-    def update(self, dt: float) -> None:
-        """Advance world simulation (if `auto_step` is enabled), move camera, and sync renderer."""
+    def update(self, dt: float, input_state: InputState | None = None) -> None:
+        """Advance world simulation, move camera, and sync renderer."""
+        # Если input_state не передали снаружи, забираем его сами (удобно для обратной совместимости)
+        state = input_state if input_state is not None else Engine.inputs.poll_state()
+
         if self._world is not None and self.auto_step:
             self._world.update(dt)
-        self._update_camera_controls(dt)
-        self.renderer.sync()
 
-    def unbind_window(self) -> None:
-        """Detach global Window keyboard listeners when disposing the view."""
-        Window.unbind(on_key_down=self._on_key_down, on_key_up=self._on_key_up)
+        self._update_camera_controls(dt, state)
+        self.renderer.sync()

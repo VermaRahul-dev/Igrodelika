@@ -12,6 +12,9 @@ from ui_kit.widgets.styled_timer import StyledSegmentDisplay
 from ui_kit.widgets.styled_tool_bar import StyledToolBar
 from view.theme_picker_dialog import ThemePickerDialog
 from viewmodel.minesweeper_vm import MinesweeperViewModel
+from input_kit.state import InputState
+from kivy.core.window import Window
+
 
 
 class MinesweeperScreen(StyledBoxLayout):
@@ -172,6 +175,7 @@ class MinesweeperScreen(StyledBoxLayout):
             camera_follow_selection=False,
             auto_fit=True,
             auto_tick=True,
+            input_handler=lambda _dt, state: self._process_input(state),
             viewer_team=None,
             cell_tap=lambda _v, r, c: self.vm.reveal_cell(r, c),
             cell_right_click=lambda _v, r, c: self.vm.toggle_flag(r, c),
@@ -307,3 +311,15 @@ class MinesweeperScreen(StyledBoxLayout):
             ),
             actions=[{'text': 'popup.btn.ok', 'style': 'button'}],
         ).open()
+
+
+    # ------------------------------------------------------------------ #
+    #  Единый кадр игры (вызывается из Engine.loop)
+    # ------------------------------------------------------------------ 
+    def _process_input(self, state: InputState) -> None:
+        if any(isinstance(w, StyledPopup) for w in Window.children):
+            return
+
+        # Бонус через Engine.inputs: быстрый рестарт по клавише R (или русской К)
+        if state.is_key_just_pressed('r'):
+            self.vm.request_restart()

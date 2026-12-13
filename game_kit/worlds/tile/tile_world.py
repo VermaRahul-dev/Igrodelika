@@ -171,8 +171,7 @@ class TileWorld(TileNavigationMixin, TileSelectionMixin, World):
     def _create_entity_from_spec(self, spec: dict[str, Any], index: int) -> TileGameObject:
         """Instantiate a ``TileGameObject`` from a manifest object entry and apply world defaults."""
         cfg = dict(spec)
-        if 'id' not in cfg and 'entity_id' not in cfg:
-            cfg['entity_id'] = f'obj_{index}'
+    
         if 'team' not in cfg:
             cfg['team'] = 'neutral'
         if 'map_name' not in cfg and 'map' not in cfg:

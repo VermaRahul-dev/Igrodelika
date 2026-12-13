@@ -218,11 +218,19 @@ class GameObject3D(GameObject):
             float(raw_offset[2]),
         )
 
+        raw_pos = cfg.get("position") or cfg.get("pos")
+        if isinstance(raw_pos, (list, tuple)) and len(raw_pos) >= 3:
+            px, py, pz = float(raw_pos[0]), float(raw_pos[1]), float(raw_pos[2])
+        else:
+            px = float(cfg.get("x", base.transform.tx))
+            py = float(cfg.get("y", base.transform.ty))
+            pz = float(cfg.get("z", base.transform.tz))
+
         fit_h = cfg.get("fit_height")
         obj = cls(
-            x=base.transform.tx,
-            y=base.transform.ty,
-            z=base.transform.tz,
+            x=px,
+            y=py,
+            z=pz,
             model=model_obj,
             gpu_skinning=bool(cfg.get("gpu_skinning", True)),
             fit_height=float(fit_h) if fit_h is not None else None,
@@ -246,9 +254,9 @@ class GameObject3D(GameObject):
             rigid_body=base.rigid_body,
             collider=base.collider,
             state=base.state,
-            assets=base.assets,
+            visuals=base.visuals,
             overlay_layers=base.overlay_layers,
-            current_asset=base.current_asset,
+            current_visual=base.current_visual,
             tint_color=base.tint_color,
             visible=base.visible,
             playing=base.playing,

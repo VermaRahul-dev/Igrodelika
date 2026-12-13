@@ -62,8 +62,6 @@ class World3D(World):
     def _create_entity_from_spec(self, spec: dict[str, Any], index: int) -> GameObject3D:
         """Instantiate a `GameObject3D` from a manifest/prefab entry."""
         cfg = dict(spec)
-        if "id" not in cfg and "entity_id" not in cfg:
-            cfg["entity_id"] = f"obj3d_{index}"
 
         model_ref = cfg.get("model")
         if isinstance(model_ref, str) and model_ref.strip() in self.models:

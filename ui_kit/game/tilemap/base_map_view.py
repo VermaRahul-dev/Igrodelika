@@ -4,7 +4,9 @@ from abc import abstractmethod
 from typing import Any
 import math
 
-from kivy.clock import Clock
+from di.engine import Engine
+from input_kit.state import InputState
+
 from kivy.graphics import (
     Color, Line, PopMatrix, PushMatrix, Rectangle, Scale,
     StencilPop, StencilPush, StencilUnUse, StencilUse, Translate,
@@ -18,6 +20,7 @@ from kivy.uix.widget import Widget
 
 from ...mixins.auto_size_mixin import AutoSizeMixin
 from asset_kit.manager.asset_manager import AssetManager
+from di.engine import Engine
 
 
 
@@ -45,7 +48,7 @@ class BaseMapView(AutoSizeMixin, Widget):
 
     # Interaction modes
     selection_mode = OptionProperty('box', options=('none', 'single', 'box', 'pan'))
-    pan_button = OptionProperty('middle', options=('middle', 'right', 'left', 'any'))
+    pan_button = OptionProperty('middle', options=('none','middle', 'right', 'left', 'any'))
     box_select_button = OptionProperty('left', options=('left', 'right', 'none'))
     drag_threshold = NumericProperty(8.0)
 
@@ -60,6 +63,7 @@ class BaseMapView(AutoSizeMixin, Widget):
     cell_tap = ObjectProperty(None, allownone=True)
     cell_right_click = ObjectProperty(None, allownone=True)
     box_selected = ObjectProperty(None, allownone=True)
+    input_handler = ObjectProperty(None, allownone=True)
 
     def __init__(self, **kwargs: Any) -> None:
         self._tick_event = None
@@ -166,15 +170,19 @@ class BaseMapView(AutoSizeMixin, Widget):
     # ------------------------------------------------------------------ #
 
     def _sync_tick_timer(self, *_args: Any) -> None:
-        if self.auto_tick and self._tick_event is None:
-            interval = 1.0 / max(1.0, float(self.target_fps))
-            self._tick_event = Clock.schedule_interval(self._on_frame_tick, interval)
-        elif not self.auto_tick and self._tick_event is not None:
-            self._tick_event.cancel()
-            self._tick_event = None
+        if self.auto_tick:
+            Engine.loop.target_fps = max(1.0, float(self.target_fps))
+            Engine.loop.set_tick_callback(self._on_frame_tick)
+            Engine.loop.start()
+        else:
+            if Engine.loop.is_running:
+                Engine.loop.stop()
 
-    def _on_frame_tick(self, dt: float) -> None:
-        self.update(min(dt, 0.1))
+    def _on_frame_tick(self, dt: float, state: InputState) -> None:
+        clamped_dt = min(dt, 0.1)
+        if callable(self.input_handler):
+            self.input_handler(clamped_dt, state)
+        self.update(clamped_dt)
 
     def update(self, dt: float) -> None:
         if self.world is not None and hasattr(self.world, 'tick'):
@@ -452,6 +460,8 @@ class BaseMapView(AutoSizeMixin, Widget):
         if not self.collide_point(*touch.pos):
             return super().on_touch_down(touch)
 
+        Engine.inputs.feed_touch_down(touch)
+
         btn = getattr(touch, 'button', 'left')
         if btn == 'scrollup':
             self.set_zoom_at(self.zoom * self.zoom_step, touch.x, touch.y)
@@ -477,9 +487,12 @@ class BaseMapView(AutoSizeMixin, Widget):
 
         return True
 
+
     def on_touch_move(self, touch: Any) -> bool:
         if touch.grab_current is not self or touch is not self._active_touch:
             return super().on_touch_move(touch)
+
+        Engine.inputs.feed_touch_move(touch)
 
         sx, sy = float(touch.x), float(touch.y)
         lx, ly = self._touch_last_screen
@@ -497,7 +510,7 @@ class BaseMapView(AutoSizeMixin, Widget):
         if self._gesture_kind == 'click' and dist >= self.drag_threshold:
             if self.selection_mode == 'box' and getattr(touch, 'button', 'left') == self.box_select_button:
                 self._gesture_kind = 'box'
-            else:
+            elif self.pan_button != 'none':
                 self._gesture_kind = 'pan'
                 self._cancel_follow()
 
@@ -508,9 +521,12 @@ class BaseMapView(AutoSizeMixin, Widget):
 
         return True
 
+
     def on_touch_up(self, touch: Any) -> bool:
         if touch.grab_current is not self or touch is not self._active_touch:
             return super().on_touch_up(touch)
+
+        Engine.inputs.feed_touch_up(touch)
 
         touch.ungrab(self)
         self._active_touch = None

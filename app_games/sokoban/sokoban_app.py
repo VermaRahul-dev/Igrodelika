@@ -8,8 +8,8 @@ mgr = get_assets()
 from kivy.app import App
 
 from ui_kit import Theme, UI
-from draft.sokoban.view.sokoban_screen import SokobanScreen
-from draft.sokoban.viewmodel.sokoban_vm import SokobanViewModel
+from app_games.sokoban.view.sokoban_screen import SokobanScreen
+from app_games.sokoban.viewmodel.sokoban_vm import SokobanViewModel
 
 
 class SokobanApp(App):

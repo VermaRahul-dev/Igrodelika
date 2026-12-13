@@ -72,15 +72,27 @@ class World(WorldCollisionMixin, ABC):
         if isinstance(raw_single_type, dict):
             t_name = str(raw_single_type.get('name') or raw_single_type.get('kind') or '').strip()
             if t_name:
-                self.object_types[t_name] = dict(raw_single_type)
+                spec = dict(raw_single_type)
+                spec.setdefault('kind', t_name)
+                spec.pop('id', None)
+                spec.pop('entity_id', None)
+                self.object_types[t_name] = spec
+
         raw_multi_types = cfg.get('object_types')
         if isinstance(raw_multi_types, dict):
             for t_name, t_spec in raw_multi_types.items():
                 if isinstance(t_spec, dict):
-                    self.object_types[str(t_name).strip()] = dict(t_spec)
+                    clean_name = str(t_name).strip()
+                    spec = dict(t_spec)
+                    spec.setdefault('kind', clean_name)
+                    spec.pop('id', None)
+                    spec.pop('entity_id', None)
+                    self.object_types[clean_name] = spec
 
         self._build_environment(cfg)
-        self.spawn(cfg.get('objects'))
+        initial_objects = cfg.get('spawn') if 'spawn' in cfg else cfg.get('objects')
+        self.spawn(initial_objects)
+
 
     def _build_environment(self, cfg: dict[str, Any]) -> None:
         """Build spatial structures (e.g. ``TileMap`` layers or 3D scene/navmesh)."""

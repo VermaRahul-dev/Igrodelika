@@ -666,6 +666,12 @@ class GameObject:
         facing_mode = cfg.get("facing_mode")
         if facing_mode and str(facing_mode).strip().lower() != "none":
             from game_kit.components.facing import FacingController
-            obj.add_component(FacingController(mode=str(facing_mode).strip().lower()))
+            offset = cfg.get("facing_offset", cfg.get("angle_offset", 0.0))
+            obj.add_component(
+                FacingController(
+                    mode=str(facing_mode).strip().lower(),
+                    angle_offset=float(offset),
+                )
+            )
 
         return obj

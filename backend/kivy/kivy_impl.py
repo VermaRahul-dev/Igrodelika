@@ -6,7 +6,7 @@ from .kivy_texture_backend import KivyTextureBackend
 from .kivy_input_backend import KivyInputBackend
 from .kivy_font_backend import KivyFontBackend
 from .kivy_glyph_backend import KivyGlyphBackend 
-
+from .kivy_game_loop import KivyGameLoop
 from di.engine import Engine
 
 def get_kivy_engine(mdi_font_path: Path | None = None) -> type[Engine]:
@@ -15,4 +15,5 @@ def get_kivy_engine(mdi_font_path: Path | None = None) -> type[Engine]:
     Engine.inputs = KivyInputBackend()
     Engine.fonts = KivyFontBackend()
     Engine.glyphs = KivyGlyphBackend(font_path=mdi_font_path)
+    Engine.loop = KivyGameLoop()
     return Engine

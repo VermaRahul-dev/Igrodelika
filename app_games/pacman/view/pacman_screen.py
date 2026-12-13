@@ -12,7 +12,7 @@ from ui_kit.widgets.styled_dropdown import StyledDropdown
 from ui_kit.widgets.styled_timer import StyledSegmentDisplay
 from ui_kit.widgets.styled_tool_bar import StyledToolBar
 from app_games.pacman.viewmodel.pacman_vm import PacmanViewModel
-
+from input_kit.state import InputState
 
 class PacmanScreen(StyledBoxLayout):
     """Экран Pac-Man: только вёрстка виджетов, ввод и подписка на свойства ViewModel."""
@@ -36,7 +36,7 @@ class PacmanScreen(StyledBoxLayout):
         self._build_hud()
         self._build_board_area()
         self._bind_viewmodel()
-        self._bind_input()
+       
 
     # ------------------------------------------------------------------ #
     #  Построение виджетов
@@ -148,6 +148,7 @@ class PacmanScreen(StyledBoxLayout):
             camera_follow_selection=False,
             auto_fit=True,
             auto_tick=True,
+            input_handler=lambda _dt, state: self._process_input(state),
             viewer_team=None,
             size_x='fill',
             size_y='fill',
@@ -181,52 +182,50 @@ class PacmanScreen(StyledBoxLayout):
             self._show_rules_popup()
 
     # ------------------------------------------------------------------ #
-    #  Управление: клавиатура (стрелки / WASD) и свайпы
+    #  Управление через Engine.inputs: клавиатура (стрелки / WASD) и свайпы
     # ------------------------------------------------------------------ #
 
-    def _bind_input(self) -> None:
-        Window.bind(on_key_down=self._on_key_down)
-        self.game_map.bind(
-            on_touch_down=self._on_touch_down,
-            on_touch_move=self._on_touch_move,
-        )
+    def _process_input(self, state: InputState) -> None:
+        if any(isinstance(w, StyledPopup) for w in Window.children):
+            return
 
-    def _on_key_down(self, _window: Any, key: int, *_args: Any) -> bool:
-        key_map = {
-            273: 'up',    119: 'up',    1094: 'up',     # Up / W / Ц
-            274: 'down',  115: 'down',  1099: 'down',   # Down / S / Ы
-            276: 'left',  97:  'left',  1092: 'left',   # Left / A / Ф
-            275: 'right', 100: 'right', 1074: 'right',  # Right / D / В
-        }
+        # 1. Клавиатура (работает на любой раскладке благодаря scancode в бэкенде)
+        if state.is_key_just_pressed('up') or state.is_key_just_pressed('w'):
+            self.vm.set_direction('up')
+        elif state.is_key_just_pressed('down') or state.is_key_just_pressed('s'):
+            self.vm.set_direction('down')
+        elif state.is_key_just_pressed('left') or state.is_key_just_pressed('a'):
+            self.vm.set_direction('left')
+        elif state.is_key_just_pressed('right') or state.is_key_just_pressed('d'):
+            self.vm.set_direction('right')
 
-        direction = key_map.get(key)
-        if direction:
-            self.vm.set_direction(direction)
-            return True
-        return False
+        # 2. Свайпы по игровому полю (пробрасываются через BaseMapView)
+        for ptr in state.pointers.values():
+            if ptr.button != 0:
+                continue
 
+            if ptr.just_released:
+                self._touch_start = None
+                continue
 
-    def _on_touch_down(self, widget: Any, touch: Any) -> bool:
-        if widget.collide_point(*touch.pos):
-            self._touch_start = touch.pos
-        return False
+            if ptr.just_pressed or self._touch_start is None:
+                kivy_y = Window.height - ptr.y
+                if self.game_map.collide_point(ptr.x, kivy_y):
+                    self._touch_start = (ptr.x, ptr.y)
+                continue
 
-    def _on_touch_move(self, _widget: Any, touch: Any) -> bool:
-        if not self._touch_start:
-            return False
-        dx = touch.x - self._touch_start[0]
-        dy = touch.y - self._touch_start[1]
+            dx = ptr.x - self._touch_start[0]
+            dy = ptr.y - self._touch_start[1]
 
-        if max(abs(dx), abs(dy)) < dp(18):
-            return False
+            if max(abs(dx), abs(dy)) >= dp(18):
+                if abs(dx) > abs(dy):
+                    self.vm.set_direction('right' if dx > 0 else 'left')
+                else:
+                    # В InputState ось Y направлена вниз, поэтому dy < 0 — это свайп вверх
+                    self.vm.set_direction('up' if dy < 0 else 'down')
+                self._touch_start = (ptr.x, ptr.y)
+            break
 
-        if abs(dx) > abs(dy):
-            self.vm.set_direction('right' if dx > 0 else 'left')
-        else:
-            self.vm.set_direction('up' if dy > 0 else 'down')
-
-        self._touch_start = touch.pos
-        return True
 
     # ------------------------------------------------------------------ #
     #  Модальные окна

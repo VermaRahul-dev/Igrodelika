@@ -9,6 +9,7 @@ class FacingController:
 
     __slots__ = (
         "mode",
+        'angle_offset',
         "anim_prefix",
         "idle_prefix",
         "_last_x",
@@ -21,11 +22,13 @@ class FacingController:
         self,
         mode: str = "flip_x",
         *,
+        angle_offset: float = 0.0,
         anim_prefix: str = "walk",
         idle_prefix: str = "idle",
         initial_dir: str = "down",
     ) -> None:
         self.mode: str = str(mode).strip().lower()
+        self.angle_offset: float = float(angle_offset)
         self.anim_prefix: str = str(anim_prefix)
         self.idle_prefix: str = str(idle_prefix)
         self._last_x: float = 0.0
@@ -50,8 +53,11 @@ class FacingController:
             return
 
         dx = cur_x - self._last_x
-        dy = cur_y - self._last_y
+        raw_dy = cur_y - self._last_y
         self._last_x, self._last_y = cur_x, cur_y
+
+        # В TileGameObject ось row (ty) направлена вниз, а угол поворота в рендере считается против часовой (вверх = +90°)
+        dy = -raw_dy if hasattr(owner, "row") else raw_dy
         moving = abs(dx) > 1e-5 or abs(dy) > 1e-5
 
         if self.mode == "flip_x":
@@ -72,10 +78,10 @@ class FacingController:
                 else:
                     owner.transform.rz = deg
             else:
-                owner.transform.rz = deg
+                owner.transform.rz = deg + self.angle_offset
             return
 
-        if self.mode == "directional_clips" and owner.assets:
+        if self.mode == "directional_clips" and getattr(owner, "visuals", None):
             self._apply_directional_clip(owner, dx, dy, moving)
 
     def _apply_directional_clip(self, owner: Any, dx: float, dy: float, moving: bool) -> None:
@@ -108,7 +114,7 @@ class FacingController:
             cands.extend([f"{prefix}_{h}", f"{prefix}_{v}"])
 
         for key in cands:
-            if key in owner.assets:
+            if key in owner.visuals:
                 owner.flip_x = False
                 owner.state = key
                 owner.playing = True
@@ -117,7 +123,7 @@ class FacingController:
         if "left" in d8:
             for key in cands:
                 alt = key.replace("left", "right")
-                if alt in owner.assets:
+                if alt in owner.visuals:
                     owner.flip_x = True
                     owner.state = alt
                     owner.playing = True

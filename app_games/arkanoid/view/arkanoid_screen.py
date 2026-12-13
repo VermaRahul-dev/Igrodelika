@@ -5,18 +5,20 @@ from typing import Any
 from kivy.core.window import Window
 from kivy.metrics import dp
 
+
+from input_kit.state import InputState
 from ui_kit import StyledBoxLayout, StyledButton, StyledLabel, Theme, UI
 from ui_kit.dialogs.styled_popup import StyledPopup
+from ui_kit.dialogs.theme_picker_dialog import ThemePickerDialog
 from ui_kit.game.tilemap.tilemap_view import TileMapView
 from ui_kit.widgets.styled_dropdown import StyledDropdown
 from ui_kit.widgets.styled_timer import StyledSegmentDisplay
 from ui_kit.widgets.styled_tool_bar import StyledToolBar
-from ui_kit.dialogs.theme_picker_dialog import ThemePickerDialog
 from app_games.arkanoid.viewmodel.arkanoid_vm import ArkanoidViewModel
 
 
 class ArkanoidScreen(StyledBoxLayout):
-    """Экран Арканоида: вёрстка виджетов, ввод и подписка на свойства ViewModel."""
+    """Экран Арканоида: вёрстка виджетов, ввод через Engine.inputs и цикл через Engine.loop."""
 
     def __init__(self, vm: ArkanoidViewModel, **kwargs: Any) -> None:
         super().__init__(
@@ -29,13 +31,11 @@ class ArkanoidScreen(StyledBoxLayout):
             **kwargs,
         )
         self.vm = vm
-        self._held_keys: set[int] = set()
 
         self._build_toolbar()
         self._build_hud()
         self._build_board_area()
         self._bind_viewmodel()
-        self._bind_input()
 
     def _build_toolbar(self) -> None:
         top_bar = StyledToolBar(height=dp(48), tool_action=self._on_toolbar_action)
@@ -135,13 +135,14 @@ class ArkanoidScreen(StyledBoxLayout):
             cell_size=36.0,
             spacing=1.5,
             background_color=self.vm.current_bg_color,
-            background_shader = 'starfield',
+            background_shader='starfield',
             selection_mode='none',
             box_select_button='none',
             pan_button='middle',
             camera_follow_selection=False,
             auto_fit=True,
-            auto_tick=True,
+            auto_tick=True, 
+            input_handler=lambda _dt, state: self._process_input(state),  
             viewer_team=None,
             size_x='fill',
             size_y='fill',
@@ -181,54 +182,48 @@ class ArkanoidScreen(StyledBoxLayout):
         self.game_map.background_color = bg_color
 
     # ------------------------------------------------------------------ #
-    #  Управление: клавиатура и точное касание через screen_to_world
+    #  Единый кадр игры (вызывается из Engine.loop)
     # ------------------------------------------------------------------ #
 
-    def _bind_input(self) -> None:
-        Window.bind(on_key_down=self._on_key_down, on_key_up=self._on_key_up)
-        self.game_map.bind(on_touch_down=self._on_touch, on_touch_move=self._on_touch)
+    def _on_frame(self, dt: float, state: InputState) -> None:
+        self._process_input(state)
+        self.game_map.update(dt)
 
-    def _sync_keyboard_dir(self) -> None:
+    def _process_input(self, state: InputState) -> None:
+        if any(isinstance(w, StyledPopup) for w in Window.children):
+            self.vm.set_move_direction(0.0)
+            return
+
+        # Клавиатура (A/D или стрелки, работает на любой раскладке)
         move_dir = 0.0
-        if any(k in self._held_keys for k in (276, 97, 1092)):   # Left / A / Ф
+        if state.is_key_down('a') or state.is_key_down('left'):
             move_dir -= 1.0
-        if any(k in self._held_keys for k in (275, 100, 1074)):  # Right / D / В
+        if state.is_key_down('d') or state.is_key_down('right'):
             move_dir += 1.0
         self.vm.set_move_direction(move_dir)
 
-    def _on_key_down(self, _window: Any, key: int, scancode: int, *_args: Any) -> bool:
-        if any(isinstance(w, StyledPopup) for w in Window.children):
-            return False
-
-        self._held_keys.add(key)
-        if scancode == 4:
-            self._held_keys.add(276)
-        elif scancode == 7:
-            self._held_keys.add(275)
-        self._sync_keyboard_dir()
-
-        if key in (32, 273, 119, 1094) or scancode == 26:  # Space / Up / W / Ц
+        # Запуск мяча или выстрел лазером
+        if (
+            state.is_key_just_pressed('space')
+            or state.is_key_just_pressed('w')
+            or state.is_key_just_pressed('up')
+        ):
             self.vm.launch_ball()
-            return True
-        return key in (276, 275, 97, 100, 1092, 1074)
 
-    def _on_key_up(self, _window: Any, key: int, scancode: int, *_args: Any) -> bool:
-        self._held_keys.discard(key)
-        if scancode == 4:
-            self._held_keys.discard(276)
-        elif scancode == 7:
-            self._held_keys.discard(275)
-        self._sync_keyboard_dir()
-        return False
+        # Мышь / мультитач по игровому полю (пробрасывается через BaseMapView)
+        for ptr in state.pointers.values():
+            if ptr.button == 0 and not ptr.just_released:
+                kivy_y = Window.height - ptr.y
+                if self.game_map.collide_point(ptr.x, kivy_y):
+                    _row, col = self.game_map.screen_to_world(ptr.x, kivy_y)
+                    self.vm.move_paddle_to(col)
+                    if ptr.just_pressed:
+                        self.vm.launch_ball()
+                break
 
-    def _on_touch(self, widget: Any, touch: Any) -> bool:
-        if not widget.collide_point(*touch.pos):
-            return False
-        # Точный перевод экранных координат в столбец сетки с учётом auto_fit и zoom
-        _row, col = self.game_map.screen_to_world(touch.x, touch.y)
-        self.vm.move_paddle_to(col)
-        self.vm.launch_ball()
-        return True
+    # ------------------------------------------------------------------ #
+    #  Диалоги
+    # ------------------------------------------------------------------ #
 
     def _on_vm_dialog(self, _vm: Any, kind: str, payload: dict[str, Any]) -> None:
         if kind == 'result':

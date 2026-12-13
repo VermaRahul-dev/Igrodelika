@@ -77,6 +77,9 @@ class Room3DWidget(Widget):
 
         self._build_scene()
         self._update_projection()
+        # self._build_scene()
+        # self._update_projection()
+        #Clock.schedule_once(self._update_projection, 0)  # Обновит матрицы после реального создания окна
         Clock.schedule_interval(self.update, 1.0 / 60.0)
 
     def _update_projection(self, *args):

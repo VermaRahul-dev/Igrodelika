@@ -60,8 +60,11 @@ def _apply_skin_matrices_to_model(
         if src_mesh is None or dst_mesh is None or not src_mesh.format.has_skin:
             continue
 
-        src_v = src_mesh.vertices
-        dst_v = dst_mesh.vertices
+        # Вычисляем количество float на вершину (для скиннинга стандартно 16: pos3+norm3+uv2+joints4+weights4)
+        stride = getattr(src_mesh.format, 'stride_floats', 16)
+        src_v = src_mesh.vertices.reshape(-1, stride) if src_mesh.vertices.ndim == 1 else src_mesh.vertices
+        dst_v = dst_mesh.vertices.reshape(-1, stride) if dst_mesh.vertices.ndim == 1 else dst_mesh.vertices
+
         joints = src_v[:, 8:12].astype(np.int32)
         weights = src_v[:, 12:16]
 
@@ -86,7 +89,6 @@ def _apply_skin_matrices_to_model(
         norm_transformed = np.einsum('vij,vj->vi', blended[:, 0:3, 0:3], src_v[:, 3:6])
         n_len = np.linalg.norm(norm_transformed, axis=1, keepdims=True)
         dst_v[:, 3:6] = np.where(n_len > 1e-8, norm_transformed / n_len, src_v[:, 3:6])
-
 
 @dataclass(slots=True)
 class Skeleton3D:

@@ -6,14 +6,25 @@ shared:
   object_types:
     worker:
       kind: worker
-      scale: 0.82
+      #scale: 0.82
+      speed: 4.0
       selectable: false
       show_route: false
-      assets: 
+      facing_mode: rotate
+      facing_offset: -90
+      visuals: 
         default: worker_idle 
         idle: worker_idle 
         walk:{frames: [worker_walk_0, worker_walk_1, worker_walk_2, worker_walk_3],  fps: 16}
         push:{frames: [worker_push_0, worker_push_1],  fps: 8}
+    box:
+      kind: box
+      speed: 4.0
+      selectable: false
+      show_route: false
+      visuals:
+        default: box
+        on_target: box_ok
   layers:
     shared:
       default: 0

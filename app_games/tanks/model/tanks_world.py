@@ -162,7 +162,7 @@ class TanksWorld(TileWorld):
         elif isinstance(command, PlayerFireCommand):
             if self.player_tank is not None and not self.game_over and not self.won:
                 self._try_fire(self.player_tank)
-        elif isinstance(command, RestartTanksCommand):
+        elif isinstance(command, RestartTanksCommand):           
             self.metadata['keep_progress'] = False
             self.clear(maps=False, clear_layers=('board', 'canopy'))
             self._restore_layers_from_metadata()
@@ -215,8 +215,9 @@ class TanksWorld(TileWorld):
         for sr, sc in spawns:
             if not self._is_rect_blocked(float(sr), float(sc), ignore_obj=None):
                 self._enemies_to_spawn -= 1
+              
                 obj = self.spawn_entity(
-                    'enemy_tank',
+                    'enemy_tank',                   
                     row=float(sr),
                     col=float(sc),
                     props={
@@ -330,6 +331,7 @@ class TanksWorld(TileWorld):
         b_row = tank.row + dr * 0.45
         b_col = tank.col + dc * 0.45
 
+       
         b_obj = self.spawn_entity(
             'bullet',
             row=b_row,

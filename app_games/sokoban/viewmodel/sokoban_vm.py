@@ -8,7 +8,7 @@ from kivy.properties import BooleanProperty, DictProperty, NumericProperty, Stri
 
 from asset_kit.asset_cache import CacheScope
 from asset_kit.manager.asset_manager import AssetManager
-from draft.sokoban.model.sokoban_world import (
+from app_games.sokoban.model.sokoban_world import (
     MovePlayerCommand,
     RestartLevelCommand,
     SelectLevelCommand,
@@ -118,16 +118,18 @@ class SokobanViewModel(EventDispatcher):
 
     def _sync_initial_state(self) -> None:
         core = self.world.core
+        remaining = len(core.targets - core.boxes)
         self.moves_text = f'{min(999, core.moves):03d}'
-        self.pushes_text = f'{min(999, core.pushes):03d}'
+        self.pushes_text = f'{min(999, remaining):03d}'
         self.can_undo = core.can_undo
         self.selected_level = self.world.level_index
         self.status_key = 'sokoban.status.playing'
         self.status_args = {'level': self.world.level_index + 1, 'total': self.world.level_count}
 
+
     def _on_state_changed(self, ev: SokobanStateChangedEvent) -> None:
         self.moves_text = f'{min(999, ev.moves):03d}'
-        self.pushes_text = f'{min(999, ev.pushes):03d}'
+        self.pushes_text = f'{min(999, ev.boxes_remaining):03d}'
         self.can_undo = ev.can_undo
         self.selected_level = ev.level_index
 

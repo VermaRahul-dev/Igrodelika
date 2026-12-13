@@ -10,5 +10,5 @@ tileset:
     icons:
       0: {}
       1: { icon: 'mdi:target',              color: [0.95, 0.35, 0.40, 0.85] }  # Место под ящик
-      2: { icon: 'mdi:package-variant',     color: [0.85, 0.58, 0.24, 1.00] }  # Обычный ящик
-      3: { icon: 'mdi:package-variant-closed', color: [0.22, 0.82, 0.46, 1.00] }  # Ящик на цели (зелёный!)
+      # 2: { icon: 'mdi:package-variant',     color: [0.85, 0.58, 0.24, 1.00] }  # Обычный ящик
+      # 3: { icon: 'mdi:package-variant-closed', color: [0.22, 0.82, 0.46, 1.00] }  # Ящик на цели (зелёный!)

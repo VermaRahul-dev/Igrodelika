@@ -16,7 +16,7 @@ world:
       entity_type: unit
       model: mych
       fit_height: 1.7
-      gpu_skinning: true
+      gpu_skinning: false
 
   spawn: [
     { id: chair_1, type: chair, position: [-1.2, 0.0, -3.0] },

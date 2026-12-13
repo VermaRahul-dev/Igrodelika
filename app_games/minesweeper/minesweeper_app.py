@@ -2,10 +2,9 @@ from __future__ import annotations
 
 # Инициализируем AssetManager до импорта Kivy, чтобы настроить аудио-бэкенд (SDL2)
 from asset_kit import get_assets
-from asset_kit.asset_cache import CacheScope
 
 mgr = get_assets()
-from typing import Any, Callable
+
 from kivy.app import App
 
 from ui_kit import Theme, UI
@@ -28,8 +27,6 @@ class MinesweeperApp(App):
         mgr.load_bundle('explosion')
         mgr.load_sound('explosion')
         mgr.load_world_bundle('minesweeper')
-        # mgr.load_tileset('ms_light', scope=CacheScope.SHARED)
-        # mgr.load_tileset('ms_dark', scope=CacheScope.SHARED)     
 
     def on_stop(self) -> None:
         if hasattr(self, 'vm') and self.vm is not None:

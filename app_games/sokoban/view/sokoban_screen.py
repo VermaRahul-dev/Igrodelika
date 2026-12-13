@@ -5,6 +5,7 @@ from typing import Any
 from kivy.core.window import Window
 from kivy.metrics import dp
 
+from input_kit.state import InputState
 from ui_kit import StyledBoxLayout, StyledButton, StyledLabel, Theme, UI
 from ui_kit.dialogs.styled_popup import StyledPopup
 from ui_kit.dialogs.theme_picker_dialog import ThemePickerDialog
@@ -13,15 +14,13 @@ from ui_kit.widgets.styled_combo_box import StyledComboBox
 from ui_kit.widgets.styled_dropdown import StyledDropdown
 from ui_kit.widgets.styled_timer import StyledSegmentDisplay
 from ui_kit.widgets.styled_tool_bar import StyledToolBar
-from draft.sokoban.viewmodel.sokoban_vm import SokobanViewModel
-
+from app_games.sokoban.viewmodel.sokoban_vm import SokobanViewModel
 
 _SWIPE_AXIS_BIAS = 1.4
 _SWIPE_MIN_DISTANCE_DP = 20
 
-
 class SokobanScreen(StyledBoxLayout):
-    """Экран Сокобана: выбор/ввод уровня, Undo, клавиатура (удержание) и свайпы."""
+    """Экран Сокобана: выбор/ввод уровня, Undo, клавиатура (удержание) и свайпы через Engine.inputs."""
 
     def __init__(self, vm: SokobanViewModel, **kwargs: Any) -> None:
         super().__init__(
@@ -35,19 +34,12 @@ class SokobanScreen(StyledBoxLayout):
         )
         self.vm = vm
         self._touch_start: tuple[float, float] | None = None
-        # Стек зажатых направлений. Верхний — активное. При удержании двух
-        # клавиш приоритет у последней нажатой; при отпускании — возврат
-        # к предыдущей зажатой.
         self._dir_stack: list[tuple[int, int]] = []
+
         self._build_toolbar()
         self._build_hud()
         self._build_board_area()
         self._bind_viewmodel()
-        self._bind_input()
-
-    # ------------------------------------------------------------------ #
-    #  UI
-    # ------------------------------------------------------------------ #
 
     def _build_toolbar(self) -> None:
         top_bar = StyledToolBar(height=dp(48), tool_action=self._on_toolbar_action)
@@ -175,10 +167,11 @@ class SokobanScreen(StyledBoxLayout):
             background_shader='radar',
             selection_mode='none',
             box_select_button='none',
-            pan_button='middle',
+            pan_button='none',
             camera_follow_selection=False,
             auto_fit=True,
             auto_tick=True,
+            input_handler=lambda _dt, state: self._process_input(state),
             viewer_team=None,
             size_x='fill',
             size_y='fill',
@@ -240,12 +233,8 @@ class SokobanScreen(StyledBoxLayout):
         self.game_map.background_color = bg_color
 
     # ------------------------------------------------------------------ #
-    #  Ввод: удержание клавиши (стек + held) и одиночные свайпы
+    #  Ввод через Engine.inputs: удержание клавиши, Undo/Restart и свайпы
     # ------------------------------------------------------------------ #
-
-    def _bind_input(self) -> None:
-        Window.bind(on_key_down=self._on_key_down, on_key_up=self._on_key_up)
-        self.game_map.bind(on_touch_down=self._on_touch_down, on_touch_up=self._on_touch_up)
 
     def _is_text_input_focused(self) -> bool:
         for root in (self, *Window.children):
@@ -254,89 +243,75 @@ class SokobanScreen(StyledBoxLayout):
                     return True
         return False
 
-    def _key_to_dir(self, key: int, scancode: int) -> tuple[int, int] | None:
-        if key in (273, 119, 1094) or scancode == 26:     # Up / W / Ц
-            return (-1, 0)
-        if key in (274, 115, 1099) or scancode == 22:     # Down / S / Ы
-            return (1, 0)
-        if key in (276, 97, 1092) or scancode == 4:       # Left / A / Ф
-            return (0, -1)
-        if key in (275, 100, 1074) or scancode == 7:      # Right / D / В
-            return (0, 1)
-        return None
+    def _release_all(self) -> None:
+        if self._dir_stack:
+            self._dir_stack.clear()
+            self.vm.set_held_direction(0, 0, False)
 
-    def _on_key_down(self, _window: Any, key: int, scancode: int, *_args: Any) -> bool:
-        if any(isinstance(w, StyledPopup) for w in Window.children):
-            return False
-        if self._is_text_input_focused():
-            return False
+    def _process_input(self, state: InputState) -> None:
+        if any(isinstance(w, StyledPopup) for w in Window.children) or self._is_text_input_focused():
+            self._release_all()
+            return
 
-        d = self._key_to_dir(key, scancode)
-        if d is not None:
-            # Автоповтор ОС игнорируем: если направление уже зажато — ничего.
-            if d not in self._dir_stack:
-                self._dir_stack.append(d)
-                self.vm.set_held_direction(d[0], d[1], True)
-            return True
-
-        if key in (122, 1103, 8) or scancode == 29:       # Z / Я / Backspace — Undo
+        # 1. Горячие клавиши Undo (Z / Backspace) и Restart (R)
+        if state.is_key_just_pressed('z') or state.is_key_just_pressed('backspace'):
             self._release_all()
             self.vm.undo()
-            return True
-        if key in (114, 1082) or scancode == 21:          # R / К — рестарт
+            return
+        if state.is_key_just_pressed('r'):
             self._release_all()
             self.vm.restart_level()
-            return True
-        return False
+            return
 
-    def _on_key_up(self, _window: Any, key: int, scancode: int, *_args: Any) -> bool:
-        d = self._key_to_dir(key, scancode)
-        if d is None:
-            return False
+        # 2. Стек направлений (WASD / стрелки, работает на любой раскладке)
+        dir_keys = (
+            ((-1, 0), ('up', 'w')),
+            ((1, 0),  ('down', 's')),
+            ((0, -1), ('left', 'a')),
+            ((0, 1),  ('right', 'd')),
+        )
+        stack_changed = False
+        for d, keys in dir_keys:
+            if any(state.is_key_just_pressed(k) for k in keys):
+                if d not in self._dir_stack:
+                    self._dir_stack.append(d)
+                    stack_changed = True
+            if any(state.is_key_just_released(k) for k in keys):
+                if not any(state.is_key_down(k) for k in keys) and d in self._dir_stack:
+                    self._dir_stack.remove(d)
+                    stack_changed = True
 
-        if d in self._dir_stack:
-            self._dir_stack.remove(d)
+        if stack_changed:
+            if self._dir_stack:
+                top = self._dir_stack[-1]
+                self.vm.set_held_direction(top[0], top[1], True)
+            else:
+                self.vm.set_held_direction(0, 0, False)
 
-        if self._dir_stack:
-            # Есть ещё зажатая клавиша — переключаемся на неё.
-            top = self._dir_stack[-1]
-            self.vm.set_held_direction(top[0], top[1], True)
-        else:
-            # Все клавиши отпущены.
-            self.vm.set_held_direction(0, 0, False)
-        return True
+        # 3. Свайпы по игровому полю (одиночный шаг с гистерезисом по осям)
+        for ptr in state.pointers.values():
+            if ptr.button != 0:
+                continue
 
-    def _release_all(self) -> None:
-        self._dir_stack.clear()
-        self.vm.set_held_direction(0, 0, False)
+            if ptr.just_pressed:
+                kivy_y = Window.height - ptr.y
+                if self.game_map.collide_point(ptr.x, kivy_y):
+                    self._touch_start = (ptr.x, ptr.y)
+                continue
 
-    # ------------------------------------------------------------------ #
-    #  Свайпы — одиночный шаг с гистерезисом по осям
-    # ------------------------------------------------------------------ #
-
-    def _on_touch_down(self, widget: Any, touch: Any) -> bool:
-        if widget.collide_point(*touch.pos):
-            self._touch_start = touch.pos
-        return False
-
-    def _on_touch_up(self, _widget: Any, touch: Any) -> bool:
-        start = self._touch_start
-        self._touch_start = None
-        if start is None:
-            return False
-
-        dx = touch.x - start[0]
-        dy = touch.y - start[1]
-
-        if max(abs(dx), abs(dy)) < dp(_SWIPE_MIN_DISTANCE_DP):
-            return False
-
-        if abs(dx) > abs(dy) * _SWIPE_AXIS_BIAS:
-            self.vm.move(0, 1 if dx > 0 else -1)
-        elif abs(dy) > abs(dx) * _SWIPE_AXIS_BIAS:
-            self.vm.move(-1 if dy > 0 else 1, 0)
-        return True
-
+            if ptr.just_released:
+                start = self._touch_start
+                self._touch_start = None
+                if start is not None:
+                    dx = ptr.x - start[0]
+                    dy = ptr.y - start[1]
+                    if max(abs(dx), abs(dy)) >= dp(_SWIPE_MIN_DISTANCE_DP):
+                        if abs(dx) > abs(dy) * _SWIPE_AXIS_BIAS:
+                            self.vm.move(0, 1 if dx > 0 else -1)
+                        elif abs(dy) > abs(dx) * _SWIPE_AXIS_BIAS:
+                            # В InputState Y растет вниз, поэтому dy < 0 — свайп вверх (-1, 0)
+                            self.vm.move(-1 if dy < 0 else 1, 0)
+            break
     # ------------------------------------------------------------------ #
     #  Диалоги
     # ------------------------------------------------------------------ #
@@ -430,3 +405,4 @@ class SokobanScreen(StyledBoxLayout):
             ),
             actions=[{'text': 'sokoban.popup.btn.ok', 'style': 'button'}],
         ).open()
+

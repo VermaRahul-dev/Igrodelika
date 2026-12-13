@@ -1,4 +1,7 @@
+from __future__ import annotations
+
 from dataclasses import dataclass, field
+
 
 @dataclass(slots=True)
 class Pointer:
@@ -9,14 +12,17 @@ class Pointer:
     just_pressed: bool = False
     just_released: bool = False
     active: bool = False     # Флаг: занят ли этот слот в пуле прямо сейчас
+    _pressed_consumed: bool = False
+    _pending_release_consumed: bool = False
 
-@dataclass
+
+@dataclass(slots=True)
 class InputState:
     # Клавиатура
-    pressed_keys: set[str] = field(default_factory=set)
-    just_pressed_keys: set[str] = field(default_factory=set)
-    just_released_keys: set[str] = field(default_factory=set)
-    
+    pressed_keys: set[str] = field(default_factory=set)        # Keys currently held down across frames
+    just_pressed_keys: set[str] = field(default_factory=set)   # Keys pressed down on this exact frame (single trigger)
+    just_released_keys: set[str] = field(default_factory=set)  # Keys released on this exact frame (single trigger)
+
     # Мышь и тачи
     pointers: dict[int, Pointer] = field(default_factory=dict)
     mouse_pos: tuple[float, float] = (0.0, 0.0)
@@ -28,3 +34,6 @@ class InputState:
 
     def is_key_just_pressed(self, key: str) -> bool:
         return key in self.just_pressed_keys
+
+    def is_key_just_released(self, key: str) -> bool:
+        return key in self.just_released_keys
