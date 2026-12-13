@@ -13,7 +13,7 @@ Config.set('input', 'mouse', 'mouse,multitouch_on_demand')
 from kivy.app import App
 from kivy.metrics import dp
 
-from ui.widgets import (
+from ui_kit.widgets import (
     StyledBoxLayout,
     StyledComboBox,
     StyledLabel,

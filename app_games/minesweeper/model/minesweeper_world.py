@@ -2,9 +2,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from game_engine.protocols import WorldEvent
-from game_engine.world import WorldCommand
-from game_engine.worlds.tile.tile_world import TileWorld
+from game_kit.protocols import WorldEvent
+from game_kit.world import WorldCommand
+from game_kit.worlds.tile.tile_world import TileWorld
 from model.minesweeper_core import MinesweeperCore
 
 

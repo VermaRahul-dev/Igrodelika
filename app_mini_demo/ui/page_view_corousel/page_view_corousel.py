@@ -16,12 +16,12 @@ Demonstrates:
 from kivy.app import App
 from kivy.metrics import dp
 
-from ui import UI, Theme, StyledBoxLayout, StyledButton, StyledIcon, StyledLabel
+from ui_kit import UI, Theme, StyledBoxLayout, StyledButton, StyledIcon, StyledLabel
 #from ui.widgets.adapters import StyledRecycleAdapter
 #from ui.widgets.recycle_h import StyledCarousel, StyledPageView
-from ui.widgets.recycle.styled_recycle_adapter import StyledRecycleAdapter
-from ui.widgets.recycle.styled_page_view import StyledPageView
-from ui.widgets.recycle.styled_carousel import StyledCarousel
+from ui_kit.widgets.recycle.styled_recycle_adapter import StyledRecycleAdapter
+from ui_kit.widgets.recycle.styled_page_view import StyledPageView
+from ui_kit.widgets.recycle.styled_carousel import StyledCarousel
 
 # ------------------------------------------------------------------ #
 #  1. Custom Card & Virtualized Adapter for StyledCarousel

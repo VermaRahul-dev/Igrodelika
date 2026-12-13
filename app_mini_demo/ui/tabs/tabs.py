@@ -5,9 +5,9 @@ from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.colorpicker import ColorPicker
 from kivy.uix.popup import Popup
 
-from ui import StyledBoxLayout, StyledButton, StyledLabel, Theme, UI
-from ui.widgets.styled_tool_bar import StyledToolBar
-from ui.widgets.tabs import StyledTabView
+from ui_kit import StyledBoxLayout, StyledButton, StyledLabel, Theme, UI
+from ui_kit.widgets.styled_tool_bar import StyledToolBar
+from ui_kit.widgets.tabs import StyledTabView
 
 
 class TabsPythonDemoApp(App):

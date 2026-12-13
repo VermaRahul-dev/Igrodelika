@@ -12,12 +12,12 @@ import random
 from kivy.app import App
 from kivy.metrics import dp
 
-from game_engine.worlds import TileGameObject, TileMap
-from ui import Theme, UI, StyledBoxLayout, StyledLabel, StyledSlider
+from game_kit.worlds import TileGameObject, TileMap
+from ui_kit import Theme, UI, StyledBoxLayout, StyledLabel, StyledSlider
 from asset_kit.manager.asset_manager import AssetManager
-from ui.game.tilemap.old.styled_game_map import StyledGameMap
-from ui.game.tilemap.old.tile_map_adapter import TileMapAdapter
-from ui.widgets.styled_tool_bar import StyledToolBar
+from ui_kit.game.tilemap.old.styled_game_map import StyledGameMap
+from ui_kit.game.tilemap.old.tile_map_adapter import TileMapAdapter
+from ui_kit.widgets.styled_tool_bar import StyledToolBar
 
 
 class StrategyMapDemoApp(App):

@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Any
 
 from ..context import BundleContext
-from ...types.texture import Texture
+from graphic_kit.textures.texture import Texture
 
 
 class TextureSectionHandler:

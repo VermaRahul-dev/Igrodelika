@@ -7,7 +7,7 @@ mgr = get_assets()
 
 from kivy.app import App
 
-from ui import Theme, UI
+from ui_kit import Theme, UI
 from view.bomberman_screen import BombermanScreen
 from viewmodel.bomberman_vm import BombermanViewModel
 

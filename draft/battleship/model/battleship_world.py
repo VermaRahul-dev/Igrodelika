@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from game_engine.worlds.tile.tile_object import TileGameObject
-from game_engine.worlds.tile.tile_world import TileWorld
+from game_kit.worlds.tile.tile_object import TileGameObject
+from game_kit.worlds.tile.tile_world import TileWorld
 from model.battleship_core import BattleshipCore
 
 CELL_WATER = 0

@@ -5,11 +5,11 @@ from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.colorpicker import ColorPicker
 from kivy.uix.popup import Popup
 
-from ui import StyledBoxLayout, StyledButton, StyledLabel, Theme, UI
-from ui.assets.style import Style
-from ui.widgets.layouts import StyledScrollView
-from ui.widgets.styled_tool_bar import StyledToolBar
-from ui.widgets.tabs import StyledTabView
+from ui_kit import StyledBoxLayout, StyledButton, StyledLabel, Theme, UI
+from ui_kit.assets.style import Style
+from ui_kit.widgets.layouts import StyledScrollView
+from ui_kit.widgets.styled_tool_bar import StyledToolBar
+from ui_kit.widgets.tabs import StyledTabView
 
 
 class ButtonsShowcaseApp(App):

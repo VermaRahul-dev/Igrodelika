@@ -6,8 +6,8 @@ from kivy.app import App
 from kivy.clock import Clock
 from kivy.metrics import dp
 
-from ui import UI, Theme, StyledBoxLayout, StyledButton, StyledLabel
-from ui.widgets.styled_image import StyledImage
+from ui_kit import UI, Theme, StyledBoxLayout, StyledButton, StyledLabel
+from ui_kit.widgets.styled_image import StyledImage
 
 
 class DuckSheetDemoApp(App):

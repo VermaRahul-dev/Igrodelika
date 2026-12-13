@@ -11,7 +11,7 @@ Config.set('input', 'mouse', 'mouse,disable_multitouch')
 
 from kivy.app import App
 
-from ui import Theme, UI
+from ui_kit import Theme, UI
 from app_games.pacman.view.pacman_screen import PacmanScreen
 from app_games.pacman.viewmodel.pacman_vm import PacmanViewModel
 

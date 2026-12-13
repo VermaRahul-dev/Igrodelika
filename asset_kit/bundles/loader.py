@@ -6,7 +6,7 @@ from typing import Any
 
 from ..asset_cache import CacheScope
 from ..io.asset_io import AssetIO
-from ..types.texture import Texture
+from graphic_kit.textures.texture import Texture
 from .context import BundleContext, BundleSectionHandler
 from .handlers import (
     AnimationSectionHandler,

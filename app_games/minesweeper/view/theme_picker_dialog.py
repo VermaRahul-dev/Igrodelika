@@ -6,8 +6,8 @@ from kivy.metrics import dp
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.colorpicker import ColorPicker
 
-from ui import StyledBoxLayout, StyledButton
-from ui.dialogs.styled_popup import StyledPopup
+from ui_kit import StyledBoxLayout, StyledButton
+from ui_kit.dialogs.styled_popup import StyledPopup
 
 
 class ThemePickerDialog:

@@ -13,7 +13,7 @@ from kivy.uix.label import Label
 from kivy.uix.popup import Popup
 from kivy.uix.scrollview import ScrollView
 
-from ui import UI, Theme, StyledBoxLayout, StyledButton, StyledLabel
+from ui_kit import UI, Theme, StyledBoxLayout, StyledButton, StyledLabel
 
 # Initial theme settings.
 INITIAL_SEED = "#69B8E0"# '#795548'  # Brown

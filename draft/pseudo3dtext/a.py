@@ -1,6 +1,6 @@
 import sys
 from pathlib import Path
-from ui import UIAssetManager
+from ui_kit import UIAssetManager
 
 print('argv[0] =', sys.argv[0])
 print('cwd     =', Path.cwd())

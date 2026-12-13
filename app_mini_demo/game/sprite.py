@@ -15,9 +15,9 @@ from kivy.clock import Clock
 from kivy.metrics import dp
 from kivy.uix.anchorlayout import AnchorLayout
 
-from ui import UI, Theme, StyledBoxLayout, StyledButton, StyledLabel
+from ui_kit import UI, Theme, StyledBoxLayout, StyledButton, StyledLabel
 from asset_kit.manager.asset_manager import AssetManager
-from ui.game.ui_sprite import StyledSprite
+from ui_kit.game.ui_sprite import StyledSprite
 
 
 class SpriteToolbarDemoApp(App):

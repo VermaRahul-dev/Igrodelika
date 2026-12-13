@@ -17,7 +17,7 @@ from kivy.app import App
 from kivy.metrics import dp
 from pathlib import Path
 
-from ui.widgets import (
+from ui_kit.widgets import (
     StyledBoxLayout,
     StyledButton,
     StyledLabel,

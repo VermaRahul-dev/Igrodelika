@@ -17,8 +17,8 @@ from kivy.graphics.transformation import Matrix
 
 from asset_kit.manager.asset_manager import AssetManager
 from asset_kit.factories.model_factory import ModelFactory
-from asset_kit.types.animation3d import ModelAnimator
-from asset_kit.types.model import Model
+from graphic_kit.m3d.animation3d import ModelAnimator
+from graphic_kit.m3d.model import Model
 
 
 # Имена ассетов без расширений

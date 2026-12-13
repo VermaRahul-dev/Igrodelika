@@ -12,16 +12,16 @@ from kivy.metrics import dp
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.colorpicker import ColorPicker
 
-from game_engine.worlds import TileGameObject
+from game_kit.worlds import TileGameObject
 from draft.old.minesweeper_w.model.minesweeper_core import MinesweeperCore
-from ui import Theme, UI, StyledBoxLayout, StyledButton, StyledLabel
+from ui_kit import Theme, UI, StyledBoxLayout, StyledButton, StyledLabel
 from asset_kit.manager.asset_manager import AssetManager
-from ui.game.tilemap.old.styled_game_map import StyledGameMap
-from ui.game.tilemap.old.tile_map_adapter import TileMapAdapter
-from ui.widgets.styled_dropdown import StyledDropdown
-from ui.dialogs.styled_popup import StyledConfirmDialog, StyledPopup
-from ui.widgets.styled_timer import StyledSegmentDisplay
-from ui.widgets.styled_tool_bar import StyledToolBar
+from ui_kit.game.tilemap.old.styled_game_map import StyledGameMap
+from ui_kit.game.tilemap.old.tile_map_adapter import TileMapAdapter
+from ui_kit.widgets.styled_dropdown import StyledDropdown
+from ui_kit.dialogs.styled_popup import StyledConfirmDialog, StyledPopup
+from ui_kit.widgets.styled_timer import StyledSegmentDisplay
+from ui_kit.widgets.styled_tool_bar import StyledToolBar
 
 
 BOARD_THEMES: dict[str, dict[str, tuple[float, float, float, float]]] = {

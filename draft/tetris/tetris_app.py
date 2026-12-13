@@ -7,7 +7,7 @@ mgr = get_assets()
 
 from kivy.app import App
 
-from ui import Theme, UI
+from ui_kit import Theme, UI
 from view.tetris_screen import TetrisScreen
 from viewmodel.tetris_vm import TetrisViewModel
 

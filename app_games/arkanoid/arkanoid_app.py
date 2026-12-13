@@ -7,7 +7,7 @@ mgr = get_assets()
 
 from kivy.app import App
 from kivy.core.window import Window
-from ui import Theme, UI
+from ui_kit import Theme, UI
 from app_games.arkanoid.view.arkanoid_screen import ArkanoidScreen
 from app_games.arkanoid.viewmodel.arkanoid_vm import ArkanoidViewModel
 

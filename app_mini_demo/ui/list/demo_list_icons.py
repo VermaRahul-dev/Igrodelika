@@ -10,7 +10,7 @@ from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.scrollview import ScrollView
 from kivy.metrics import dp
 
-from ui import (
+from ui_kit import (
     UI, Theme, StyledList, StyledLabel, StyledButton,
     StyledDivider, StyledBoxLayout,
 )

@@ -11,9 +11,9 @@ from kivy.core.window import Window
 from kivy.metrics import dp
 from kivy.uix.boxlayout import BoxLayout
 
-from ui import *
-from ui.widgets.layouts import StyledScrollView
-from ui.widgets.property_editor.styled_property_editor import StyledPropertyEditor
+from ui_kit import *
+from ui_kit.widgets.layouts import StyledScrollView
+from ui_kit.widgets.property_editor.styled_property_editor import StyledPropertyEditor
 
 
 LIGHT_THEME = Theme(seed='purple', mode='light', name='demo_light')

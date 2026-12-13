@@ -14,20 +14,20 @@ from kivy.metrics import dp
 
 from vfs.local_file_engine import LocalFileEngine
 from asset_kit.manager.asset_manager import AssetManager
-from ui.dialogs import (
+from ui_kit.dialogs import (
     StyledConfirmDialog,
     StyledDirDialog,
     StyledFileDialog,
     StyledPopup,
 )
-from ui.widgets import (
+from ui_kit.widgets import (
     StyledBoxLayout,
     StyledLabel,
     StyledMenu,
     StyledScrollView,
 )
-from ui.widgets.styled_dropdown import StyledDropdown
-from ui.widgets.styled_tool_bar import StyledToolBar
+from ui_kit.widgets.styled_dropdown import StyledDropdown
+from ui_kit.widgets.styled_tool_bar import StyledToolBar
 
 DEMO_STRINGS = {
     'ru': {

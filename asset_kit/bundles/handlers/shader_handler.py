@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Any
 
 from ..context import BundleContext
-from ...types.shader import ShaderAsset
+from graphic_kit.shader import ShaderAsset
 
 
 class ShaderSectionHandler:

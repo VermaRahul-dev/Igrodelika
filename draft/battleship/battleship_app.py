@@ -7,7 +7,7 @@ mgr = get_assets()
 
 from kivy.app import App
 
-from ui import Theme, UI
+from ui_kit import Theme, UI
 from view.battleship_screen import BattleshipScreen
 from viewmodel.battleship_vm import BattleshipViewModel
 

@@ -10,19 +10,19 @@ from kivy.clock import Clock
 from kivy.metrics import dp
 
 from asset_kit.manager.asset_manager import AssetManager
-from game_engine.worlds.tile.pathfinding.algorithms import (
+from game_kit.worlds.tile.pathfinding.algorithms import (
     AStarPathfinder,
     BFSPathfinder,
     DijkstraPathfinder,
     GreedyPathfinder,
 )
-from game_engine.worlds.tile.pathfinding.world_adapter import WorldPathfinder
-from game_engine.worlds.tile.tile_map import TileMap
-from game_engine.worlds.tile.tile_object import TileGameObject
-from game_engine.worlds.tile.tile_world import TileWorld
-from ui import StyledBoxLayout, StyledLabel, StyledSlider, Theme, UI
-from ui.game.tilemap.tilemap_view import TileMapView
-from ui.widgets.styled_tool_bar import StyledToolBar
+from game_kit.worlds.tile.pathfinding.world_adapter import WorldPathfinder
+from game_kit.worlds.tile.tile_map import TileMap
+from game_kit.worlds.tile.tile_object import TileGameObject
+from game_kit.worlds.tile.tile_world import TileWorld
+from ui_kit import StyledBoxLayout, StyledLabel, StyledSlider, Theme, UI
+from ui_kit.game.tilemap.tilemap_view import TileMapView
+from ui_kit.widgets.styled_tool_bar import StyledToolBar
 
 TILE_EMPTY   = 0
 TILE_GRASS   = 1

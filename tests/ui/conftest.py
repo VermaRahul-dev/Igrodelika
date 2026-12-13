@@ -35,11 +35,11 @@ if str(ROOT) not in sys.path:
 # --- 2. Импорты ------------------------------------------------------ #
 import pytest
 
-from ui.assets.old.theme import Theme
+from ui_kit.assets.old.theme import Theme
 if Theme.shared is None:
     Theme.shared = Theme(seed='#6750A4', mode='light', name='test-default')
 
-from ui.assets.style import Style
+from ui_kit.assets.style import Style
 
 
 # --- 3. Фикстуры ----------------------------------------------------- #

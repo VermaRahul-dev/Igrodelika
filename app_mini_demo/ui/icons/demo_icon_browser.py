@@ -11,14 +11,14 @@ from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.gridlayout import GridLayout
 from kivy.uix.popup import Popup
 
-from ui import (
+from ui_kit import (
     UI, Theme, StyledBoxLayout, StyledButton, StyledLabel, StyledIcon,
     StyledRecycleView, StyledTextInput, StyledToolBar,
 )
-from ui.widgets.recycle.styled_recycle_list_adapter import StyledRecycleListAdapter
-from ui.widgets.list import StyledListItem
+from ui_kit.widgets.recycle.styled_recycle_list_adapter import StyledRecycleListAdapter
+from ui_kit.widgets.list import StyledListItem
 
-from graphics.textures.ic_definitions import md_icons as MDI_GLYPHS
+from font_kit.ic_definitions import md_icons as MDI_GLYPHS
 
 
 class IconBrowserApp(App):

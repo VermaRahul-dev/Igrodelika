@@ -23,7 +23,7 @@ from kivy.clock import Clock
 from kivy.core.window import Window
 from kivy.metrics import dp
 
-from ui.widgets import (
+from ui_kit.widgets import (
     StyledBoxLayout,
     StyledButton,
     StyledLabel,

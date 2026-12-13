@@ -13,8 +13,8 @@ from kivy.clock import Clock
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.scrollview import ScrollView
 
-from ui import *
-from ui.assets.style import Style
+from ui_kit import *
+from ui_kit.assets.style import Style
 
 
 # === ONE LINE: change the seed here to see the whole UI recolor ===

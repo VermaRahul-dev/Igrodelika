@@ -8,7 +8,7 @@ mgr = get_assets()
 
 from kivy.app import App
 
-from ui import Theme, UI
+from ui_kit import Theme, UI
 from app_games.snake.view.snake_screen import SnakeScreen
 from app_games.snake.viewmodel.snake_vm import SnakeViewModel
 

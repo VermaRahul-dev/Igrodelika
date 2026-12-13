@@ -2,7 +2,7 @@ from kivy.app import App
 from kivy.metrics import dp
 from kivy.uix.scrollview import ScrollView
 
-from ui import UI, Theme, StyledBoxLayout, StyledLabel, StyledList
+from ui_kit import UI, Theme, StyledBoxLayout, StyledLabel, StyledList
 
 
 class CleanSeparatorsDemoApp(App):

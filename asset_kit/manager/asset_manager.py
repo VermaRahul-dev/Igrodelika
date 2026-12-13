@@ -9,14 +9,17 @@ from ..asset_cache import AssetCache, CacheScope
 from ..asset_entry import AssetEntry, AssetOrigin
 from ..bundles.loader import BundleLoader
 from ..io.asset_io import AssetIO
-from ..io.backends import FontBackend, GlyphBackend, SoundBackend, TextureBackend
+from graphic_kit.textures.texture_backend import TextureBackend
+from sound_kit.sound_backend import SoundBackend
+from font_kit.font_backend import FontBackend
+from font_kit.glyph_backend import GlyphBackend
 from ..localization import LocalizationStore
 from ..screen_metrics import ScreenMetrics
 from ..path_resolver import AssetPathResolver
-from ..types.texture import Texture
-from ..types.sound_pool import SoundPool
-from ..types.model import Model, ModelPart
-from ..types.shader import ShaderAsset
+from graphic_kit.textures.texture import Texture
+from sound_kit.sound_pool import SoundPool
+from graphic_kit.m3d.model import Model, ModelPart
+from graphic_kit.shader import ShaderAsset
 
 _MDI_BARE_NAME_RE = re.compile(r'^[a-zA-Z][a-zA-Z0-9-]*$')
 

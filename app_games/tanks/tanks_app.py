@@ -7,7 +7,7 @@ mgr = get_assets()
 
 from kivy.app import App
 
-from ui import Theme, UI
+from ui_kit import Theme, UI
 from app_games.tanks.view.tanks_screen import TanksScreen
 from app_games.tanks.viewmodel.tanks_vm import TanksViewModel
 

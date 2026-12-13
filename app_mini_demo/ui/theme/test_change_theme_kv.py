@@ -18,8 +18,8 @@ from kivy.app import App
 from kivy.clock import Clock
 from kivy.lang import Builder
 
-from ui import *
-from ui.assets.style import Style
+from ui_kit import *
+from ui_kit.assets.style import Style
 
 
 # === ONE LINE: change the seed here to see the whole UI recolor ===

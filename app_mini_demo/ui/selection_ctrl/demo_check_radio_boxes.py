@@ -1,8 +1,8 @@
 from kivy.app import App
 from kivy.metrics import dp
 
-from ui import UI, Theme, StyledBoxLayout, StyledLabel, StyledDivider
-from ui.widgets.styled_selection_ctrl import StyledCheckBox, StyledRadioButton
+from ui_kit import UI, Theme, StyledBoxLayout, StyledLabel, StyledDivider
+from ui_kit.widgets.styled_selection_ctrl import StyledCheckBox, StyledRadioButton
 
 
 class SelectionControlsDemoApp(App):

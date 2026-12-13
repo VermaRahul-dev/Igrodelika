@@ -5,14 +5,14 @@ from typing import Any
 from kivy.core.window import Window
 from kivy.metrics import dp
 
-from ui import StyledBoxLayout, StyledButton, StyledLabel, Theme, UI
-from ui.dialogs.styled_popup import StyledPopup
-from ui.dialogs.theme_picker_dialog import ThemePickerDialog
-from ui.game.tilemap.tilemap_view import TileMapView
-from ui.widgets.styled_combo_box import StyledComboBox
-from ui.widgets.styled_dropdown import StyledDropdown
-from ui.widgets.styled_timer import StyledSegmentDisplay
-from ui.widgets.styled_tool_bar import StyledToolBar
+from ui_kit import StyledBoxLayout, StyledButton, StyledLabel, Theme, UI
+from ui_kit.dialogs.styled_popup import StyledPopup
+from ui_kit.dialogs.theme_picker_dialog import ThemePickerDialog
+from ui_kit.game.tilemap.tilemap_view import TileMapView
+from ui_kit.widgets.styled_combo_box import StyledComboBox
+from ui_kit.widgets.styled_dropdown import StyledDropdown
+from ui_kit.widgets.styled_timer import StyledSegmentDisplay
+from ui_kit.widgets.styled_tool_bar import StyledToolBar
 from draft.sokoban.viewmodel.sokoban_vm import SokobanViewModel
 
 

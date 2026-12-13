@@ -15,11 +15,11 @@ from kivy.clock import Clock
 from kivy.metrics import dp
 from kivy.uix.scrollview import ScrollView
 
-from ui import (
+from ui_kit import (
     UI, Theme, StyledLabel, StyledBoxLayout,
     StyledRecycleView,
 )
-from ui.widgets.recycle.styled_recycle_card_adapter import (
+from ui_kit.widgets.recycle.styled_recycle_card_adapter import (
     StyledRecycleCardAdapter,
 )
 

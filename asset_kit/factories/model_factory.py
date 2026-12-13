@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import numpy as np
 
-from ..types.mesh import Mesh, VertexFormat
-from ..types.model import Model, ModelPart
-from ..types.texture import Texture
+from graphic_kit.m3d.mesh import Mesh, VertexFormat
+from graphic_kit.m3d.model import Model, ModelPart
+from graphic_kit.textures.texture import Texture
 
 
 class ModelFactory:

@@ -12,8 +12,8 @@ from kivy.metrics import dp
 from kivy.uix.boxlayout import BoxLayout
 
 from asset_kit.manager.asset_manager import AssetManager
-from ui import *
-from ui.dialogs.styled_font_dialog import StyledFontDialog
+from ui_kit import *
+from ui_kit.dialogs.styled_font_dialog import StyledFontDialog
 
 
 LIGHT_THEME = Theme(seed='purple', mode='light', name='font_demo_light')

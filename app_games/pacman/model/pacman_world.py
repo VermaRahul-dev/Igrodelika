@@ -5,10 +5,10 @@ from typing import Any
 
 import numpy as np
 
-from game_engine.protocols import WorldEvent
-from game_engine.world import WorldCommand
-from game_engine.worlds.tile.tile_object import TileGameObject
-from game_engine.worlds.tile.tile_world import TileWorld
+from game_kit.protocols import WorldEvent
+from game_kit.world import WorldCommand
+from game_kit.worlds.tile.tile_object import TileGameObject
+from game_kit.worlds.tile.tile_world import TileWorld
 from app_games.pacman.model.pacman_core import PacmanCore
 
 TILE_FLOOR = 0

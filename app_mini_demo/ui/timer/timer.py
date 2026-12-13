@@ -3,9 +3,9 @@ from kivy.app import App
 from kivy.clock import Clock
 from kivy.metrics import dp
 
-from ui import StyledBoxLayout, StyledLabel, StyledSlider, Theme, UI
-from ui.widgets.styled_timer import StyledTimer
-from ui.widgets.styled_tool_bar import StyledToolBar
+from ui_kit import StyledBoxLayout, StyledLabel, StyledSlider, Theme, UI
+from ui_kit.widgets.styled_timer import StyledTimer
+from ui_kit.widgets.styled_tool_bar import StyledToolBar
 
 
 class TimerDemoApp(App):

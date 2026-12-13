@@ -10,12 +10,12 @@ from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.label import Label
 from kivy.uix.scrollview import ScrollView
 
-from ui import (
+from ui_kit import (
     UI, Theme, StyledLabel, StyledBoxLayout,
     StyledList, StyledIcon,
 )
-from ui.mixins.auto_size_mixin import AutoSizeMixin
-from ui.widgets.styled_selection_ctrl import StyledCheckBox
+from ui_kit.mixins.auto_size_mixin import AutoSizeMixin
+from ui_kit.widgets.styled_selection_ctrl import StyledCheckBox
 
 
 # ------------------------------------------------------------------ #

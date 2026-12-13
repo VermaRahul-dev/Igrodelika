@@ -15,7 +15,7 @@ from kivy.graphics import Color, Rectangle
 from kivy.metrics import dp
 from kivy.uix.widget import Widget
 
-from game_engine.worlds.tile.pathfinding import (
+from game_kit.worlds.tile.pathfinding import (
     AStarPathfinder,
     BFSPathfinder,
     DijkstraPathfinder,
@@ -23,12 +23,12 @@ from game_engine.worlds.tile.pathfinding import (
     GridPathfinderA,
 )
 from game_core.world import GameObject, TileMap
-from ui import UI, Theme, StyledBoxLayout, StyledLabel, StyledSlider
-from ui.assets.asset_manager import UIAssetManager
-from ui.game.tilemap.old.styled_game_map import StyledGameMap
-from ui.game.tilemap.old.tile_map_adapter import TileMapAdapter
-from ui.game.ui_sprite import StyledSprite
-from ui.widgets.styled_tool_bar import StyledToolBar
+from ui_kit import UI, Theme, StyledBoxLayout, StyledLabel, StyledSlider
+from ui_kit.assets.asset_manager import UIAssetManager
+from ui_kit.game.tilemap.old.styled_game_map import StyledGameMap
+from ui_kit.game.tilemap.old.tile_map_adapter import TileMapAdapter
+from ui_kit.game.ui_sprite import StyledSprite
+from ui_kit.widgets.styled_tool_bar import StyledToolBar
 
 
 class ColorTileView(Widget):

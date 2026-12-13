@@ -7,10 +7,10 @@ from typing import Any
 
 from ..asset_cache import CacheScope
 from ..asset_entry import AssetEntry, AssetOrigin
-from ..types.model import Model
-from ..types.shader import ShaderAsset
-from ..types.sound_pool import SoundPool
-from ..types.texture import Texture
+from graphic_kit.m3d.model import Model
+from graphic_kit.shader import ShaderAsset
+from sound_kit.sound_pool import SoundPool
+from graphic_kit.textures.texture import Texture
 from ._protocol import AssetManagerProtocol
 
 _MDI_BARE_NAME_RE = re.compile(r'^[a-zA-Z][a-zA-Z0-9-]*$')

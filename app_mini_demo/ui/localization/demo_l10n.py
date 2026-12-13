@@ -6,8 +6,8 @@ from kivy.app import App
 from kivy.metrics import dp
 from kivy.uix.boxlayout import BoxLayout
 
-from ui import *
-from ui.widgets.layouts import StyledScrollView
+from ui_kit import *
+from ui_kit.widgets.layouts import StyledScrollView
 from asset_kit.manager.asset_manager import AssetManager
 
 

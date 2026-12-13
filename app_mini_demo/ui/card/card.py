@@ -5,7 +5,7 @@ from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.scrollview import ScrollView
 
 # Предполагается, что ваш пакет называется mywidgets
-from ui.widgets.styled_card import StyledCard
+from ui_kit.widgets.styled_card import StyledCard
 
 
 LONG_TEXT = (

@@ -10,7 +10,7 @@ Demonstrates:
 from kivy.app import App
 from kivy.metrics import dp
 
-from ui import UI, Theme, StyledBoxLayout, StyledButton, StyledLabel
+from ui_kit import UI, Theme, StyledBoxLayout, StyledButton, StyledLabel
 
 
 class BoxLayoutAlignmentDemoApp(App):

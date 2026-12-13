@@ -5,8 +5,11 @@ from pathlib import Path
 from typing import Any, TypeVar
 
 from ..path_resolver import AssetPathResolver
-from ..types.texture import Texture
-from .backends import FontBackend, GlyphBackend, SoundBackend, TextureBackend
+from graphic_kit.textures.texture import Texture
+from graphic_kit.textures.texture_backend import TextureBackend
+from sound_kit.sound_backend import SoundBackend
+from font_kit.glyph_backend import GlyphBackend
+from font_kit.font_backend import FontBackend
 from .text_asset_io import TextAssetIO
 
 T = TypeVar('T')
@@ -223,7 +226,7 @@ class AssetIO:
 
     def load_shader(self, target: str | Path, kind: str = 'shaders') -> tuple[Any, Path]:
         """Load a ShaderAsset from a `.shader` manifest or a pair of `.vert`/`.frag` files."""
-        from ..types.shader import ShaderAsset
+        from graphic_kit.shader import ShaderAsset
 
         if isinstance(target, Path):
             path = self._resolve_read(target, kind)

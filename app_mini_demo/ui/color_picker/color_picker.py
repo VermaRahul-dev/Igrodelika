@@ -7,19 +7,19 @@ from __future__ import annotations
 from kivy.app import App
 from kivy.metrics import dp
 
-from ui import (
+from ui_kit import (
     UI,
     Theme,
     StyledBoxLayout,
     StyledButton,
     StyledLabel,
 )
-from ui.widgets.styled_color_picker import (
+from ui_kit.widgets.styled_color_picker import (
     _ColorPreview,
     rgba_to_hex,
 )
 
-from ui.dialogs.styled_color_dialog import StyledColorDialog
+from ui_kit.dialogs.styled_color_dialog import StyledColorDialog
 
 
 class ColorDialogDemoApp(App):

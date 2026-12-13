@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import pytest
 
-from game_engine.worlds.tile.tile_map import TileMap
-from game_engine.worlds.tile.tile_object import (
+from game_kit.worlds.tile.tile_map import TileMap
+from game_kit.worlds.tile.tile_object import (
     DIRTY_ANIM,
     DIRTY_POS,
     DIRTY_TRANSFORM,
@@ -11,7 +11,7 @@ from game_engine.worlds.tile.tile_object import (
     TileGameObject,
     TilePhysicsGameObject,
 )
-from game_engine.worlds.tile.tile_world import TileWorld
+from game_kit.worlds.tile.tile_world import TileWorld
 
 TILE_NONE = 0
 TILE_GRASS = 1

@@ -5,8 +5,8 @@ import json
 
 import pytest
 
-from ui.assets.style import Style
-from ui.loader import load_asset_file, save_asset_file
+from ui_kit.assets.style import Style
+from ui_kit.loader import load_asset_file, save_asset_file
 
 
 # --- 1. Style builtin + базовый API ---------------------------------- #

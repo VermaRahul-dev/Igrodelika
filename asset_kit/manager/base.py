@@ -8,7 +8,11 @@ from ..asset_cache import AssetCache, CacheScope
 from ..asset_entry import AssetEntry, AssetOrigin
 from ..bundles.loader import BundleLoader
 from ..io.asset_io import AssetIO
-from ..io.backends import FontBackend, GlyphBackend, SoundBackend, TextureBackend
+from graphic_kit.textures.texture_backend import TextureBackend
+from sound_kit.sound_backend import SoundBackend
+from font_kit.font_backend import FontBackend
+from font_kit.glyph_backend import GlyphBackend
+
 from ..localization import LocalizationStore
 from ..path_resolver import AssetPathResolver
 from ..screen_metrics import ScreenMetrics

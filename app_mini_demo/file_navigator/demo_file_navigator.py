@@ -19,8 +19,8 @@ Keyboard:
 from kivy.app import App
 from kivy.metrics import dp
 
-from ui import UI, Theme, StyledBoxLayout, StyledLabel
-from ui.widgets.file_navigator import FileNavigator
+from ui_kit import UI, Theme, StyledBoxLayout, StyledLabel
+from ui_kit.widgets.file_navigator import FileNavigator
 from vfs import LocalFileEngine
 
 

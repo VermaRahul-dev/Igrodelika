@@ -4,7 +4,7 @@ from kivy.app import App
 from kivy.metrics import dp
 
 from asset_kit.manager.asset_manager import AssetManager
-from ui import StyledBoxLayout, StyledButton, StyledLabel
+from ui_kit import StyledBoxLayout, StyledButton, StyledLabel
 
 
 class StyledShaderShowcase(StyledBoxLayout):

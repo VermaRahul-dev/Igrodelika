@@ -5,8 +5,8 @@ import json
 from pathlib import Path
 import pytest
 from kivy.core.window import Window
-from ui.assets import UIAssetManager
-from ui.widgets.styled_label import StyledLabel
+from ui_kit.assets import UIAssetManager
+from ui_kit.widgets.styled_label import StyledLabel
 from game_core.assets.asset_manager import AssetManager
 from asset_kit.localization import (
     LocalizationStore,

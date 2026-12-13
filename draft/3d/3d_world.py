@@ -8,8 +8,8 @@ from kivy.core.window import Window
 
 from asset_kit.factories.model_factory import ModelFactory
 from asset_kit.manager.asset_manager import AssetManager
-from game_engine.worlds.world3d import GameObject3D, World3D
-from ui.game.world3d_view import World3DView
+from game_kit.worlds.world3d import GameObject3D, World3D
+from ui_kit.game.world3d_view import World3DView
 
 
 UV_SCALE_WALL = 0.5

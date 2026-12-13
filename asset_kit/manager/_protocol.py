@@ -11,7 +11,7 @@ from ..io.asset_io import AssetIO
 from ..localization import LocalizationStore
 from ..path_resolver import AssetPathResolver
 from ..screen_metrics import ScreenMetrics
-from ..types.texture import Texture
+from graphic_kit.textures.texture import Texture
 
 ReloadHandler = Callable[[AssetEntry[Any], Path, CacheScope], None]
 

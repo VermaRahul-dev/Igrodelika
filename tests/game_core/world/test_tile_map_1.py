@@ -3,11 +3,11 @@ from __future__ import annotations
 import math
 import pytest
 
-from game_engine.worlds.tile.pathfinding.algorithms import (
+from game_kit.worlds.tile.pathfinding.algorithms import (
     AStarPathfinder,
     DijkstraPathfinder,
 )
-from game_engine.worlds.tile.tile_map import TileMap
+from game_kit.worlds.tile.tile_map import TileMap
 
 # Tile ID constants for numeric NumPy layers
 TILE_NONE = 0

@@ -13,7 +13,7 @@ from kivy.app import App
 from kivy.metrics import dp
 from kivy.uix.scrollview import ScrollView
 
-from ui import (
+from ui_kit import (
     UI, Theme, StyledLabel, StyledBoxLayout,
     StyledToolBar,
 )

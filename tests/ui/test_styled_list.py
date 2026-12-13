@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from ui import StyledList, StyledListItem
+from ui_kit import StyledList, StyledListItem
 
 
 # --- add / remove / clear --------------------------------------------- #

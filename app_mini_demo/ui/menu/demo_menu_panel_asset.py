@@ -17,7 +17,7 @@ from kivy.clock import Clock
 from kivy.metrics import dp
 
 from asset_kit.manager.asset_manager import AssetManager
-from ui.widgets import (
+from ui_kit.widgets import (
     StyledBoxLayout,
     StyledLabel,
     StyledMenuBar,

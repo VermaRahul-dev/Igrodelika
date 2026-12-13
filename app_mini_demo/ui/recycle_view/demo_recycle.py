@@ -10,11 +10,11 @@ from kivy.app import App
 from kivy.metrics import dp
 from kivy.uix.scrollview import ScrollView
 
-from ui import (
+from ui_kit import (
     UI, Theme, StyledLabel, StyledButton,
     StyledBoxLayout, StyledRecycleView,
 )
-from ui.widgets.recycle.styled_recycle_list_adapter import (
+from ui_kit.widgets.recycle.styled_recycle_list_adapter import (
     StyledRecycleListAdapter,
 )
 

@@ -7,7 +7,7 @@ mgr = get_assets()
 
 from kivy.app import App
 
-from ui import Theme, UI
+from ui_kit import Theme, UI
 from draft.sokoban.view.sokoban_screen import SokobanScreen
 from draft.sokoban.viewmodel.sokoban_vm import SokobanViewModel
 

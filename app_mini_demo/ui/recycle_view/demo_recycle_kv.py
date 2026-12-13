@@ -11,7 +11,7 @@ from kivy.properties import BooleanProperty, ObjectProperty, StringProperty
 from kivy.uix.behaviors import ButtonBehavior
 from kivy.uix.boxlayout import BoxLayout
 
-from ui import (
+from ui_kit import (
     UI,
     Theme,
     StyledBoxLayout,
@@ -19,11 +19,11 @@ from ui import (
     StyledLabel,
     StyledRecycleView,
 )
-from ui.mixins.styled_widget_mixin import StyledWidgetMixin
-from ui.widgets.recycle.styled_recycle_list_adapter import (
+from ui_kit.mixins.styled_widget_mixin import StyledWidgetMixin
+from ui_kit.widgets.recycle.styled_recycle_list_adapter import (
     StyledRecycleListAdapter,
 )
-from ui.widgets.styled_tool_bar import StyledToolBar
+from ui_kit.widgets.styled_tool_bar import StyledToolBar
 
 
 # ------------------------------------------------------------------ #

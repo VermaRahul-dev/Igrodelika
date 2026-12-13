@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import pytest
 
-from ui import UI
-from ui.assets import widget_tracker
+from ui_kit import UI
+from ui_kit.assets import widget_tracker
 
 
 class _FakeWidget:

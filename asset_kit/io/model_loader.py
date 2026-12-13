@@ -5,8 +5,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from ..types.model import Model
-    from ..types.texture import Texture
+    from graphic_kit.m3d.model import Model
+    from graphic_kit.textures.texture import Texture
 
 
 class ModelLoader:
@@ -56,7 +56,7 @@ class ModelLoader:
     @classmethod
     def load_animations(cls, file_path: str | Path) -> dict[str, Any]:
         """Load animation clips from a standalone animation .glb file (e.g. idle.glb, run.glb)."""
-        from ..types.animation3d import AnimationChannel3D, AnimationClip3D
+        from graphic_kit.m3d.animation3d import AnimationChannel3D, AnimationClip3D
         from syntax.parsers.glb_parser import GlbParser
 
         glb_path = Path(file_path)
@@ -119,8 +119,8 @@ class ModelLoader:
         texture_loader: Callable[[str | Path], Texture | None] | None = None,
     ) -> Model:
         import numpy as np
-        from ..types.mesh import Mesh, VertexFormat
-        from ..types.model import Model, ModelPart
+        from graphic_kit.m3d.mesh import Mesh, VertexFormat
+        from graphic_kit.m3d.model import Model, ModelPart
         from syntax.parsers.obj_parser import ObjParser
 
         obj_text = obj_path.read_text(encoding='utf-8')
@@ -184,9 +184,9 @@ class ModelLoader:
         auto_bounds: bool = True,
         texture_loader: Callable[[str | Path], Texture | None] | None = None,
     ) -> Model:
-        from ..types.animation3d import AnimationChannel3D, AnimationClip3D, Skeleton3D
-        from ..types.mesh import Mesh, VertexFormat
-        from ..types.model import Model, ModelPart
+        from graphic_kit.m3d.animation3d import AnimationChannel3D, AnimationClip3D, Skeleton3D
+        from graphic_kit.m3d.mesh import Mesh, VertexFormat
+        from graphic_kit.m3d.model import Model, ModelPart
         from syntax.parsers.glb_parser import GlbParser
 
         parsed = GlbParser.parse_bytes(glb_path.read_bytes(), file_label=glb_path.name, flip_v=flip_v)
@@ -201,7 +201,7 @@ class ModelLoader:
             if sub.material.texture_bytes is not None:
                 from io import BytesIO
                 from kivy.core.image import Image as CoreImage
-                from ..types.texture import Texture
+                from graphic_kit.textures.texture import Texture
 
                 ext_hint = 'jpg' if (sub.material.texture_mime or '').endswith('jpeg') else 'png'
                 ci = CoreImage(BytesIO(sub.material.texture_bytes), ext=ext_hint)

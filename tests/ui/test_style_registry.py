@@ -10,7 +10,7 @@ import json
 
 import pytest
 
-from ui.assets.style import Style
+from ui_kit.assets.style import Style
 
 style_registry = pytest.importorskip(
     'ui.style_registry',
@@ -308,16 +308,16 @@ def test_list_available_empty_dir(tmp_styles_dir):
 # ===================================================================== #
 
 def test_shared_initialized():
-    import ui
-    assert getattr(ui, 'StyleRegistry', None) is not None
-    assert ui.StyleRegistry.shared is not None
-    assert ui.StyleRegistry.shared is ui.StyleRegistry.shared
+    import ui_kit
+    assert getattr(ui_kit, 'StyleRegistry', None) is not None
+    assert ui_kit.StyleRegistry.shared is not None
+    assert ui_kit.StyleRegistry.shared is ui_kit.StyleRegistry.shared
 
 
 def test_shared_loads_from_resources_styles():
     """resources/styles/ подхватывается при старте (если папка есть)."""
-    import ui
-    reg = ui.StyleRegistry.shared
+    import ui_kit
+    reg = ui_kit.StyleRegistry.shared
     # example.style / example.theme должен быть в resources/styles/
     # (если вы его создали) — но тест не зависит от содержимого папки.
     # Проверяем только, что search_paths включает resources/styles.

@@ -8,7 +8,7 @@ mgr = get_assets()
 from typing import Any, Callable
 from kivy.app import App
 
-from ui import Theme, UI
+from ui_kit import Theme, UI
 from view.minesweeper_screen import MinesweeperScreen
 from viewmodel.minesweeper_vm import MinesweeperViewModel
 
