@@ -1,0 +1,94 @@
+world:
+  rows: 20
+  cols: 10
+  fog_enabled: false
+  hazards_enabled: false
+  tilesets: [tetris_light, tetris_dark]
+  default_tileset: tetris_dark
+
+  object_types:
+    piece_I:
+      entity_type: piece
+      props:
+        tile_id: 1
+        rotations: [
+          [[1, 0], [1, 1], [1, 2], [1, 3]],
+          [[0, 2], [1, 2], [2, 2], [3, 2]],
+          [[2, 0], [2, 1], [2, 2], [2, 3]],
+          [[0, 1], [1, 1], [2, 1], [3, 1]]
+        ]
+
+    piece_O:
+      entity_type: piece
+      props:
+        tile_id: 2
+        rotations: [ [[0, 1], [0, 2], [1, 1], [1, 2]] ]
+
+    piece_T:
+      entity_type: piece
+      props:
+        tile_id: 3
+        rotations: [
+          [[0, 1], [1, 0], [1, 1], [1, 2]],
+          [[0, 1], [1, 1], [1, 2], [2, 1]],
+          [[1, 0], [1, 1], [1, 2], [2, 1]],
+          [[0, 1], [1, 0], [1, 1], [2, 1]]
+        ]
+
+    piece_S:
+      entity_type: piece
+      props:
+        tile_id: 4
+        rotations: [
+          [[0, 1], [0, 2], [1, 0], [1, 1]],
+          [[0, 1], [1, 1], [1, 2], [2, 2]],
+          [[1, 1], [1, 2], [2, 0], [2, 1]],
+          [[0, 0], [1, 0], [1, 1], [2, 1]]
+        ]
+
+    piece_Z:
+      entity_type: piece
+      props:
+        tile_id: 5
+        rotations: [
+          [[0, 0], [0, 1], [1, 1], [1, 2]],
+          [[0, 2], [1, 1], [1, 2], [2, 1]],
+          [[1, 0], [1, 1], [2, 1], [2, 2]],
+          [[0, 1], [1, 0], [1, 1], [2, 0]]
+        ]
+
+    piece_J:
+      entity_type: piece
+      props:
+        tile_id: 6
+        rotations: [
+          [[0, 0], [1, 0], [1, 1], [1, 2]],
+          [[0, 1], [0, 2], [1, 1], [2, 1]],
+          [[1, 0], [1, 1], [1, 2], [2, 2]],
+          [[0, 1], [1, 1], [2, 0], [2, 1]]
+        ]
+
+    piece_L:
+      entity_type: piece
+      props:
+        tile_id: 7
+        rotations: [
+          [[0, 2], [1, 0], [1, 1], [1, 2]],
+          [[0, 1], [1, 1], [2, 1], [2, 2]],
+          [[1, 0], [1, 1], [1, 2], [2, 0]],
+          [[0, 0], [0, 1], [1, 1], [2, 1]]
+        ]
+
+    line_fx:
+      entity_type: effect
+      scale: 1.15
+      initial_state: boom
+      auto_remove: true
+      visuals:
+        boom: explosion
+
+  layers:
+    shared:
+      default: 0
+    board: { z_index: 0 }
+    locked: { z_index: 1, shader: shimmer }

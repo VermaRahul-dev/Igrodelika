@@ -1,3 +1,4 @@
+//radar.vert
 #ifdef GL_ES
     precision highp float;
 #endif

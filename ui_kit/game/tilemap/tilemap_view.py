@@ -4,10 +4,10 @@ from typing import Any
 
 from kivy.graphics import (
     Color, InstructionGroup, Line, Mesh, PopMatrix, PushMatrix,
-    Rectangle, Rotate,
+    Rectangle, Rotate, RenderContext
 )
 from kivy.properties import (
-    BooleanProperty, ListProperty, NumericProperty, ObjectProperty, 
+    BooleanProperty, ListProperty, NumericProperty, ObjectProperty,
     OptionProperty, ColorProperty
 )
 
@@ -16,6 +16,8 @@ from game_kit.worlds.tile.tile_map import TileMap
 from game_kit.worlds.tile.layer.layer_rule import extract_visual_spec
 from ui_kit.game.tilemap.base_map_view import BaseMapView
 from ui_kit.game.tilemap.visual_compiler import CanvasLayerPlayer, compile_visual_stack
+from asset_kit.manager.asset_manager import AssetManager
+
 
 DEFAULT_HAZARD_COLORS: dict[int, tuple[float, float, float]] = {
     HAZARD_POISON: (0.20, 0.85, 0.25),
@@ -32,7 +34,7 @@ class TileMapView(BaseMapView):
 
     tile_map = ObjectProperty(None, allownone=True)
     projection = OptionProperty('ortho', options=('ortho', 'iso'))
-    
+
     cell_size = NumericProperty(40.0)
     spacing = NumericProperty(0.0)
     elevation_step_px = NumericProperty(14.0)
@@ -44,7 +46,7 @@ class TileMapView(BaseMapView):
 
     show_route = ListProperty([])
     show_grid = BooleanProperty(False)
-    grid_color =  ListProperty((0.0, 0.0, 0.0, 0.25))
+    grid_color = ListProperty((0.0, 0.0, 0.0, 0.25))
 
     selection_ring_color = ListProperty((0.25, 0.85, 0.35, 0.85))
     fog_unexplored_color = ListProperty((0.04, 0.05, 0.07, 1.0))
@@ -64,7 +66,8 @@ class TileMapView(BaseMapView):
         self._fog_dirty = True
         self._overlay_dirty = True
         self._built_terrain_bounds: Any = None
-
+        self._layer_shader_ctxs: dict[str, tuple[RenderContext, InstructionGroup]] = {}
+        self._layer_shader_time: float = 0.0
         self._last_visual_version: int = -1
         self._subscribed_world: Any = None
         super().__init__(**kwargs)
@@ -101,7 +104,6 @@ class TileMapView(BaseMapView):
 
         if self.world is not None:
             self._on_world_changed()
-
 
     # ------------------------------------------------------------------ #
     #  Dirty flags
@@ -184,7 +186,6 @@ class TileMapView(BaseMapView):
             return self.world.map
         return self.tile_map
 
-
     def _on_world_changed(self, *_args: Any) -> None:
         from game_kit.protocols import WorldEvent
 
@@ -235,7 +236,6 @@ class TileMapView(BaseMapView):
         elif isinstance(ev, MapChangedEvent):
             self._last_visual_version = -1
             self._on_map_geometry_changed()
-
 
     def _on_map_geometry_changed(self, *_args: Any) -> None:
         self._tile_players_cache.clear()
@@ -474,6 +474,14 @@ class TileMapView(BaseMapView):
                     self._entity_players.pop(entity.entity_id, None)
                     any_entities = True
 
+        if self._layer_shader_ctxs:
+            self._layer_shader_time += dt
+            res = (float(self.width or 1), float(self.height or 1))
+            for ctx, _ in self._layer_shader_ctxs.values():
+                ctx['u_time'] = self._layer_shader_time
+                ctx['u_resolution'] = res
+                ctx.ask_update()
+
         if any_fog:
             self.request_fog_redraw()
         if any_terrain:
@@ -594,7 +602,6 @@ class TileMapView(BaseMapView):
             self._rebuild_overlay(tmap, surface_entities, air_entities)
             self._overlay_dirty = False
 
-
     # ------------------------------------------------------------------ #
     #  Terrain, Roof & Fog builders
     # ------------------------------------------------------------------ #
@@ -622,12 +629,23 @@ class TileMapView(BaseMapView):
             if z >= roof_z:
                 continue
             target = ground if z in (0, 1) else mid
-            self._paint_tile_layer(target, name, grid_slice, min_r, min_c, height_slice, fog_slice)
+            shader_name = vlayer.shader if vlayer else None
+
+            if shader_name:
+                self._paint_tile_layer_shaded(
+                    target, name, grid_slice, min_r, min_c,
+                    height_slice, fog_slice, shader_name,
+                )
+            else:
+                layer_ctx, _ = self._get_layer_target(target, name, None)
+                self._paint_tile_layer(
+                    layer_ctx, name, grid_slice, min_r, min_c,
+                    height_slice, fog_slice,
+                )
 
         self._terrain_group.add(ground)
         self._terrain_group.add(mid)
         self._paint_hazards(self._terrain_group, tmap, min_r, min_c, max_r, max_c, height_slice)
-
 
     def _rebuild_roof(
         self,
@@ -643,11 +661,67 @@ class TileMapView(BaseMapView):
         for name, grid_slice in vis_slices:
             vlayer = tmap.visual_layers.get(name)
             z = vlayer.z_index if vlayer is not None else 0
-            if z >= roof_z:
+            if z < roof_z:
+                continue
+            shader_name = vlayer.shader if vlayer else None
+            if shader_name:
+                self._paint_tile_layer_shaded(
+                    self._roof_group, name, grid_slice, min_r, min_c,
+                    height_slice, fog_slice, shader_name,
+                )
+            else:
+                layer_ctx, _ = self._get_layer_target(self._roof_group, name, None)
                 self._paint_tile_layer(
-                    self._roof_group, name, grid_slice, min_r, min_c, height_slice, fog_slice
+                    layer_ctx, name, grid_slice, min_r, min_c,
+                    height_slice, fog_slice,
                 )
 
+    def _get_layer_target(
+        self,
+        fallback: InstructionGroup,
+        layer_name: str,
+        shader_name: str | None,
+        rgba: tuple[float, float, float, float] = (1.0, 1.0, 1.0, 1.0),
+    ) -> tuple[InstructionGroup, RenderContext | None]:
+        key = str(shader_name or '').strip()
+        if not key:
+            return fallback, None
+
+        cache_key = f'{layer_name}:{key}:{rgba}'
+        entry = self._layer_shader_ctxs.get(cache_key)
+        if entry is None:
+            try:
+                asset = AssetManager.default().load_shader(key)
+            except Exception as exc:
+                print(f'[TileMapView] Не удалось загрузить шейдер слоя {key!r}: {exc}')
+                return fallback, None
+
+            try:
+                ctx = RenderContext(
+                    use_parent_projection=True,
+                    use_parent_modelview=True,
+                    vs=asset.vertex_source,
+                    fs=asset.fragment_source,
+                )
+            except Exception as exc:
+                print(f'[TileMapView] Ошибка компиляции шейдера слоя {key!r}: {exc}')
+                return fallback, None
+
+            for u_name, u_val in asset.uniforms.items():
+                ctx[u_name] = u_val
+            ctx['u_time'] = self._layer_shader_time
+            ctx['u_resolution'] = (float(self.width or 1), float(self.height or 1))
+            ctx['color'] = rgba
+
+            inner = InstructionGroup()
+            ctx.add(inner)
+            entry = (ctx, inner)
+            self._layer_shader_ctxs[cache_key] = entry
+
+        ctx, inner = entry
+        inner.clear()
+        fallback.add(ctx)
+        return inner, ctx
 
     def _build_ortho_quad_mesh(
         self,
@@ -659,41 +733,30 @@ class TileMapView(BaseMapView):
         height_slice: Any | None = None,
         uvs: tuple[float, ...] = (0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0),
     ) -> tuple[list[float], list[int]]:
-        """Vectorized generation of Mesh vertices and triangle indices via NumPy."""
-        count = len(dr)
-        csize = float(self.cell_size)
-        step = self._step_px()
-        bleed = 0.25 if float(self.spacing) <= 0.0 else 0.0
+        """Generate quad mesh vertices (4 floats: x,y,u,v) and triangle indices."""
+        cnt = len(dr)
+        cell = float(self.cell_size)
+        stride = self._step_px()
+        pad = 0.25 if float(self.spacing) <= 0.0 else 0.0
 
-        px = (min_c + dc).astype(np.float32) * step
-        py = (total_rows - 1 - (min_r + dr)).astype(np.float32) * step
+        left = (min_c + dc).astype(np.float32) * stride - pad
+        bot = (total_rows - 1 - (min_r + dr)).astype(np.float32) * stride - pad
         if height_slice is not None:
-            py = py + height_slice[dr, dc].astype(np.float32) * float(self.elevation_step_px)
+            bot = bot + height_slice[dr, dc].astype(np.float32) * float(self.elevation_step_px)
 
-        x0 = px - bleed
-        y0 = py - bleed
-        x1 = px + csize + bleed
-        y1 = py + csize + bleed
+        right = left + cell + 2.0 * pad
+        top = bot + cell + 2.0 * pad
 
-        verts = np.empty((count, 4, 4), dtype=np.float32)
-        verts[:, 0, 0] = x0
-        verts[:, 0, 1] = y0
-        verts[:, 1, 0] = x1
-        verts[:, 1, 1] = y0
-        verts[:, 2, 0] = x1
-        verts[:, 2, 1] = y1
-        verts[:, 3, 0] = x0
-        verts[:, 3, 1] = y1
+        buf = np.empty((cnt, 4, 4), dtype=np.float32)
+        buf[:, 0, 0], buf[:, 0, 1] = left, bot
+        buf[:, 1, 0], buf[:, 1, 1] = right, bot
+        buf[:, 2, 0], buf[:, 2, 1] = right, top
+        buf[:, 3, 0], buf[:, 3, 1] = left, top
+        buf[:, :, 2:4] = np.asarray(uvs, dtype=np.float32).reshape(4, 2)
 
-        uv_quad = np.asarray(uvs, dtype=np.float32).reshape(4, 2)
-        verts[:, :, 2:] = uv_quad
-
-        base = (np.arange(count, dtype=np.int32) * 4)[:, None]
-        quad_idx = np.asarray((0, 1, 2, 0, 2, 3), dtype=np.int32)[None, :]
-        indices = (base + quad_idx).ravel().tolist()
-
-        return verts.ravel().tolist(), indices
-
+        offsets = (np.arange(cnt, dtype=np.int32) * 4)[:, None]
+        tri = np.asarray((0, 1, 2, 0, 2, 3), dtype=np.int32)[None, :]
+        return buf.ravel().tolist(), (offsets + tri).ravel().tolist()
 
     def _rebuild_fog(
         self,
@@ -743,6 +806,7 @@ class TileMapView(BaseMapView):
         height_slice: Any | None,
         fog_slice: Any | None = None,
     ) -> None:
+        """Обычный (не-шейдерный) слой: рисуем через Color + Mesh / _draw_player_stack."""
         tmap = self.active_map
         if tmap is None:
             return
@@ -762,7 +826,6 @@ class TileMapView(BaseMapView):
         if fog_slice is not None and float(self.fog_unexplored_color[3]) >= 0.99:
             visible_mask = fog_slice != TileMap.FOG_UNEXPLORED
 
-        # Находим только те tile_id, которые реально есть в видимом прямоугольнике
         unique_tids = np.unique(grid_slice)
 
         for raw_tid in unique_tids.tolist():
@@ -796,15 +859,20 @@ class TileMapView(BaseMapView):
                 tex = None if p0.is_solid_color else p0.current_texture()
                 if not p0.is_solid_color and tex is None:
                     continue
-                uvs = tuple(tex.tex_coords) if tex is not None else (0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0)
+                uvs = tuple(tex.tex_coords) if tex is not None else (
+                    0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0
+                )
                 vertices, indices = self._build_ortho_quad_mesh(
-                    dr, dc, min_r, min_c, total_rows, height_slice=height_slice, uvs=uvs
+                    dr, dc, min_r, min_c, total_rows,
+                    height_slice=height_slice, uvs=uvs,
                 )
                 target.add(Color(*p0.base_rgba))
                 if tex is not None:
-                    target.add(Mesh(vertices=vertices, indices=indices, texture=tex, mode='triangles'))
+                    target.add(Mesh(vertices=vertices, indices=indices,
+                                    texture=tex, mode='triangles'))
                 else:
-                    target.add(Mesh(vertices=vertices, indices=indices, mode='triangles'))
+                    target.add(Mesh(vertices=vertices, indices=indices,
+                                    mode='triangles'))
             else:
                 for r_off, c_off in zip(dr.tolist(), dc.tolist()):
                     r = min_r + r_off
@@ -813,7 +881,125 @@ class TileMapView(BaseMapView):
                     px, py = self.world_to_canvas_px(r, c, elevation=elev)
                     self._draw_player_stack(target, stack, px, py, csize, csize)
 
-    
+    def _paint_tile_layer_shaded(
+        self,
+        target: InstructionGroup,
+        layer_name: str,
+        grid_slice: Any,
+        min_r: int,
+        min_c: int,
+        height_slice: Any | None,
+        fog_slice: Any | None,
+        shader_name: str,
+    ) -> None:
+        """Шейдерный слой: группируем по (tid, rgba), для каждой группы —
+        свой RenderContext (свой uniform color), рисуем Mesh/Rectangle в его inner."""
+        tmap = self.active_map
+        if tmap is None:
+            return
+
+        has_tileset = (
+            (hasattr(tmap, 'get_layer_tileset') and bool(tmap.get_layer_tileset(layer_name)))
+            or (layer_name in self._fallback_styles)
+        )
+        if not has_tileset:
+            return
+
+        total_rows = tmap.rows
+        csize = float(self.cell_size)
+
+        visible_mask = None
+        if fog_slice is not None and float(self.fog_unexplored_color[3]) >= 0.99:
+            visible_mask = fog_slice != TileMap.FOG_UNEXPLORED
+
+        unique_tids = np.unique(grid_slice)
+
+        # Группируем ячейки по (tid, rgba)
+        groups: dict[
+            tuple[int, tuple[float, float, float, float]],
+            tuple[np.ndarray, np.ndarray],
+        ] = {}
+
+        for raw_tid in unique_tids.tolist():
+            tid = int(raw_tid)
+            stack = self._resolve_tile_stack(tmap, layer_name, tid)
+            if not stack:
+                continue
+
+            mask = grid_slice == tid
+            if visible_mask is not None:
+                mask = mask & visible_mask
+
+            dr, dc = np.nonzero(mask)
+            if len(dr) == 0:
+                continue
+
+            p0 = stack[0]
+            rgba = tuple(float(x) for x in p0.base_rgba)
+            key = (tid, rgba)
+            if key in groups:
+                prev_dr, prev_dc = groups[key]
+                groups[key] = (
+                    np.concatenate([prev_dr, dr]),
+                    np.concatenate([prev_dc, dc]),
+                )
+            else:
+                groups[key] = (dr, dc)
+
+        # Для каждой группы — свой RenderContext с color = rgba
+        for (tid, rgba), (dr, dc) in groups.items():
+            stack = self._resolve_tile_stack(tmap, layer_name, tid)
+            if not stack:
+                continue
+
+            p0 = stack[0]
+            count = len(dr)
+
+            layer_ctx, shader_ctx = self._get_layer_target(
+                target, layer_name, shader_name, rgba=rgba
+            )
+            if shader_ctx is not None:
+                shader_ctx['color'] = rgba
+
+            # Батчевый путь для solid-color или текстуры без анимации
+            if (
+                self.projection == 'ortho'
+                and len(stack) == 1
+                and not p0.is_animated
+                and (p0.is_solid_color or p0.static_texture is not None)
+                and p0.offset == (0.0, 0.0)
+                and abs(p0.scale - 1.0) == 0.0
+                and p0.visible
+                and count >= MESH_MIN_CELLS
+            ):
+                tex = None if p0.is_solid_color else p0.current_texture()
+                if not p0.is_solid_color and tex is None:
+                    continue
+                uvs = tuple(tex.tex_coords) if tex is not None else (
+                    0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0
+                )
+                verts, idxs = self._build_ortho_quad_mesh(
+                    dr, dc, min_r, min_c, total_rows,
+                    height_slice=height_slice, uvs=uvs,
+                )
+                if tex is not None:
+                    layer_ctx.add(Mesh(vertices=verts, indices=idxs,
+                                       texture=tex, mode='triangles'))
+                else:
+                    layer_ctx.add(Mesh(vertices=verts, indices=idxs,
+                                       mode='triangles'))
+            else:
+                for r_off, c_off in zip(dr.tolist(), dc.tolist()):
+                    r = min_r + r_off
+                    c = min_c + c_off
+                    elev = int(height_slice[r_off, c_off]) if height_slice is not None else 0
+                    px, py = self.world_to_canvas_px(r, c, elevation=elev)
+                    tex = p0.current_texture()
+                    if p0.is_solid_color or tex is not None:
+                        layer_ctx.add(Rectangle(
+                            texture=tex, pos=(px, py), size=(csize, csize)
+                        ))
+
     def _draw_player_stack(
         self,
         target: InstructionGroup,
@@ -864,7 +1050,6 @@ class TileMapView(BaseMapView):
 
         if has_rot:
             target.add(PopMatrix())
-
 
     def _paint_hazards(
         self,
@@ -1029,7 +1214,6 @@ class TileMapView(BaseMapView):
                 self._overlay_group.add(Color(1, 1, 1, 0.85))
                 self._overlay_group.add(Line(points=pts, width=1.5))
 
-
     def _rebuild_grid(
         self,
         tmap: TileMap,
@@ -1055,7 +1239,6 @@ class TileMapView(BaseMapView):
             y_top = (total_rows - 1 - min_r) * step + csize
             y_bot = (total_rows - 1 - max_r) * step
 
-            # Горизонтальные линии (без дублирования при spacing == 0)
             y_coords: list[float] = list()
             for r in range(min_r, max_r + 1):
                 y_cell_bot = (total_rows - 1 - r) * step
@@ -1067,7 +1250,6 @@ class TileMapView(BaseMapView):
             for y in y_coords:
                 lines.append((x0, y, x1, y))
 
-            # Вертикальные линии (без дублирования при spacing == 0)
             x_coords: list[float] = list()
             for c in range(min_c, max_c + 1):
                 x_left = c * step
@@ -1079,7 +1261,6 @@ class TileMapView(BaseMapView):
             for x in x_coords:
                 lines.append((x, y_bot, x, y_top))
         else:
-            # Изометрия: контур ромба для каждой видимой ячейки
             hw = csize * 0.5
             hh = csize * 0.25
             for r in range(min_r, max_r + 1):
@@ -1102,8 +1283,6 @@ class TileMapView(BaseMapView):
 
         self._grid_group.add(Color(*self.grid_color))
 
-        # Разбиваем линии на батчи по 30 000 отрезков (60 000 вершин),
-        # чтобы не превышать лимит uint16 (65 535) в Kivy Mesh
         max_lines_per_mesh = 30000
         for start in range(0, len(lines), max_lines_per_mesh):
             chunk = lines[start : start + max_lines_per_mesh]
@@ -1115,8 +1294,6 @@ class TileMapView(BaseMapView):
                 indices.extend((v_idx, v_idx + 1))
                 v_idx += 2
             self._grid_group.add(Mesh(vertices=vertices, indices=indices, mode='lines'))
-
-
 
     def _play_entity_sound(self, entity: Any, state: str | None = None) -> None:
         sounds = entity.sounds

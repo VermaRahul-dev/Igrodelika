@@ -8,8 +8,8 @@ mgr = get_assets()
 from kivy.app import App
 
 from ui_kit import Theme, UI
-from view.tetris_screen import TetrisScreen
-from viewmodel.tetris_vm import TetrisViewModel
+from app_games.tetris.view.tetris_screen import TetrisScreen
+from app_games.tetris.viewmodel.tetris_vm import TetrisViewModel
 
 
 class TetrisApp(App):

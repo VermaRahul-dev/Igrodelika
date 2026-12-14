@@ -72,6 +72,8 @@ class VisualLayer:
     #: to several domains at once via multi-domain ``move_costs`` in its tileset.
     rule: LayerRule = field(default_factory=LayerRule)
 
+    shader: str | None = None
+
     def __post_init__(self) -> None:
         if not isinstance(self.data, np.ndarray):
             raise TypeError('VisualLayer.data must be a numpy array')

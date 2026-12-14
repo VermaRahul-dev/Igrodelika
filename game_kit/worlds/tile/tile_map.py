@@ -117,6 +117,7 @@ class TileMap(TileMapLayersMixin, TileMapNavigationMixin, TileMapFogMixin):
                     blocks_vision=bool(lcfg.get('blocks_vision', False)),
                     move_costs=lcfg.get('move_costs'),
                     domain=str(lcfg.get('domain', 'ground')),
+                    shader=lcfg.get('shader'),
                 )
 
                 grid = lcfg.get('grid') if 'grid' in lcfg else lcfg.get('data')
@@ -282,6 +283,7 @@ class TileMap(TileMapLayersMixin, TileMapNavigationMixin, TileMapFogMixin):
                 z_index=vlayer.z_index,
                 dtype=vlayer.data.dtype,
                 default=vlayer.default,
+                shader=vlayer.shader,
                 blocks_move=rule.blocks_move,
                 blocks_vision=rule.blocks_vision,
                 move_costs=dict(rule.move_costs),

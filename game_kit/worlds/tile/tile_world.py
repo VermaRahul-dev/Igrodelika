@@ -128,6 +128,7 @@ class TileWorld(TileNavigationMixin, TileSelectionMixin, World):
                     z_index=int(lcfg.get('z_index', 0)),
                     default=lcfg.get('default', 0),
                     visible=bool(lcfg.get('visible', True)),
+                    shader=lcfg.get('shader'),
                     blocks_move=bool(lcfg.get('blocks_move', False)),
                     blocks_vision=bool(lcfg.get('blocks_vision', False)),
                     move_costs=lcfg.get('move_costs'),

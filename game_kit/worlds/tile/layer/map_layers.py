@@ -40,6 +40,7 @@ class TileMapLayersMixin:
         domain: str = 'ground',
         tileset: dict[int, Any] | None = None,
         rule: LayerRule | None = None,
+        shader: str | None = None
     ) -> VisualLayer:
         """Register a ``VisualLayer`` with optional tileset assets and collision/vision rules."""
         arr = np.full((self._rows, self._cols), default, dtype=dtype)
@@ -69,6 +70,7 @@ class TileMapLayersMixin:
             visible=bool(visible),
             tileset_version=1,
             rule=rule,
+            shader = shader
         )
         self.visual_layers[name] = layer
         self.visual_version += 1
