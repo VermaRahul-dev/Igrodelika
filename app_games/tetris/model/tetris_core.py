@@ -171,15 +171,13 @@ class TetrisCore:
         if not self.is_grounded:
             self.anchor_r += 1
             self.lock_timer = 0.0
-            if soft_drop:
-                self.score += 1
             return 'moved', []
 
         if soft_drop:
             return self._lock_and_spawn()
 
         return 'grounded', []
-
+    
     def hard_drop(self) -> tuple[str, list[int]]:
         if self.game_over:
             return 'over', []
@@ -187,11 +185,8 @@ class TetrisCore:
         if self.is_grounded:
             return self._lock_and_spawn()
 
-        dropped = 0
         while self._is_valid(self.anchor_r + 1, self.anchor_c, self.rotation):
             self.anchor_r += 1
-            dropped += 1
-        self.score += dropped * 2
         self.lock_timer = 0.0
         return 'dropped', []
 

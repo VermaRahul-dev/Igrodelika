@@ -24,8 +24,8 @@ from app_games.tetris.model.tetris_world import (
 class TetrisViewModel(EventDispatcher):
     """ViewModel Тетриса: связывает TetrisWorld со свойствами интерфейса."""
 
-    score_text = StringProperty('0000')
-    lines_text = StringProperty('000')
+    score_text = StringProperty('000000')
+    lines_text = StringProperty('000000')
     display_blinking = BooleanProperty(False)
     face_icon = StringProperty('emoticon-happy-outline')
     status_key = StringProperty('tetris.status.playing')
@@ -118,8 +118,8 @@ class TetrisViewModel(EventDispatcher):
 
     def _sync_initial_state(self) -> None:
         core = self.world.core
-        self.score_text = f'{min(9999, core.score):04d}'
-        self.lines_text = f'{min(999, core.lines):03d}'
+        self.score_text = f'{min(999999, core.score):06d}'
+        self.lines_text = f'{min(999999, core.lines):06d}'
         self.display_blinking = False
         self.face_icon = 'emoticon-happy-outline'
         self.status_key = 'tetris.status.playing'
@@ -138,8 +138,8 @@ class TetrisViewModel(EventDispatcher):
         snd.play()
 
     def _on_state_changed(self, ev: TetrisStateChangedEvent) -> None:
-        self.score_text = f'{min(9999, ev.score):04d}'
-        self.lines_text = f'{min(999, ev.lines):03d}'
+        self.score_text = f'{min(999999, ev.score):06d}'
+        self.lines_text = f'{min(999999, ev.lines):06d}'
 
         if ev.cleared_count > 0:
             self._play_clear_sound()

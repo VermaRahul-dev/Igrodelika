@@ -1,5 +1,6 @@
 {
-   "sokoban.toolbar.undo": "Отмена",
+  "app.title": "Игроделика - сокобан",
+  "sokoban.toolbar.undo": "Отмена",
   "sokoban.toolbar.rules": "Правила",
   "sokoban.toolbar.theme": "Тема",
   "sokoban.status.playing": "Уровень {level} из {total}",

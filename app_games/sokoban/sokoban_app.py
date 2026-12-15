@@ -16,7 +16,7 @@ class SokobanApp(App):
 
     def build(self) -> SokobanScreen:
         self._preload_assets()
-
+        self.title = mgr.tr("app.title") 
         self.vm = SokobanViewModel(assets=mgr)
         UI.apply_theme(Theme(seed=self.vm.seed, mode=self.vm.mode))
         return SokobanScreen(vm=self.vm)

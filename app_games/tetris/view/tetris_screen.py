@@ -91,8 +91,8 @@ class TetrisScreen(StyledBoxLayout):
         self.score_display = StyledSegmentDisplay(
             display_text=self.vm.score_text,
             render_mode='led_red',
-            size_x=dp(120),
-            size_y=dp(48),
+            size_x='156dp',
+            size_y='48dp',
         )
         hud.add_widget(self.score_display)
 
@@ -105,7 +105,7 @@ class TetrisScreen(StyledBoxLayout):
             icon_size='28dp',
             icon_gravity='center',
             style='tonal-button',
-            size_x=dp(52),
+            size_x=dp(96),
             size_y=dp(48),
             on_release=lambda *_: self.vm.restart_game(),
         )
@@ -117,7 +117,7 @@ class TetrisScreen(StyledBoxLayout):
         self.lines_display = StyledSegmentDisplay(
             display_text=self.vm.lines_text,
             render_mode='led_red',
-            size_x=dp(110),
+            size_x=dp(156),
             size_y=dp(48),
         )
         hud.add_widget(self.lines_display)

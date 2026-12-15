@@ -1,5 +1,6 @@
 {
-   "bomberman.toolbar.rules": "Rules",
+  "app.title": "Igrodelika - bomberman",
+  "bomberman.toolbar.rules": "Rules",
   "bomberman.toolbar.theme": "Theme",
   "bomberman.status.playing": "Bombs: {bombs} • Fire: {range}",
   "bomberman.status.door_open": "All enemies defeated! Reach the open door!",

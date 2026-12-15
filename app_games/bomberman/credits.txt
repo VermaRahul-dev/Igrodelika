@@ -1,0 +1,13 @@
+Material Design Icons (materialdesignicons-webfont.ttf)
+   Source: Pictogrammers / KivyMD (https://pictogrammers.com)
+
+Roboto Font Family
+   Source: Google Fonts / Android Open Source Project
+   Copyright (c) Google Inc.
+
+vfx explosion
+    Kenney  (https://kenney.nl/assets/smoke-particles) 
+
+sfx explosion
+    Kronbits (https://kronbits.itch.io/freesfx?download_)
+

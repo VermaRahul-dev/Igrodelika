@@ -1,4 +1,5 @@
 {
+  "app.title": "Игроделика - подрывник",
   "bomberman.toolbar.rules": "Правила",
   "bomberman.toolbar.theme": "Тема",
   "bomberman.status.playing": "Бомбы: {bombs} • Огонь: {range}",

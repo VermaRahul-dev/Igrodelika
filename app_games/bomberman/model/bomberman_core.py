@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import random
-
+from app_games.bomberman.model.arena_generator import ArenaGenerator
 
 @dataclass
 class BombState:
@@ -28,6 +28,8 @@ class BombermanCore:
     DIRS: tuple[tuple[int, int], ...] = ((-1, 0), (1, 0), (0, -1), (0, 1))
 
     def __init__(self, rows: int = 13, cols: int = 15) -> None:
+        self.level: int = 1
+
         self.rows = rows
         self.cols = cols
 
@@ -61,66 +63,37 @@ class BombermanCore:
     def is_door_unlocked(self) -> bool:
         return len(self.enemies) == 0
 
-    def reset(self) -> None:
-        self.hard_walls.clear()
-        self.soft_blocks.clear()
-        self.bonuses.clear()
+    def reset(self, *, keep_progress: bool = False) -> None:
         self.bombs.clear()
         self.enemies.clear()
         self.active_flames.clear()
 
+        if not keep_progress:
+            self.level = 1
+            self.max_bombs = 1
+            self.blast_range = 2
+            self.score = 0
+
         self.player_pos = (1, 1)
         self.player_dir = (1, 0)
-        self.max_bombs = 1
-        self.blast_range = 2
-        self.score = 0
         self.game_over = False
         self.won = False
         self._enemy_move_accum = 0.0
 
-        # 1. Внешний периметр и внутренние нерушимые колонны через клетку
-        for r in range(self.rows):
-            for c in range(self.cols):
-                if r == 0 or r == self.rows - 1 or c == 0 or c == self.cols - 1:
-                    self.hard_walls.add((r, c))
-                elif r % 2 == 0 and c % 2 == 0:
-                    self.hard_walls.add((r, c))
+        layout = ArenaGenerator.generate(self.rows, self.cols, level=self.level)
+        self.hard_walls = layout.hard_walls
+        self.soft_blocks = layout.soft_blocks
+        self.bonuses = layout.bonuses
+        self.door_pos = layout.door_pos
 
-        # 2. Безопасная стартовая зона 3x3 вокруг игрока (1, 1)
-        safe_zone = {(1, 1), (1, 2), (2, 1)}
-        candidates = [
-            (r, c)
-            for r in range(1, self.rows - 1)
-            for c in range(1, self.cols - 1)
-            if (r, c) not in self.hard_walls and (r, c) not in safe_zone
-        ]
-        random.shuffle(candidates)
-
-        # Заполняем ~48% свободных клеток разрушаемыми ящиками
-        soft_count = int(len(candidates) * 0.48)
-        for pos in candidates[:soft_count]:
-            self.soft_blocks.add(pos)
-
-        # Прячем дверь и 4 бонуса под случайными ящиками
-        soft_list = list(self.soft_blocks)
-        random.shuffle(soft_list)
-        if soft_list:
-            self.door_pos = soft_list[0]
-            for pos in soft_list[1:3]:
-                self.bonuses[pos] = 'bomb'
-            for pos in soft_list[3:5]:
-                self.bonuses[pos] = 'range'
-
-        # 3. Спавним 4 врагов на свободных клетках подальше от старта
-        free_cells = [
-            pos for pos in candidates[soft_count:]
-            if abs(pos[0] - 1) + abs(pos[1] - 1) >= 6
-        ]
-        random.shuffle(free_cells)
-        for pos in free_cells[:4]:
+        for r, c in layout.enemy_spawns:
             dr, dc = random.choice(self.DIRS)
-            self.enemies.append(EnemyState(uid=self._next_uid(), r=pos[0], c=pos[1], dr=dr, dc=dc))
+            self.enemies.append(EnemyState(uid=self._next_uid(), r=r, c=c, dr=dr, dc=dc))
 
+
+    def next_level(self) -> None:
+        self.level += 1
+        self.reset(keep_progress=True)
 
 
     def move_player(self, dr: int, dc: int) -> str:

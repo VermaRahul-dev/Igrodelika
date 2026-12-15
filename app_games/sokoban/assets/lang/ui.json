@@ -1,4 +1,5 @@
 {
+  "app.title": "Igrodelika - sokoban",
   "sokoban.toolbar.undo": "Undo",
   "sokoban.toolbar.rules": "Rules",
   "sokoban.toolbar.theme": "Theme",

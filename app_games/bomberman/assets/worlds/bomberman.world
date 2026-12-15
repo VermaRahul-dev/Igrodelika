@@ -1,0 +1,88 @@
+textures:
+  bomberman_sheet:
+    source: bomberman_sheet.png
+    frame_size: [64, 64]
+    regions:
+      bm_idle_down:  { x: 0,   y: 0 }
+      bm_walk_down1: { x: 64,  y: 0 }
+      bm_walk_down2: { x: 128, y: 0 }
+      bm_idle_up:    { x: 0,   y: 64 }
+      bm_walk_up1:   { x: 64,  y: 64 }
+      bm_walk_up2:   { x: 128, y: 64 }
+      bm_idle_right: { x: 0,   y: 128 }
+      bm_walk_right1:{ x: 64,  y: 128 }
+      bm_walk_right2:{ x: 128, y: 128 }
+
+  bomb_sheet:
+    source: bomb_sheet.png
+    frame_size: [64, 64]
+
+animations:
+  bm_walk_down:  { frames: [bm_walk_down1, bm_walk_down2], fps: 8, loop: true }
+  bm_walk_up:    { frames: [bm_walk_up1, bm_walk_up2], fps: 8, loop: true }
+  bm_walk_right: { frames: [bm_walk_right1, bm_walk_right2], fps: 8, loop: true }
+  bomb_ticking:  { frames: ['bomb_sheet:0', 'bomb_sheet:1', 'bomb_sheet:2', 'bomb_sheet:3'], fps: 8, loop: true }
+  enemy_float:   { frames: [bm_enemy_0, bm_enemy_1], fps: 5, loop: true }
+  flame_burn:    { frames: [bm_flame_0, bm_flame_1], fps: 10, loop: true }
+
+
+world:
+  rows: 13
+  cols: 15
+  fog_enabled: false
+  hazards_enabled: false
+  tilesets: [bomberman_dark, bomberman_light]
+  default_tileset: bomberman_dark
+
+  object_types:
+    bomberman:
+      entity_type: unit
+      scale: 0.94
+      show_route: false
+      facing_mode: directional_clips
+      initial_state: idle_down
+      visuals:
+        idle_down: bm_idle_down
+        walk_down: bm_walk_down
+        idle_up: bm_idle_up
+        walk_up: bm_walk_up
+        idle_right: bm_idle_right
+        walk_right: bm_walk_right
+
+    bomb:
+      entity_type: unit
+      scale: 0.85
+      show_route: false
+      initial_state: ticking
+      visuals:
+        ticking: bomb_ticking
+
+    enemy:
+      entity_type: unit
+      scale: 0.86
+      show_route: false
+      initial_state: float
+      visuals:
+        float: enemy_float
+
+    flame:
+      entity_type: unit
+      scale: 0.95
+      show_route: false
+      initial_state: burn
+      visuals:
+        burn: flame_burn
+
+    blast_fx:
+      entity_type: effect
+      scale: 1.25
+      initial_state: boom
+      auto_remove: true
+      visuals:
+        boom: explosion
+
+  layers:
+    shared:
+      default: 0
+    board: { z_index: 0 }
+    icons: { z_index: 1 }

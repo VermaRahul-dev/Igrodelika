@@ -1,0 +1,15 @@
+tileset:
+  id: bomberman_light
+  background_color: [0.82, 0.88, 0.84, 1.0]
+
+  layers:
+    board:
+      0: bm_grass
+      1: bm_stone
+      2: bm_brick
+    icons:
+      0: {}
+      1: bm_door_open
+      2: bm_door_closed
+      3: bm_bonus_bomb
+      4: bm_bonus_fire
