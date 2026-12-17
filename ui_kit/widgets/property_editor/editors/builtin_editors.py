@@ -1,5 +1,5 @@
 from __future__ import annotations
-
+from typing import Any
 from kivy.metrics import dp
 from kivy.uix.boxlayout import BoxLayout
 
@@ -225,3 +225,200 @@ def build_text_or_number_editor(ctx: EditorContext) -> EditorBuildResult:
         guard['syncing'] = False
 
     return inp, _setter
+
+
+@register_editor('font', 'font_family')
+def build_font_editor(ctx: EditorContext) -> EditorBuildResult:
+    from ....dialogs.styled_font_dialog import StyledFontDialog
+
+    cur_font = '' if ctx.value is None else str(ctx.value)
+
+    box = BoxLayout(
+        orientation='horizontal',
+        spacing=dp(6),
+        size_hint=(1, None),
+        height=dp(32),
+        pos_hint={'center_y': 0.5},
+    )
+
+    btn = StyledButton(
+        text=cur_font or 'Default',
+        icon='format-font',
+        style='tonal-button',
+        font_size='12sp',
+        auto_translate=False,
+        theme=ctx.theme,
+        size_hint=(1, 1),
+    )
+
+    def _apply_font(font_name: str, _payload: dict) -> None:
+        btn.text = font_name or 'Default'
+        ctx.on_change(font_name)
+
+    def _open_picker(*_a) -> None:
+        StyledFontDialog.pick_font(
+            theme=ctx.theme,
+            on_font_loaded=_apply_font,
+        )
+
+    btn.bind(on_release=_open_picker)
+    box.add_widget(btn)
+
+    def _setter(v) -> None:
+        btn.text = str(v) if v else 'Default'
+
+    return box, _setter
+
+
+@register_editor('file', 'path', 'asset')
+def build_file_editor(ctx: EditorContext) -> EditorBuildResult:
+    from pathlib import Path
+    from ....dialogs.styled_file_dialog import StyledFileDialog
+
+    cur_val = '' if ctx.value is None else str(ctx.value)
+
+    box = BoxLayout(
+        orientation='horizontal',
+        spacing=dp(6),
+        size_hint=(1, None),
+        height=dp(32),
+        pos_hint={'center_y': 0.5},
+    )
+
+    btn = StyledButton(
+        text=Path(cur_val).name if cur_val else 'Выбрать файл...',
+        icon='file-outline',
+        style='tonal-button',
+        font_size='12sp',
+        auto_translate=False,
+        theme=ctx.theme,
+        size_hint=(1, 1),
+    )
+
+    def _apply_path(selected: Any) -> None:
+        path_str = selected[0] if isinstance(selected, (list, tuple)) and selected else str(selected or '')
+        if path_str:
+            btn.text = Path(path_str).name
+            ctx.on_change(path_str)
+
+    def _open_picker(*_a) -> None:
+        filters = getattr(ctx, 'options', None) or None
+        dlg = StyledFileDialog(
+            mode='open_file',
+            multiple=False,
+            filters=list(filters) if filters else None,
+            theme=ctx.theme,
+            on_select=_apply_path,
+        )
+        dlg.open()
+
+    btn.bind(on_release=_open_picker)
+    box.add_widget(btn)
+
+    def _setter(v) -> None:
+        s = str(v) if v else ''
+        btn.text = Path(s).name if s else 'Выбрать файл...'
+
+    return box, _setter
+
+
+@register_editor('dir', 'directory', 'folder')
+def build_dir_editor(ctx: EditorContext) -> EditorBuildResult:
+    from pathlib import Path
+    from ....dialogs.styled_file_dialog import StyledDirDialog
+
+    cur_val = '' if ctx.value is None else str(ctx.value)
+
+    box = BoxLayout(
+        orientation='horizontal',
+        spacing=dp(6),
+        size_hint=(1, None),
+        height=dp(32),
+        pos_hint={'center_y': 0.5},
+    )
+
+    btn = StyledButton(
+        text=Path(cur_val).name if cur_val else 'Выбрать папку...',
+        icon='folder-outline',
+        style='tonal-button',
+        font_size='12sp',
+        auto_translate=False,
+        theme=ctx.theme,
+        size_hint=(1, 1),
+    )
+
+    def _apply_dir(selected: Any) -> None:
+        dir_str = selected[0] if isinstance(selected, (list, tuple)) and selected else str(selected or '')
+        if dir_str:
+            btn.text = Path(dir_str).name or dir_str
+            ctx.on_change(dir_str)
+
+    def _open_picker(*_a) -> None:
+        dlg = StyledDirDialog(
+            theme=ctx.theme,
+            on_select=_apply_dir,
+        )
+        dlg.open()
+
+    btn.bind(on_release=_open_picker)
+    box.add_widget(btn)
+
+    def _setter(v) -> None:
+        s = str(v) if v else ''
+        btn.text = Path(s).name if s else 'Выбрать папку...'
+
+    return box, _setter
+
+
+@register_editor('vec2', 'vec3', 'point', 'offset')
+def build_vector_editor(ctx: EditorContext) -> EditorBuildResult:
+    guard = {'syncing': False}
+    dims = 3 if ctx.kind == 'vec3' else 2
+    vals = list(ctx.value) if isinstance(ctx.value, (list, tuple)) else [0.0] * dims
+    while len(vals) < dims:
+        vals.append(0.0)
+
+    box = BoxLayout(
+        orientation='horizontal',
+        spacing=dp(4),
+        size_hint=(1, None),
+        height=dp(32),
+        pos_hint={'center_y': 0.5},
+    )
+
+    inputs: list[StyledTextInput] = []
+    for idx in range(dims):
+        inp = StyledTextInput(
+            text=str(vals[idx]),
+            input_filter='float',
+            auto_translate=False,
+            multiline=False,
+            theme=ctx.theme,
+            size_hint=(1, 1),
+        )
+
+        def _make_cb(i: int):
+            def _on_txt(_inst, txt: str) -> None:
+                if guard['syncing']:
+                    return
+                try:
+                    vals[i] = float(txt) if txt.strip() not in ('', '-', '.') else 0.0
+                    ctx.on_change(tuple(vals))
+                except ValueError:
+                    pass
+            return _on_txt
+
+        inp.bind(text=_make_cb(idx))
+        inputs.append(inp)
+        box.add_widget(inp)
+
+    def _setter(v) -> None:
+        guard['syncing'] = True
+        seq = list(v) if isinstance(v, (list, tuple)) else [0.0] * dims
+        for i, inp in enumerate(inputs):
+            val = seq[i] if i < len(seq) else 0.0
+            vals[i] = float(val)
+            inp.text = str(val)
+        guard['syncing'] = False
+
+    return box, _setter
