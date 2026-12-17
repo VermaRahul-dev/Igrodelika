@@ -255,7 +255,7 @@ class World(WorldCollisionMixin, ABC):
 
     def add_entity(self, entity: Any) -> Any:
         """Register ``entity`` in the world registry and emit ``EntitySpawnedEvent``."""
-        from game_kit.protocols import EntitySpawnedEvent
+        from game_kit.world.protocols import EntitySpawnedEvent
 
         self.entities.add(entity)
         self.emit_event(EntitySpawnedEvent(entity_id=entity.entity_id))
@@ -263,7 +263,7 @@ class World(WorldCollisionMixin, ABC):
 
     def remove_entity(self, entity_id: str) -> None:
         """Remove ``entity_id`` from selection (if active) and entity registry."""
-        from game_kit.protocols import EntityDespawnedEvent
+        from game_kit.world.protocols import EntityDespawnedEvent
 
         if self.selection is not None:
             self.selection.remove(entity_id)

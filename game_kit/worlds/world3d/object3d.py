@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from graphic_kit.m3d.animation3d import ModelAnimator
-from game_kit.game_object import DIRTY_TRANSFORM, GameObject
+from game_kit.go.game_object import DIRTY_TRANSFORM, GameObject
 from math_kit import Collider3D
 
 

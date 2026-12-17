@@ -5,7 +5,7 @@ from typing import Any
 
 import numpy as np
 
-from game_kit.protocols import WorldEvent
+from game_kit.world.protocols import WorldEvent
 from game_kit.world import WorldCommand
 from game_kit.worlds.tile.tile_object import TileGameObject
 from game_kit.worlds.tile.tile_world import TileWorld

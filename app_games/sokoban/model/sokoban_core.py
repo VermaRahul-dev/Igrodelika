@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from game_kit.worlds.tile.tile_map import TileMap
+from game_kit.worlds.tile.map.tile_map import TileMap
 
 TILE_FLOOR = 0
 TILE_WALL = 1

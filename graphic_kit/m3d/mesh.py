@@ -55,6 +55,19 @@ class VertexFormat(Enum):
         self.kivy_fmt = kivy_fmt
         self.has_skin = has_skin
 
+    @property
+    def has_uv(self) -> bool:
+        return any(name == b'vTexCoords0' for name, _, _ in self.kivy_fmt)
+
+    def uv_stride_and_offset(self) -> tuple[int, int]:
+        """Return ``(stride, v_float_offset)`` for ``vTexCoords0``."""
+        offset = 0
+        for name, count, _ in self.kivy_fmt:
+            if name == b'vTexCoords0':
+                return (self.stride, offset + 1)
+            offset += count
+        raise ValueError(f'VertexFormat {self.name} has no UV channel')
+
 
 @dataclass(slots=True)
 class Mesh:

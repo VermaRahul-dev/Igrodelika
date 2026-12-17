@@ -14,7 +14,7 @@ from kivy.properties import (
     OptionProperty,
     StringProperty,
 )
-from ui_kit.game.tilemap.visual_compiler import (
+from graphic_kit.renderers.visual_compiler import (
     CanvasLayerPlayer,
     compile_frame_list,
     compile_visual_entry,

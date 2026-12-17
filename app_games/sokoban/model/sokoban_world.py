@@ -4,8 +4,8 @@ from collections import deque
 from dataclasses import dataclass
 from typing import Any
 
-from game_kit.protocols import WorldEvent
-from game_kit.world import WorldCommand
+from game_kit import WorldEvent
+from game_kit import WorldCommand
 from game_kit.worlds.tile.tile_object import TileGameObject
 from game_kit.worlds.tile.tile_world import TileWorld
 from app_games.sokoban.model.sokoban_core import (

@@ -5,7 +5,7 @@ from typing import Any
 
 import numpy as np
 
-from game_kit.game_object import DIRTY_POS, GameObject
+from game_kit.go.game_object import DIRTY_POS, GameObject
 from math_kit import Collider2D
 
 # entity_type -> default blocks_cell
@@ -461,7 +461,7 @@ class TileGameObject(GameObject):
 
         nav_keys = ("navigable", "use_terrain_cost", "path_algo", "auto_replan", "pass_through_allies")
         if cfg.get("navigable", False) or any(k in cfg for k in nav_keys[1:]):
-            from game_kit.components.grid_navigator import GridNavigator
+            from game_kit.go.components.grid_navigator import GridNavigator
             obj.add_component(
                 GridNavigator(
                     speed=obj.speed,

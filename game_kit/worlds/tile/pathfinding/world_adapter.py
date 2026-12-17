@@ -10,7 +10,7 @@ from game_kit.worlds.tile.pathfinding.path_finder import (
 )
 
 if TYPE_CHECKING:
-    from game_kit.registry import EntityRegistry
+    from game_kit.world.registry import EntityRegistry
 
 
 class WorldGridView:

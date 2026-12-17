@@ -6,10 +6,10 @@ import math
 import numpy as np
 from math_kit import Collider2D, collide_circle_aabb, collide_polygons_sat
 
-from game_kit.protocols import WorldEvent
+from game_kit.world.protocols import WorldEvent
 from game_kit.world import World
-from game_kit.worlds.tile.tile_map import TileMap
-from game_kit.worlds.tile.tile_navigation_mixin import TileNavigationMixin
+from game_kit.worlds.tile.map.tile_map import TileMap
+from game_kit.worlds.tile.map.tile_navigation_mixin import TileNavigationMixin
 from game_kit.worlds.tile.tile_object import TileGameObject
 from game_kit.worlds.tile.tile_selection_mixin import TileSelectionMixin
 

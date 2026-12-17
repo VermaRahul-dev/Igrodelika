@@ -6,14 +6,14 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from game_kit.hazards import (
+from game_kit.world.hazards import (
     HAZARD_FIRE,
     HAZARD_NONE,
     HAZARD_POISON,
     HazardDamageEvent,
     HazardSystem,
 )
-from game_kit.worlds.tile.tile_map import TileMap
+from game_kit.worlds.tile.map.tile_map import TileMap
 from game_kit.worlds.tile.tile_object import TileGameObject
 from game_kit.worlds.tile.tile_world import TileWorld
 

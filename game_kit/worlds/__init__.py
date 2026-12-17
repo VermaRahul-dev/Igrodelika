@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from .tile.tile_map import  TileMap
+from .tile.map.tile_map import  TileMap
 #MapLayerSpec has_line_of_sight
 from .tile.tile_object import TileGameObject
 from .tile.tile_world import TileWorld

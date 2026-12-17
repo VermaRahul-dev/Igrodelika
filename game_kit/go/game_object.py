@@ -114,6 +114,7 @@ class GameObject:
         "collider",
         "_state",
         "visuals",
+        "slots",
         "sounds",
         "overlay_layers",
         "_current_visual",
@@ -167,6 +168,7 @@ class GameObject:
         self.entity_id: str = (
             f"obj_{next(_ENTITY_ID_COUNTER)}" if entity_id is None else str(entity_id)
         )
+        self.slots: dict[str, Any] | None = None
         self.kind: str = kind
         self.entity_type: str = entity_type
         self.team: str | None = team
@@ -665,7 +667,7 @@ class GameObject:
 
         facing_mode = cfg.get("facing_mode")
         if facing_mode and str(facing_mode).strip().lower() != "none":
-            from game_kit.components.facing import FacingController
+            from game_kit.go.components.facing import FacingController
             offset = cfg.get("facing_offset", cfg.get("angle_offset", 0.0))
             obj.add_component(
                 FacingController(
@@ -673,5 +675,10 @@ class GameObject:
                     angle_offset=float(offset),
                 )
             )
+
+        raw_slots = cfg.get("slots")
+        if isinstance(raw_slots, dict) and raw_slots:
+            from game_kit.go.components.visual_slots import VisualSlots
+            obj.add_component(VisualSlots(raw_slots))
 
         return obj

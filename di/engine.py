@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Callable
 
 if TYPE_CHECKING:
     from font_kit.font_backend import FontBackend
@@ -9,6 +9,8 @@ if TYPE_CHECKING:
     from graphic_kit.textures.texture_backend import TextureBackend
     from input_kit.input_backend import InputBackend
     from sound_kit.sound_backend import SoundBackend
+    from graphic_kit.graphic2d import Graphic2D
+    from graphic_kit.graphic3d import Graphic3D
 
 
 class Engine:
@@ -18,3 +20,5 @@ class Engine:
     glyphs: GlyphBackend
     fonts: FontBackend
     loop: GameLoop
+    create_graphic2d: Callable[..., Graphic2D]
+    create_graphic3d: Callable[..., Graphic3D]

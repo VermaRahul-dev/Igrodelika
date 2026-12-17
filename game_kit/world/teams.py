@@ -6,7 +6,7 @@ from enum import Enum
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from game_kit.protocols import WorldEvent
+    from game_kit.world.protocols import WorldEvent
     from game_kit.world import World, WorldCommand
 
 

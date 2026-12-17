@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from game_kit.worlds.tile.tile_map import TileMap
+from game_kit.worlds.tile.map.tile_map import TileMap
 from game_kit.worlds.tile.tile_object import (
     DIRTY_ANIM,
     DIRTY_POS,

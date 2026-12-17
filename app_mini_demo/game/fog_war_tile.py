@@ -17,7 +17,7 @@ from game_kit.worlds.tile.pathfinding.algorithms import (
     GreedyPathfinder,
 )
 from game_kit.worlds.tile.pathfinding.world_adapter import WorldPathfinder
-from game_kit.worlds.tile.tile_map import TileMap
+from game_kit.worlds.tile.map.tile_map import TileMap
 from game_kit.worlds.tile.tile_object import TileGameObject
 from game_kit.worlds.tile.tile_world import TileWorld
 from ui_kit import StyledBoxLayout, StyledLabel, StyledSlider, Theme, UI

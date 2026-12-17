@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from game_kit.protocols import WorldEvent
+from game_kit.world.protocols import WorldEvent
 from math_kit import Collider2D, Collider3D
 
 

@@ -5,7 +5,7 @@ from typing import Any, Iterable
 
 import numpy as np
 
-from game_kit.protocols import WorldEvent
+from game_kit.world.protocols import WorldEvent
 
 
 # Standard hazard type IDs matching uint8 values in map data layers

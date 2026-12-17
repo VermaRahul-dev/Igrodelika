@@ -5,9 +5,9 @@ import math
 import random
 from typing import Any
 
-from game_kit.protocols import WorldEvent
+from game_kit.world.protocols import WorldEvent
 from game_kit.world import WorldCommand
-from game_kit.worlds.tile.tile_collision import TileCollisionSystem
+from game_kit.worlds.tile.map.tile_collision import TileCollisionSystem
 from game_kit.worlds.tile.tile_object import TileGameObject
 from game_kit.worlds.tile.tile_world import TileWorld
 

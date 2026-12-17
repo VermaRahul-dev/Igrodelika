@@ -6,11 +6,11 @@ from typing import Any
 
 import numpy as np
 
-from .layer.layer_rule import LayerRule
-from .layer.map_layers import TileMapLayersMixin
+from ..layer.layer_rule import LayerRule
+from ..layer.map_layers import TileMapLayersMixin
 from .map_fog import TileMapFogMixin
 from .map_navigation import TileMapNavigationMixin
-from .layer.visual_layer import VisualLayer
+from ..layer.visual_layer import VisualLayer
 
 
 class TileMap(TileMapLayersMixin, TileMapNavigationMixin, TileMapFogMixin):
