@@ -14,7 +14,9 @@ class RigidBody:
         'gravity',
         'drag',
         'angular_drag',
+        'restitution',
         'max_speed',
+        
         'speed_x',
         'speed_y',
         'speed_z',
@@ -36,7 +38,9 @@ class RigidBody:
         drag: float = 0.0,
         angular_drag: float = 0.0,
         max_speed: float | None = None,
+        restitution: float = 0.0,
     ) -> None:
+        self.restitution = restitution
         self.mass: float = max(1e-5, float(mass))
         self.gravity: float = float(gravity)
         self.drag: float = max(0.0, float(drag))
@@ -239,23 +243,30 @@ class RigidBody:
         self._force_y = 0.0
         return moved or rotated
 
-    def reflect_velocity(self, nx: float, ny: float, elasticity: float = 1.0) -> None:
+    def reflect_velocity(
+        self,
+        nx: float,
+        ny: float,
+        restitution: float | None = None,
+    ) -> None:
         """Reflect 2D velocity vector across unit normal (nx, ny) if moving toward surface."""
+        e = self.restitution if restitution is None else float(restitution)
         if self.speed_x * nx + self.speed_y * ny < 0.0:
             rx, ry = reflect_vector(self.speed_x, self.speed_y, nx, ny)
-            self.speed_x = rx * elasticity
-            self.speed_y = ry * elasticity
+            self.speed_x = rx * e
+            self.speed_y = ry * e
 
     def reflect_velocity_3d(
         self,
         nx: float,
         ny: float,
         nz: float,
-        elasticity: float = 1.0,
+        restitution: float | None = None,
     ) -> None:
         """Reflect 3D velocity vector across unit normal (nx, ny, nz) if moving toward surface."""
+        e = self.restitution if restitution is None else float(restitution)
         if self.speed_x * nx + self.speed_y * ny + self.speed_z * nz < 0.0:
             rx, ry, rz = reflect_vector3d(self.speed_x, self.speed_y, self.speed_z, nx, ny, nz)
-            self.speed_x = rx * elasticity
-            self.speed_y = ry * elasticity
-            self.speed_z = rz * elasticity
+            self.speed_x = rx * e
+            self.speed_y = ry * e
+            self.speed_z = rz * e

@@ -98,7 +98,7 @@ class GameObject3D(GameObject):
             self.model_offset = (-cx, -min_y, -cz)
 
     def _build_collider_from_model(self) -> None:
-        """Derive a default AABB Collider3D from `render_model.bounding` if available."""
+        """Derive a default Collider3D from `render_model.bounding` if available."""
         m = self.render_model
         if getattr(m, "bounding_type", None) == "aabb3d" and getattr(m, "bounding", None) is not None:
             min_x, min_y, min_z, max_x, max_y, max_z = m.bounding
@@ -108,6 +108,14 @@ class GameObject3D(GameObject):
             ox = 0.5 * float(min_x + max_x) + self.model_offset[0]
             oy = 0.5 * float(min_y + max_y) + self.model_offset[1]
             oz = 0.5 * float(min_z + max_z) + self.model_offset[2]
+
+            # Для анимированных персонажей T-поза сильно раздувает ширину по рукам:
+            # ограничиваем горизонтальный размер толщиной корпуса (sz)
+            if self.animator is not None or self.entity_type == "unit":
+                body_w = min(sx, sz * 1.15)
+                sx = body_w
+                sz = body_w
+
             self.collider = Collider3D.aabb(size=(sx, sy, sz), offset=(ox, oy, oz))
 
     # --- 3D Transform convenience properties ---
@@ -201,6 +209,30 @@ class GameObject3D(GameObject):
         cfg["is_3d"] = True
 
         base = GameObject.from_spec(cfg)
+        
+        col_cfg = cfg.get("collider")
+        if isinstance(col_cfg, dict):
+            shape = str(col_cfg.get("shape", "aabb")).strip().lower()
+            raw_off = col_cfg.get("offset", (0.0, 0.0, 0.0))
+            off3 = (
+                float(raw_off[0]),
+                float(raw_off[1]),
+                float(raw_off[2]) if len(raw_off) >= 3 else 0.0,
+            )
+            is_trig = bool(col_cfg.get("is_trigger", False))
+            if shape == "sphere":
+                base.collider = Collider3D.sphere(
+                    float(col_cfg.get("radius", 0.35)),
+                    offset=off3,
+                    is_trigger=is_trig,
+                )
+            elif shape in ("aabb", "box"):
+                sz = col_cfg.get("size", (0.5, 1.7, 0.5))
+                base.collider = Collider3D.aabb(
+                    size=(float(sz[0]), float(sz[1]), float(sz[2])),
+                    offset=off3,
+                    is_trigger=is_trig,
+                )
 
         model_obj = cfg.get("model")
         if isinstance(model_obj, str) and model_obj.strip():
@@ -265,7 +297,14 @@ class GameObject3D(GameObject):
             lifetime=base.lifetime,
             auto_remove=base.auto_remove,
         )
-        obj.transform.set_rotation(base.transform.rx, base.transform.ry, base.transform.rz)
+        
+        rx = float(cfg.get("rx", 0.0))
+        ry = float(cfg.get("ry", cfg.get("angle", 0.0)))
+        rz = float(cfg.get("rz", 0.0))
+        obj.transform.set_rotation(rx, ry, rz)
+
+        #obj.transform.set_rotation(base.transform.rx, base.transform.ry, base.transform.rz)
+        
         if fit_h is None:
             obj.transform.set_scale(base.transform.sx, base.transform.sy, base.transform.sz)
 

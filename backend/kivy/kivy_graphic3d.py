@@ -151,6 +151,12 @@ class KivyGraphic3D(Graphic3D):
             self._root_ctx['projection_mat'] = self._proj_mat
 
     def clear(self) -> None:
+        # Удаляем все sub-contexts, которые были добавлены в root_ctx
+        for ctx in self._pass_contexts:
+            try:
+                self._root_ctx.remove(ctx)
+            except Exception:
+                pass
         self._root_ctx.clear()
         self._camera_sync_refs.clear()
         self._pass_contexts.clear()
@@ -227,6 +233,12 @@ class KivyGraphic3D(Graphic3D):
         if matrices is None or max_bones <= 0:
             return
         count = int(max_bones)
+        # Проверка размера
+        try:
+            n = matrices.shape[0] if hasattr(matrices, 'shape') else len(matrices) // 16
+            count = min(count, int(n))
+        except Exception:
+            return
 
         def _upload_bones(*_args: Any) -> None:
             glEnable(GL_DEPTH_TEST)
@@ -294,7 +306,7 @@ class KivyGraphic3D(Graphic3D):
     @staticmethod
     def _begin_3d(*_args: Any) -> None:
         glEnable(GL_DEPTH_TEST)
-        glEnable(GL_CULL_FACE)
+        #glEnable(GL_CULL_FACE)
         glClear(GL_DEPTH_BUFFER_BIT)
 
     @staticmethod

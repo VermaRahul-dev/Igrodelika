@@ -1,0 +1,53 @@
+textures:
+  brick: { source: brick, wrap: repeat }
+  wood: { source: wood, wrap: repeat }
+  metal: { source: metal, wrap: repeat }
+
+world:
+  type: 3d
+  ground_y: 0.0
+  camera:
+    position: [ 0.0, 1.6, 4.0 ]
+    yaw: 0.0
+    pitch: 0.0
+
+  colliders: [
+    { min: [ -4.5, 0.0, -6.5 ], max: [ 4.5, 3.0, -6.0 ] },
+    { min: [ -4.5, 0.0, 6.0 ], max: [ 4.5, 3.0, 6.5 ] },
+    { min: [ -4.5, 0.0, -6.0 ], max: [ -4.0, 3.0, 6.0 ] },
+    { min: [ 4.0, 0.0, -6.0 ], max: [ 4.5, 3.0, 6.0 ] },
+    { min: [ -4.0, 0.0, -0.12 ], max: [ -1.2, 3.0, 0.12 ] },
+    { min: [ 1.2, 0.0, -0.12 ], max: [ 4.0, 3.0, 0.12 ] }
+  ]
+
+  object_types:
+    chair:
+      entity_type: decoration
+      model: chairDesk
+      fit_height: 1.2
+      rigid_body:
+        mass: 25.0
+        drag: 16.0
+      props:
+        pushable: true
+
+    character:
+      entity_type: unit
+      model: mych
+      fit_height: 1.7
+      gpu_skinning: true
+      initial_state: idle
+      visuals:
+        idle: { clip: idle, loop: true }
+        walk: { clip: walk, loop: true }
+        run: { clip: run, loop: true }
+        sit: { clip: sit, loop: false }
+      rigid_body:
+        mass: 80.0
+        drag: 14.0
+
+  spawn: [
+    { id: chair_1, type: chair, position: [ -1.2, 0.0, -3.0 ] },
+    { id: hero, type: character, position: [ 0.8, 0.0, -3.0 ] },
+    { id: player, type: character, position: [ 0.0, 0.0, 3.5 ], angle: 180.0 }
+  ]
