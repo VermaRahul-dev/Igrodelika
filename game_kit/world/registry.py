@@ -153,3 +153,7 @@ class EntityRegistry:
         self._by_id.clear()
         self._cell_index.clear()
         self._tracked_cells.clear()
+
+__all__ = [
+    "EntityRegistry",
+]

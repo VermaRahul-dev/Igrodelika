@@ -19,6 +19,7 @@ SHADER_LIT3D = 'lit3d'
 SHADER_SKINNED3D = 'skinned3d'
 MANIFEST_NAME = 'scene_3d'
 VIEW_MODES = ('first_person', 'third_person', 'orbit')
+CLIP_HOTKEYS = ('1', '2', '3', '4', '5', '6', '7', '8', '9', '0')
 
 
 class Room3DWidget(Widget):
@@ -60,8 +61,10 @@ class Room3DWidget(Widget):
 
     def _build_scene(self, manifest_name: str = MANIFEST_NAME) -> None:
         world_spec = self.assets.load_world_bundle(manifest_name)
+        #print(f"{world_spec}")
         self.world.build(world_spec)
-
+        if self.world.gravity == 0.0:
+            self.world.gravity = -18.0
         self.npc = self.world.entities.get('hero')
         self.player = self.world.entities.get('player')
 
@@ -86,113 +89,153 @@ class Room3DWidget(Widget):
         return True
 
     def _update_player_animation(self, moving: bool) -> None:
-        if self.player is None:
-            return
+     if self.player is None:
+         return
 
-        if self.is_crouching:
-            desired = 'crouch'
-        elif moving:
-            desired = 'run' if self.is_running else 'walk'
-        else:
-            desired = 'idle'
+     anim = self.player.animator
+     if anim is not None and anim.current_clip == 'jump' and not anim.finished:
+         return
 
-        if self.player.state != desired:
-            self.player.state = desired
+     if self.is_crouching:
+         desired = 'crouch'
+     elif moving:
+         desired = 'run' if self.is_running else 'walk'
+     else:
+         desired = 'idle'
+
+     if self.player.state != desired:
+         self.player.state = desired
 
     def _process_input(self, dt: float, inp: InputState) -> None:
         cam = self.world.active_camera
+        if cam is None:
+            return
 
-        # 1. Вращение активной камеры мышью / тачем
-        active_ptr = None
-        if self._active_pointer_id is not None:
-            p = inp.pointers.get(self._active_pointer_id)
-            if p is not None and p.active and not p.just_released:
-                active_ptr = p
-            else:
-                self._active_pointer_id = None
-                self._last_pointer_pos = None
+        # Вращение камеры через InputState.pointers при удержании левой кнопки мыши (button == 0)
+        active_ptr = next((p for p in inp.pointers.values() if p.active and p.button == 0), None)
+        if active_ptr is not None:
+            if not active_ptr.just_pressed and getattr(self, '_last_ptr_pos', None) is not None:
+                lx, ly = self._last_ptr_pos
+                dx = active_ptr.x - lx
+                dy = active_ptr.y - ly
+                if dx != 0.0 or dy != 0.0:
+                    cam.rotate(dx * 0.25, dy * 0.25)
+            self._last_ptr_pos = (active_ptr.x, active_ptr.y)
+        else:
+            self._last_ptr_pos = None
 
-        if active_ptr is None:
-            for pid, p in inp.pointers.items():
-                if p.active and not p.just_released:
-                    self._active_pointer_id = pid
-                    self._last_pointer_pos = (p.x, p.y)
-                    active_ptr = p
-                    break
-
-        if active_ptr is not None and self._last_pointer_pos is not None:
-            dx = active_ptr.x - self._last_pointer_pos[0]
-            dy = active_ptr.y - self._last_pointer_pos[1]
-            cam.rotate(dx * 0.25, dy * 0.25)
-            self._last_pointer_pos = (active_ptr.x, active_ptr.y)
-
-        # 2. V — цикл режимов камеры (first_person -> third_person -> orbit)
+        # Переключение режимов камеры (first_person -> third_person -> orbit)
         if inp.is_key_just_pressed('v') and cam.target is not None:
             cur_idx = VIEW_MODES.index(cam.mode) if cam.mode in VIEW_MODES else 0
             next_mode = VIEW_MODES[(cur_idx + 1) % len(VIEW_MODES)]
             cam.set_mode(next_mode)
             print(f'[3D Demo] Режим камеры: {next_mode}')
 
-        # 3. Tab — переключение обзора между player, hero и свободной god_camera
+        # Переключение цели камеры по Tab (игрок -> NPC -> свободная камера)
         if inp.is_key_just_pressed('tab'):
-            self._watch_idx = (self._watch_idx + 1) % len(self._watch_targets)
-            target_id = self._watch_targets[self._watch_idx]
-            self.world.watch(target_id)
-            print(f'[3D Demo] Активная камера: {target_id or "god_camera (free)"}')
+            targets = [self.player, self.npc, None]
+            cur_target = cam.target
+            next_idx = 0
+            for idx, t in enumerate(targets):
+                if t is cur_target:
+                    next_idx = (idx + 1) % len(targets)
+                    break
+            next_target = targets[next_idx]
+            new_cam = self.world.watch(next_target)
+            label = getattr(next_target, 'entity_id', None) or 'god_camera'
+            mode_lbl = new_cam.mode if new_cam is not None else 'free'
+            print(f'[3D Demo] Активная камера: {label} ({mode_lbl})')
 
-        # 4. 1..0 — переключение клипов NPC
-        if self.npc is not None and self.npc.clip_names:
+        # Открытие/закрытие ближайшей ручной двери по E
+        if inp.is_key_just_pressed('e') and self.player is not None:
+            door = self.world.toggle_nearest_door(self.player)
+            if door is not None:
+                state_str = 'открыта' if door.is_open else 'закрыта'
+                print(f'[3D Demo] Дверь "{door.entity_id}" : {state_str}')
+
+        # Тест смены клипов NPC по клавишам 1..0
+        if self.npc is not None and self.npc.animator is not None:
+            clips = self.npc.animator.clip_names
+            total_clips = len(clips)
             for idx, key_name in enumerate(('1', '2', '3', '4', '5', '6', '7', '8', '9', '0')):
-                if len(self.npc.clip_names) > idx and inp.is_key_just_pressed(key_name):
-                    self.npc.play_clip(self.npc.clip_names[idx])
+                if idx < total_clips and inp.is_key_just_pressed(key_name):
+                    self.npc.play_clip(clips[idx])
+                    print(f'[3D Demo] NPC клип "{clips[idx]}"')
 
         if self.player is None:
             return
 
-        # 5. Shift — бег/ходьба, Space — присесть/встать
-        if inp.is_key_just_pressed('shift'):
-            self.is_running = not self.is_running
-            print(f'[3D Demo] Режим передвижения: {"Бег" if self.is_running else "Ходьба"}')
-
+        # Приседание по Space
         if inp.is_key_just_pressed('space'):
             self.is_crouching = not self.is_crouching
-            print(f'[3D Demo] Стойка: {"Присев" if self.is_crouching else "Стоя"}')
+            if self.is_crouching:
+                self.is_running = False
 
-        # 6. Передвижение игрока относительно направления камеры
+        # Бег по Shift
+        shift_held = (
+            inp.is_key_down('shift')
+            or inp.is_key_down('lshift')
+            or inp.is_key_down('rshift')
+        )
+        self.is_running = bool(shift_held) and not self.is_crouching
+
+        # Направление движения по WASD относительно горизонтального взгляда камеры
         fx, fz = cam.forward_xz
         rx, rz = cam.right_xz
-
-        move_x = 0.0
-        move_z = 0.0
-        if inp.is_key_down('w') or inp.is_key_down('up'):
+        move_x, move_z = 0.0, 0.0
+        if inp.is_key_down('w'):
             move_x += fx
             move_z += fz
-        if inp.is_key_down('s') or inp.is_key_down('down'):
+        if inp.is_key_down('s'):
             move_x -= fx
             move_z -= fz
-        if inp.is_key_down('a') or inp.is_key_down('left'):
-            move_x -= rx
-            move_z -= rz
-        if inp.is_key_down('d') or inp.is_key_down('right'):
+        if inp.is_key_down('d'):
             move_x += rx
             move_z += rz
+        if inp.is_key_down('a'):
+            move_x -= rx
+            move_z -= rz
 
-        length = math.hypot(move_x, move_z)
-        moving = length > 1e-5
-        target_speed = 1.6 if self.is_crouching else (6.0 if self.is_running else 3.2)
+        moving = (move_x != 0.0 or move_z != 0.0)
+        if self.is_crouching:
+            target_speed = 1.6
+        elif self.is_running:
+            target_speed = 6.2
+        else:
+            target_speed = 3.2
 
         rb = self.player.rigid_body
-        if rb is not None:
+        in_air = rb is not None and abs(rb.speed_y) > 0.05
+
+        # На земле обновляем скорость движения, в воздухе сохраняется полная инерция!
+        if rb is not None and not in_air:
             if moving:
-                rb.set_velocity_along_axis(move_x, 0.0, move_z, target_speed, normalize=True)
+                rb.set_velocity_along_axis(move_x, 0.0, move_z, target_speed)
             else:
-                rb.speed_x = 0.0
-                rb.speed_z = 0.0
-        elif moving:
-            self.player.x += (move_x / length) * target_speed * dt
-            self.player.z += (move_z / length) * target_speed * dt
+                rb.set_velocity_along_axis(0.0, 0.0, 0.0, 0.0)
+
+        # Прыжок по F через родной rb.add_impulse (текущая скорость разбега сохраняется сама!)
+        if inp.is_key_just_pressed('f') and rb is not None and not in_air:
+            length = math.hypot(move_x, move_z) or 1.0
+            nx = (move_x / length) if moving else 0.0
+            nz = (move_z / length) if moving else 0.0
+
+            if moving and self.is_running:
+                rb.add_impulse(nx * rb.mass * 2.2, rb.mass * 7.2, nz * rb.mass * 2.2)
+                self.player.anim_speed = 1.25
+            elif moving:
+                rb.add_impulse(nx * rb.mass * 1.1, rb.mass * 7.8, nz * rb.mass * 1.1)
+                self.player.anim_speed = 1.10
+            else:
+                rb.add_impulse(0.0, rb.mass * 8.4, 0.0)
+                self.player.anim_speed = 1.0
+
+            self.player.play_clip('jump')
 
         self._update_player_animation(moving)
+
+
+
 
     def on_tick(self, dt: float, input_state: InputState) -> None:
         self._process_input(dt, input_state)

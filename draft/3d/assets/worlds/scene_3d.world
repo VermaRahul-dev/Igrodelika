@@ -2,28 +2,90 @@ textures:
   brick: { source: brick, wrap: repeat }
   wood: { source: wood, wrap: repeat }
   metal: { source: metal, wrap: repeat }
+  bark: { source: bark, wrap: repeat }
+  trees: { source: trees_sheet.png, frame_size: [ 128, 128 ] }
 
 world:
   type: 3d
   ground_y: 0.0
+  gravity: -18.0
   camera:
     target: player
-    mode: first_person
+    mode: third_person
 
   geometry: [
-    { type: floor, position: [ 0.0, 0.0, 3.0 ], size: [ 8.0, 6.0 ], texture: wood, uv_scale: 0.5 },
-    { type: floor, position: [ 0.0, 0.0, -3.0 ], size: [ 8.0, 6.0 ], texture: wood, uv_scale: 0.5 },
-    { type: ceiling, position: [ 0.0, 3.0, 3.0 ], size: [ 8.0, 6.0 ], texture: metal, uv_scale: 0.5 },
-    { type: ceiling, position: [ 0.0, 3.0, -3.0 ], size: [ 8.0, 6.0 ], texture: metal, uv_scale: 0.5 },
+    # --- УЛИЦА И ЛАНДШАФТ ---
+    { type: floor, position: [ 0.0, 0.0, 4.0 ], size: [ 36.0, 8.0 ], color: [ 0.26, 0.44, 0.24, 1.0 ], solid: false },
+    { type: floor, position: [ 0.0, 0.0, 14.5 ], size: [ 36.0, 3.0 ], color: [ 0.26, 0.44, 0.24, 1.0 ], solid: false },
+    { type: road, axis: zy, position: [ 0.0, 0.0, 10.5 ], width: 5.0, length: 36.0 },
 
-    { type: wall, position: [ 0.0, 1.5, 6.0 ], size: [ 8.0, 3.0 ], texture: brick, uv_scale: 0.5 },
-    { type: wall, position: [ 0.0, 1.5, -6.0 ], size: [ 8.0, 3.0 ], texture: brick, uv_scale: 0.5 },
-    { type: wall, axis: zy, position: [ -4.0, 1.5, 3.0 ], size: [ 6.0, 3.0 ], texture: brick, uv_scale: 0.5 },
-    { type: wall, axis: zy, position: [ 4.0, 1.5, 3.0 ], size: [ 6.0, 3.0 ], texture: brick, uv_scale: 0.5 },
-    { type: wall, axis: zy, position: [ -4.0, 1.5, -3.0 ], size: [ 6.0, 3.0 ], texture: brick, uv_scale: 0.5 },
-    { type: wall, axis: zy, position: [ 4.0, 1.5, -3.0 ], size: [ 6.0, 3.0 ], texture: brick, uv_scale: 0.5 },
+    # Фонтан с каменным бортиком и водой
+    { type: box, position: [ -9.5, 0.2, 4.5 ], size: [ 4.0, 0.4, 4.0 ], color: [ 0.62, 0.62, 0.65, 1.0 ] },
+    { type: water, position: [ -9.5, 0.42, 4.5 ], width: 3.4, depth: 3.4 },
+    { type: mountain, position: [ 0.0, 0.0, -24.0 ], width: 34.0, height: 11.0, depth: 18.0 },
 
-    { type: doorway, position: [ 0.0, 1.5, 0.0 ], size: [ 8.0, 3.0 ], door_width: 2.4, door_height: 2.2, texture: brick, uv_scale: 0.5 }
+    { type: atlas_tree, texture: trees:0, bark_texture: bark, bend: 0.32, bend_angle: 30.0, branches: 2, crown_crop_y: [ 0.28, 0.96 ], position: [ -8.0, 0.0, 1.2 ], height: 5.0, crown_radius: 1.8 },
+    { type: atlas_tree, texture: trees:5, bark_texture: bark, bend: 0.42, bend_angle: 140.0, branches: 3, crown_crop_y: [ 0.28, 0.96 ], position: [ 8.5, 0.0, 2.5 ], height: 5.4, crown_radius: 2.0 },
+    { type: atlas_tree, texture: trees:8, bark_texture: bark, bend: 0.20, bend_angle: 220.0, branches: 2, crown_crop_y: [ 0.28, 0.96 ], position: [ 10.5, 0.0, 4.0 ], height: 4.8, crown_radius: 1.7 },
+
+    # Пример дерева с отдельной текстурой коры (bark_texture: wood или trees:0):
+    # { type: atlas_tree, texture: trees:10, bark_texture: wood, crown_crop_y: [ 0.28, 0.99 ], position: [ -11.5, 0.0, -3.5 ], height: 5.2, crown_radius: 1.9 },
+
+    { type: bush, position: [ -7.2, 0.0, 6.8 ], radius: 0.75, height: 0.9 },
+    { type: bush, position: [ 7.4, 0.0, 6.8 ], radius: 0.85, height: 1.0 },
+    { type: rock, position: [ -12.5, 0.4, 6.5 ], radius: 0.85, seed: 11 },
+    { type: rock, position: [ 9.2, 0.3, 6.5 ], radius: 0.65, seed: 24 },
+    { type: grass, position: [ -6.5, 0.0, 4.2 ], width: 0.9, height: 0.45 },
+    { type: grass, position: [ 6.8, 0.0, 4.5 ], width: 0.9, height: 0.45 },
+
+    # --- 1-Й ЭТАЖ (Y: 0.0 .. 3.0, X: -6 .. 6, Z: -10 .. 0) ---
+    { type: floor, position: [ 0.0, 0.0, -5.0 ], size: [ 12.0, 10.0 ], texture: wood, uv_scale: 0.5 },
+    { type: wall, position: [ 0.0, 1.5, -10.0 ], size: [ 12.0, 3.0 ], texture: brick, uv_scale: 0.5 },
+    { type: wall, axis: zy, position: [ -6.0, 1.5, -5.0 ], size: [ 10.0, 3.0 ], texture: brick, uv_scale: 0.5 },
+    { type: wall, axis: zy, position: [ 6.0, 1.5, -5.0 ], size: [ 10.0, 3.0 ], texture: brick, uv_scale: 0.5 },
+
+    # Фасад 1-го этажа (Z = 0.0): слева ворота (slide_up), по центру вход ТЦ (double_slide), справа револьверная (revolving)
+    { type: doorway, position: [ -4.0, 1.5, 0.0 ], size: [ 4.0, 3.0 ], door_width: 2.2, door_height: 2.3, texture: brick, uv_scale: 0.5 },
+    { type: doorway, position: [ 0.0, 1.5, 0.0 ], size: [ 4.0, 3.0 ], door_width: 2.2, door_height: 2.3, texture: brick, uv_scale: 0.5 },
+    { type: doorway, position: [ 4.0, 1.5, 0.0 ], size: [ 4.0, 3.0 ], door_width: 2.2, door_height: 2.3, texture: brick, uv_scale: 0.5 },
+
+    # Внутренняя перегородка 1-го этажа с проёмом под распашную дверь (swing)
+    { type: doorway, position: [ -1.5, 1.5, -5.0 ], size: [ 9.0, 3.0 ], door_width: 1.3, door_height: 2.2, door_offset_x: 1.5, texture: brick, uv_scale: 0.5 },
+
+    # Лестница с 1-го на 2-й этаж (вдоль правой стены X = 4.6, подъём в -Z от Z=-2.0 до Z=-7.0)
+    { type: stairs, rot_y: 180.0, position: [ 4.6, 0.0, -4.5 ], size: [ 2.2, 3.0, 5.0 ], steps: 12, texture: wood, uv_scale: 0.5 },
+
+    # --- 2-Й ЭТАЖ (Y: 3.0 .. 6.0) ---
+    { type: floor, position: [ -1.35, 3.0, -5.0 ], size: [ 9.3, 10.0 ], thickness: 0.25, solid: true, texture: wood, uv_scale: 0.5 },
+    { type: floor, position: [ 4.65, 3.0, -1.0 ], size: [ 2.7, 2.0 ], thickness: 0.25, solid: true, texture: wood, uv_scale: 0.5 },
+    { type: floor, position: [ 4.65, 3.0, -8.5 ], size: [ 2.7, 3.0 ], thickness: 0.25, solid: true, texture: wood, uv_scale: 0.5 },
+
+    # Наружные стены 2-го этажа с окнами на улицу
+    { type: window_wall, position: [ -3.0, 4.5, 0.0 ], size: [ 6.0, 3.0 ], window_width: 2.4, window_height: 1.3, sill_height: 0.9, texture: brick, uv_scale: 0.5 },
+    { type: window_wall, position: [ 3.0, 4.5, 0.0 ], size: [ 6.0, 3.0 ], window_width: 2.4, window_height: 1.3, sill_height: 0.9, texture: brick, uv_scale: 0.5 },
+    { type: wall, position: [ 0.0, 4.5, -10.0 ], size: [ 12.0, 3.0 ], texture: brick, uv_scale: 0.5 },
+    { type: wall, axis: zy, position: [ -6.0, 4.5, -5.0 ], size: [ 10.0, 3.0 ], texture: brick, uv_scale: 0.5 },
+    { type: wall, axis: zy, position: [ 6.0, 4.5, -5.0 ], size: [ 10.0, 3.0 ], texture: brick, uv_scale: 0.5 },
+
+    # Внутренняя перегородка 2-го этажа с проёмом под раздвижную дверь вбок (slide_side)
+    { type: doorway, position: [ -1.5, 4.5, -5.0 ], size: [ 9.0, 3.0 ], door_width: 1.4, door_height: 2.2, door_offset_x: 1.0, texture: brick, uv_scale: 0.5 },
+
+    # Лестница со 2-го на 3-й этаж (слева X = -4.6, подъём в +Z от Z=-7.0 до Z=-2.0)
+    { type: stairs, rot_y: 0.0, position: [ -4.6, 3.0, -4.5 ], size: [ 2.2, 3.0, 5.0 ], steps: 12, texture: wood, uv_scale: 0.5 },
+
+    # --- 3-Й ЭТАЖ (Y: 6.0 .. 9.0) ---
+    { type: floor, position: [ 1.35, 6.0, -5.0 ], size: [ 9.3, 10.0 ], thickness: 0.25, solid: true, texture: wood, uv_scale: 0.5 },
+    { type: floor, position: [ -4.65, 6.0, -1.0 ], size: [ 2.7, 2.0 ], thickness: 0.25, solid: true, texture: wood, uv_scale: 0.5 },
+    { type: floor, position: [ -4.65, 6.0, -8.5 ], size: [ 2.7, 3.0 ], thickness: 0.25, solid: true, texture: wood, uv_scale: 0.5 },
+
+    # Наружные стены 3-го этажа + открытый арочный проём (opening) в центре фасада + крыша
+    { type: window_wall, position: [ -4.0, 7.5, 0.0 ], size: [ 4.0, 3.0 ], window_width: 1.8, window_height: 1.3, sill_height: 0.9, texture: brick, uv_scale: 0.5 },
+    { type: doorway, position: [ 0.0, 7.5, 0.0 ], size: [ 4.0, 3.0 ], door_width: 2.2, door_height: 2.3, texture: brick, uv_scale: 0.5 },
+    { type: window_wall, position: [ 4.0, 7.5, 0.0 ], size: [ 4.0, 3.0 ], window_width: 1.8, window_height: 1.3, sill_height: 0.9, texture: brick, uv_scale: 0.5 },
+    { type: wall, position: [ 0.0, 7.5, -10.0 ], size: [ 12.0, 3.0 ], texture: brick, uv_scale: 0.5 },
+    { type: wall, axis: zy, position: [ -6.0, 7.5, -5.0 ], size: [ 10.0, 3.0 ], texture: brick, uv_scale: 0.5 },
+    { type: wall, axis: zy, position: [ 6.0, 7.5, -5.0 ], size: [ 10.0, 3.0 ], texture: brick, uv_scale: 0.5 },
+    { type: ceiling, position: [ 0.0, 9.0, -5.0 ], size: [ 12.0, 10.0 ], texture: metal, uv_scale: 0.5 }
   ]
 
   object_types:
@@ -45,24 +107,30 @@ world:
       gpu_skinning: true
       collider: complex
       camera:
-        mode: first_person
+        mode: third_person
         distance: 2.6
         shoulder_offset: 0.35
-      # Все базовые анимации (idle, walk, run, attack, crouch, jump, kick, punch, shoot, death)
-      # уже загружены из манифеста модели mych.
-      # Секция visuals ниже нужна только для переименования состояний или создания алиасов с другим loop:
-      #visuals:
-      #   idle: { clip: idle, loop: true }
-      #   walk: { clip: walk, loop: true }
-      #   run: { clip: run, loop: true }
-      #   sneak: { clip: crouch, loop: false }
-      #   battle_punch: { clip: punch, loop: false }
       rigid_body:
         mass: 80.0
-        drag: 14.0
+        drag: 3.0
 
   spawn: [
-    { id: chair_1, type: chair, position: [ -1.2, 0.0, -3.0 ] },
-    { id: hero, type: character, position: [ 0.8, 0.0, -3.0 ] },
-    { id: player, type: character, position: [ 0.0, 0.0, 3.5 ], angle: 180.0 }
+    # --- ИНТЕРАКТИВНЫЕ ДВЕРИ ВСЕХ 5 ТИПОВ (+ 6-й тип: открытый проём на 3-м этаже) ---
+    # 1. Подъёмные гаражные ворота (slide_up) — нажать E
+    { id: door_garage, entity_type: door, door_type: slide_up, position: [ -4.0, 0.0, 0.0 ], width: 2.2, height: 2.3, color: [ 0.45, 0.48, 0.52, 1.0 ], auto_open: false },
+    # 2. Двустворчатые раздвижные двери ТЦ (double_slide) — открываются автоматически при подходе
+    { id: door_mall, entity_type: door, door_type: double_slide, position: [ 0.0, 0.0, 0.0 ], width: 2.2, height: 2.3, color: [ 0.55, 0.80, 0.90, 0.85 ], auto_open: true, trigger_radius: 2.6 },
+    # 3. Вращающаяся револьверная дверь ТЦ (revolving)
+    { id: door_revolving, entity_type: door, door_type: revolving, position: [ 4.0, 0.0, 0.0 ], width: 2.1, height: 2.3, speed: 1.2, color: [ 0.55, 0.80, 0.90, 0.80 ] },
+    # 4. Распашная межкомнатная дверь на 1-м этаже (swing) — нажать E
+    { id: door_swing, entity_type: door, door_type: swing, position: [ 0.0, 0.0, -5.0 ], width: 1.3, height: 2.2, texture: wood, auto_open: false },
+    # 5. Раздвижная вбок дверь на 2-м этаже (slide_side) — нажать E
+    { id: door_slide, entity_type: door, door_type: slide_side, position: [ -0.5, 3.0, -5.0 ], width: 1.4, height: 2.2, slide_dir: -1.0, texture: wood, auto_open: false },
+
+    # --- МЕБЕЛЬ И ПЕРСОНАЖИ ---
+    { id: chair_1, type: chair, position: [ -2.5, 0.0, -7.5 ] },
+    { id: chair_2, type: chair, position: [ -2.0, 3.0, -2.5 ], angle: 180.0 },
+    { id: chair_3, type: chair, position: [ 0.0, 6.0, -3.5 ] },
+    { id: hero, type: character, position: [ -1.8, 0.0, -7.5 ] },
+    { id: player, type: character, position: [ 0.0, 0.0, 6.5 ], angle: 180.0 }
   ]

@@ -285,3 +285,7 @@ class World(WorldCollisionMixin, ABC):
         if self.selection is not None:
             self.selection.clear()
         self.entities.clear()
+
+__all__ = [
+    "World",
+]

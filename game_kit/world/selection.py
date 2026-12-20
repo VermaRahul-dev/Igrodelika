@@ -102,3 +102,7 @@ class SelectionManager:
     def clear_groups(self) -> None:
         """Remove all saved control groups."""
         self._groups.clear()
+
+__all__ = [
+    "SelectionManager",
+]

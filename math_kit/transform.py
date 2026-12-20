@@ -31,34 +31,49 @@ class Transform:
         rotation: Sequence[float] | None = None,
         scale: Sequence[float] | None = None,
         on_dirty: Callable[[int], None] | None = None,
+        *,
+        x: float | None = None,
+        y: float | None = None,
+        z: float | None = None,
+        rx: float | None = None,
+        ry: float | None = None,
+        rz: float | None = None,
+        sx: float | None = None,
+        sy: float | None = None,
+        sz: float | None = None,
     ) -> None:
-        self._translation: list[float] = (
-            [
-                float(translation[0]),
-                float(translation[1]),
-                float(translation[2]) if len(translation) > 2 else 0.0,
-            ]
-            if translation is not None
-            else [0.0, 0.0, 0.0]
-        )
-        self._rotation: list[float] = (
-            [
-                float(rotation[0]) % 360.0,
-                float(rotation[1]) % 360.0,
-                float(rotation[2]) % 360.0 if len(rotation) > 2 else 0.0,
-            ]
-            if rotation is not None
-            else [0.0, 0.0, 0.0]
-        )
-        self._scale: list[float] = (
-            [
-                float(scale[0]),
-                float(scale[1]),
-                float(scale[2]) if len(scale) > 2 else 1.0,
-            ]
-            if scale is not None
-            else [1.0, 1.0, 1.0]
-        )
+        tx = float(translation[0]) if translation is not None else 0.0
+        ty = float(translation[1]) if translation is not None else 0.0
+        tz = float(translation[2]) if (translation is not None and len(translation) > 2) else 0.0
+        if x is not None:
+            tx = float(x)
+        if y is not None:
+            ty = float(y)
+        if z is not None:
+            tz = float(z)
+        self._translation: list[float] = [tx, ty, tz]
+
+        arx = float(rotation[0]) if rotation is not None else 0.0
+        ary = float(rotation[1]) if rotation is not None else 0.0
+        arz = float(rotation[2]) if (rotation is not None and len(rotation) > 2) else 0.0
+        if rx is not None:
+            arx = float(rx)
+        if ry is not None:
+            ary = float(ry)
+        if rz is not None:
+            arz = float(rz)
+        self._rotation: list[float] = [arx % 360.0, ary % 360.0, arz % 360.0]
+
+        asx = float(scale[0]) if scale is not None else 1.0
+        asy = float(scale[1]) if scale is not None else 1.0
+        asz = float(scale[2]) if (scale is not None and len(scale) > 2) else 1.0
+        if sx is not None:
+            asx = float(sx)
+        if sy is not None:
+            asy = float(sy)
+        if sz is not None:
+            asz = float(sz)
+        self._scale: list[float] = [asx, asy, asz]
 
         self._matrix = np.eye(4, dtype=np.float32, order='F')
         self._inv_matrix = np.eye(4, dtype=np.float32, order='F')
@@ -70,6 +85,7 @@ class Transform:
         self._cached_cos_z = math.cos(rad_z)
         self._cached_sin_z = math.sin(rad_z)
         self.on_dirty = on_dirty
+
 
     def _mark_dirty(self, mask: int) -> None:
         self._is_dirty = True

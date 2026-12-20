@@ -160,3 +160,10 @@ class TeamManager:
                     if cmds:
                         generated.extend(cmds)
         return generated
+
+__all__ = [
+    "Relation",
+    "TeamConfig",
+    "TeamController",
+    "TeamManager",
+]

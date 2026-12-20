@@ -10,7 +10,7 @@ from game_kit.worlds.world3d.camera3d import Camera3D
 from game_kit.worlds.world3d.object3d import GameObject3D
 from math_kit import Collider3D
 from math_kit.geometry3d import ray_intersects_aabb3d
-
+from math_kit.transform import Transform
 AABB3D = tuple[float, float, float, float, float, float]
 
 
@@ -186,12 +186,16 @@ class World3D(World):
             self.active_camera = self.god_camera
 
     def _create_entity_from_spec(self, spec: dict[str, Any], index: int) -> GameObject3D:
-        """Instantiate a `GameObject3D` from a manifest/prefab entry."""
+        """Instantiate a `GameObject3D` (or `Door3D`) from a manifest/prefab entry."""
         cfg = dict(spec)
 
         model_ref = cfg.get("model")
         if isinstance(model_ref, str) and model_ref.strip() in self.models:
             cfg["model"] = self.models[model_ref.strip()]
+
+        if cfg.get("entity_type") == "door" or "door_type" in cfg:
+            from game_kit.worlds.world3d.door3d import Door3D
+            return Door3D.from_spec(cfg)
 
         obj = GameObject3D.from_spec(cfg)
         if obj.team:
@@ -218,7 +222,7 @@ class World3D(World):
     # ------------------------------------------------------------------ #
 
     def _build_geometry(self, items: Any) -> None:
-        """Delegate procedural geometry specs to `ModelFactory` and register meshes + rotated static AABBs."""
+        """Build procedural static geometry models & colliders from a declarative `geometry` list."""
         self.static_models.clear()
         if not isinstance(items, list) or not items:
             return
@@ -232,37 +236,75 @@ class World3D(World):
             if not isinstance(entry, dict):
                 continue
 
+            tex_name = entry.get("texture")
+            tex = assets.load_texture(str(tex_name)) if tex_name else None
+
+            bark_name = entry.get("bark_texture") or entry.get("trunk_texture")
+            bark_tex = assets.load_texture(str(bark_name)) if bark_name else None
+
+            raw_col = entry.get("color")
+            if isinstance(raw_col, (list, tuple)) and len(raw_col) >= 3:
+                color = (
+                    float(raw_col[0]),
+                    float(raw_col[1]),
+                    float(raw_col[2]),
+                    float(raw_col[3]) if len(raw_col) >= 4 else 1.0,
+                )
+            else:
+                color = (1.0, 1.0, 1.0, 1.0)
+
+            model, local_boxes = ModelFactory.build_geometry(
+                entry,
+                texture=tex,
+                bark_texture=bark_tex,
+                color=color,
+            )
+            if model is None:
+                continue
+
             raw_pos = entry.get("position") or entry.get("pos") or (0.0, 0.0, 0.0)
-            px, py, pz = float(raw_pos[0]), float(raw_pos[1]), float(raw_pos[2])
+            px = float(raw_pos[0]) if len(raw_pos) >= 1 else 0.0
+            py = float(raw_pos[1]) if len(raw_pos) >= 2 else 0.0
+            pz = float(raw_pos[2]) if len(raw_pos) >= 3 else 0.0
+
             rot_y = float(entry.get("rot_y", entry.get("angle", 0.0)))
             if str(entry.get("axis", "")).lower() == "zy":
                 rot_y += 90.0
 
-            tex_name = entry.get("texture")
-            tex = assets.load_texture(str(tex_name)) if tex_name else None
-            raw_col = entry.get("color")
-            color = (
-                (float(raw_col[0]), float(raw_col[1]), float(raw_col[2]), float(raw_col[3]) if len(raw_col) >= 4 else 1.0)
-                if isinstance(raw_col, (list, tuple)) and len(raw_col) >= 3
-                else ((1.0, 1.0, 1.0, 1.0) if tex else (0.55, 0.55, 0.58, 1.0))
-            )
+            raw_scale = entry.get("scale")
+            if isinstance(raw_scale, (int, float)):
+                sx = sy = sz = float(raw_scale)
+            elif isinstance(raw_scale, (list, tuple)) and len(raw_scale) >= 3:
+                sx, sy, sz = float(raw_scale[0]), float(raw_scale[1]), float(raw_scale[2])
+            else:
+                sx = sy = sz = 1.0
 
-            model, local_boxes = ModelFactory.build_geometry(entry, texture=tex, color=color)
-            if model is not None:
-                self.static_models.append((model, (px, py, pz), 1.0, rot_y, (0.0, 0.0, 0.0)))
+            uniform_scale = (sx + sy + sz) / 3.0
+            self.static_models.append((model, (px, py, pz), uniform_scale, rot_y, (0.0, 0.0, 0.0)))
+            
+            solid = bool(entry.get("solid", True))
+            if solid and local_boxes:
+                rad = math.radians(rot_y)
+                cos_y = math.cos(rad)
+                sin_y = math.sin(rad)
 
-            rad = math.radians(rot_y)
-            c, s = math.cos(rad), math.sin(rad)
-            for x0, y0, z0, x1, y1, z1 in local_boxes:
-                corners = [
-                    (x0 * c + z0 * s, -x0 * s + z0 * c),
-                    (x1 * c + z0 * s, -x1 * s + z0 * c),
-                    (x1 * c + z1 * s, -x1 * s + z1 * c),
-                    (x0 * c + z1 * s, -x0 * s + z1 * c),
-                ]
-                xs = [px + pt[0] for pt in corners]
-                zs = [pz + pt[1] for pt in corners]
-                self.add_static_collider(min(xs), py + y0, min(zs), max(xs), py + y1, max(zs))
+                for bx0, by0, bz0, bx1, by1, bz1 in local_boxes:
+                    corners = (
+                        (bx0 * sx, bz0 * sz),
+                        (bx1 * sx, bz0 * sz),
+                        (bx1 * sx, bz1 * sz),
+                        (bx0 * sx, bz1 * sz),
+                    )
+                    xs = [lx * cos_y + lz * sin_y for lx, lz in corners]
+                    zs = [-lx * sin_y + lz * cos_y for lx, lz in corners]
+                    self.add_static_collider(
+                        px + min(xs),
+                        py + by0 * sy,
+                        pz + min(zs),
+                        px + max(xs),
+                        py + by1 * sy,
+                        pz + max(zs),
+                    )
 
     # ------------------------------------------------------------------ #
     #  3D Environment & Entity Collision Resolution
@@ -442,3 +484,28 @@ class World3D(World):
                 found = True
 
         return best_dist if found else None
+
+
+    #----------------------------------------------------------------------------
+    #
+    #-----------------------------------------------------------------------------
+    def toggle_nearest_door(self, actor: Any, max_distance: float = 2.6) -> Any:
+        """Toggle the closest `Door3D` entity near `actor`."""
+        if actor is None:
+            return None
+        from game_kit.worlds.world3d.door3d import Door3D
+
+        best_door = None
+        best_dist = float(max_distance)
+        for ent in self.entities:
+            if not isinstance(ent, Door3D) or ent.destroyed or ent.door_type == "revolving":
+                continue
+            ax, ay, az = ent.anchor_pos
+            dist = math.hypot(ax - float(actor.x), az - float(actor.z))
+            if abs(ay - float(actor.y)) <= ent.door_height and best_dist >= dist:
+                best_dist = dist
+                best_door = ent
+
+        if best_door is not None:
+            best_door.toggle()
+        return best_door

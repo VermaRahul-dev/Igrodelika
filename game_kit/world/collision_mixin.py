@@ -202,3 +202,8 @@ class WorldCollisionMixin:
             hook_b = getattr(b, "on_collide", None)
             if callable(hook_b):
                 hook_b(a, ev)
+
+__all__ = [
+    "CollisionEvent",
+    "WorldCollisionMixin",
+]

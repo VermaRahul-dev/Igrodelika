@@ -76,3 +76,15 @@ class PathfinderProtocol(Protocol):
     ) -> list[tuple[int, int]]:
         """Compute an ordered list of grid coordinates from ``start`` to ``goal``."""
         ...
+
+__all__ = [
+    "WorldCommand",
+    "WorldEvent",
+    "EntitySpawnedEvent",
+    "EntityDespawnedEvent",
+    "FogUpdatedEvent",
+    "SelectionChangedEvent",
+    "TileChangedEvent",
+    "EntityProtocol",
+    "PathfinderProtocol",
+]

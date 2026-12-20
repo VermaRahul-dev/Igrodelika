@@ -145,15 +145,22 @@ class ValueParser:
     def _strip_inline_comment(s: str) -> str:
         if '#' not in s:
             return s
-        in_s = in_d = False
-        for i, ch in enumerate(s):
-            if ch == "'" and not in_d:
-                in_s = not in_s
-            elif ch == '"' and not in_s:
-                in_d = not in_d
-            elif ch == '#' and not in_s and not in_d:
-                return s[:i].strip()
-        return s
+        lines_out: list[str] = []
+        for line in s.splitlines():
+            in_s = in_d = False
+            cut = len(line)
+            for i, ch in enumerate(line):
+                if ch == "'" and not in_d:
+                    in_s = not in_s
+                elif ch == '"' and not in_s:
+                    in_d = not in_d
+                elif ch == '#' and not in_s and not in_d:
+                    cut = i
+                    break
+            cleaned = line[:cut].rstrip()
+            if cleaned:
+                lines_out.append(cleaned)
+        return "\n".join(lines_out).strip()
 
     @classmethod
     def _parse_hex_color(cls, s: str):

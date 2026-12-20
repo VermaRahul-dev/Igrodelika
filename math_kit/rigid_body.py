@@ -147,11 +147,10 @@ class RigidBody:
                 self.speed_y *= scale
 
     def _apply_damping_and_clamp_3d(self, dt: float) -> None:
-        """Apply linear/angular drag and clamp 3D linear speed to max_speed."""
-        if self.drag > 0.0:
+        """Apply linear/angular drag (ground friction on XZ when grounded) and clamp 3D linear speed."""
+        if self.drag > 0.0 and abs(self.speed_y) <= 0.05:
             factor = max(0.0, 1.0 - self.drag * dt)
             self.speed_x *= factor
-            self.speed_y *= factor
             self.speed_z *= factor
         if self.angular_drag > 0.0:
             ang_factor = max(0.0, 1.0 - self.angular_drag * dt)
@@ -170,6 +169,7 @@ class RigidBody:
                 self.speed_x *= scale
                 self.speed_y *= scale
                 self.speed_z *= scale
+
 
     def update_physics(self, transform: Transform, dt: float) -> bool:
         """Integrate full 3D forces, gravity, drag, and velocities into Transform."""

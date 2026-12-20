@@ -273,3 +273,15 @@ class HazardSystem:
             steps = int(self._accumulated_dt // self.ttl_step_interval)
             self._accumulated_dt -= steps * self.ttl_step_interval
             self.decay_step(tile_map, steps=steps)
+
+__all__ = [
+    "HAZARD_NONE",
+    "HAZARD_POISON",
+    "HAZARD_FIRE",
+    "HAZARD_SMOKE",
+    "HAZARD_ACID",
+    "HazardRule",
+    "HazardDamageEvent",
+    "DEFAULT_HAZARD_RULES",
+    "HazardSystem",
+]

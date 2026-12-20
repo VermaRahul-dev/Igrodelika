@@ -410,3 +410,135 @@ class ArchitectureFactory:
             return model, boxes
 
         return None, []
+
+
+    @classmethod
+    def door_leaf(
+        cls,
+        get_mesh: Callable[[str, Callable[[], Mesh]], Mesh],
+        width: float = 1.0,
+        height: float = 2.1,
+        thickness: float = 0.08,
+        *,
+        pivot: str = 'center',
+        uv_scale: float = 0.5,
+        texture: Texture | None = None,
+        color: tuple[float, float, float, float] = (0.55, 0.35, 0.18, 1.0),
+        name: str = 'door_leaf',
+        auto_bounds: bool = True,
+    ) -> Model:
+        """Create a 3D door leaf with base at Y=0 ('center' for sliding/lifting, 'hinge' at X=0 for swinging)."""
+        pv = pivot.strip().lower()
+        cache_key = f'arch_door_leaf_{width}_{height}_{thickness}_{pv}_{uv_scale}'
+
+        def _build() -> Mesh:
+            x0, x1 = (0.0, width) if pv == 'hinge' else (-width * 0.5, width * 0.5)
+            y0, y1 = 0.0, height
+            hz = thickness * 0.5
+            uw, vh, ud = width * uv_scale, height * uv_scale, thickness * uv_scale
+
+            faces = [
+                ([(x0, y0,  hz), (x1, y0,  hz), (x1, y1,  hz), (x0, y1,  hz)], ( 0.0,  0.0,  1.0), uw, vh),
+                ([(x1, y0, -hz), (x0, y0, -hz), (x0, y1, -hz), (x1, y1, -hz)], ( 0.0,  0.0, -1.0), uw, vh),
+                ([(x0, y0, -hz), (x0, y0,  hz), (x0, y1,  hz), (x0, y1, -hz)], (-1.0,  0.0,  0.0), ud, vh),
+                ([(x1, y0,  hz), (x1, y0, -hz), (x1, y1, -hz), (x1, y1,  hz)], ( 1.0,  0.0,  0.0), ud, vh),
+                ([(x0, y1,  hz), (x1, y1,  hz), (x1, y1, -hz), (x0, y1, -hz)], ( 0.0,  1.0,  0.0), uw, ud),
+                ([(x0, y0, -hz), (x1, y0, -hz), (x1, y0,  hz), (x0, y0,  hz)], ( 0.0, -1.0,  0.0), uw, ud),
+            ]
+
+            verts: list[float] = []
+            idxs: list[int] = []
+            base = 0
+            for pts, n, u_max, v_max in faces:
+                uvs = ((0.0, 0.0), (u_max, 0.0), (u_max, v_max), (0.0, v_max))
+                for p, (u, v) in zip(pts, uvs):
+                    verts.extend([p[0], p[1], p[2], n[0], n[1], n[2], u, v])
+                idxs.extend([base, base + 1, base + 2, base + 2, base + 3, base])
+                base += 4
+
+            return Mesh(
+                vertices=np.array(verts, dtype=np.float32),
+                indices=np.array(idxs, dtype=np.uint16),
+                format=VertexFormat.POS3_NORM_UV,
+            )
+
+        part = ModelPart(
+            name=name,
+            mesh=get_mesh(cache_key, _build),
+            texture=texture,
+            color=color,
+            draw_mode='triangles',
+        )
+        model = Model(name=name, parts=[part])
+        if auto_bounds:
+            model.compute_bounds(include_parts=True)
+        else:
+            model.compute_culling_radius()
+        return model
+
+    @classmethod
+    def revolving_door(
+        cls,
+        get_mesh: Callable[[str, Callable[[], Mesh]], Mesh],
+        radius: float = 1.4,
+        height: float = 2.2,
+        *,
+        wings: int = 4,
+        thickness: float = 0.06,
+        uv_scale: float = 0.5,
+        texture: Texture | None = None,
+        color: tuple[float, float, float, float] = (0.55, 0.78, 0.88, 0.75),
+        name: str = 'revolving_door',
+        auto_bounds: bool = True,
+    ) -> Model:
+        """Create a multi-wing revolving door rotor (mall entrance style) with base at Y=0."""
+        n_wings = max(3, int(wings))
+        cache_key = f'arch_revolving_{radius}_{height}_{n_wings}_{thickness}_{uv_scale}'
+
+        def _build() -> Mesh:
+            hz = thickness * 0.5
+            ur, vh, ud = radius * uv_scale, height * uv_scale, thickness * uv_scale
+            base_faces = [
+                ([(0.0, 0.0,  hz), (radius, 0.0,  hz), (radius, height,  hz), (0.0, height,  hz)], ( 0.0,  0.0,  1.0), ur, vh),
+                ([(radius, 0.0, -hz), (0.0, 0.0, -hz), (0.0, height, -hz), (radius, height, -hz)], ( 0.0,  0.0, -1.0), ur, vh),
+                ([(radius, 0.0,  hz), (radius, 0.0, -hz), (radius, height, -hz), (radius, height,  hz)], ( 1.0,  0.0,  0.0), ud, vh),
+                ([(0.0, height,  hz), (radius, height,  hz), (radius, height, -hz), (0.0, height, -hz)], ( 0.0,  1.0,  0.0), ur, ud),
+            ]
+
+            verts: list[float] = []
+            idxs: list[int] = []
+            base = 0
+            for w_idx in range(n_wings):
+                ang = (2.0 * np.pi * w_idx) / n_wings
+                ca, sa = float(np.cos(ang)), float(np.sin(ang))
+                for pts, n, u_max, v_max in base_faces:
+                    uvs = ((0.0, 0.0), (u_max, 0.0), (u_max, v_max), (0.0, v_max))
+                    nx = n[0] * ca - n[2] * sa
+                    nz = n[0] * sa + n[2] * ca
+                    for p, (u, v) in zip(pts, uvs):
+                        rx = p[0] * ca - p[2] * sa
+                        rz = p[0] * sa + p[2] * ca
+                        verts.extend([rx, p[1], rz, nx, n[1], nz, u, v])
+                    idxs.extend([base, base + 1, base + 2, base + 2, base + 3, base])
+                    base += 4
+
+            return Mesh(
+                vertices=np.array(verts, dtype=np.float32),
+                indices=np.array(idxs, dtype=np.uint16),
+                format=VertexFormat.POS3_NORM_UV,
+            )
+
+        part = ModelPart(
+            name=name,
+            mesh=get_mesh(cache_key, _build),
+            texture=texture,
+            color=color,
+            draw_mode='triangles',
+            double_sided=True,
+        )
+        model = Model(name=name, parts=[part])
+        if auto_bounds:
+            model.compute_bounds(include_parts=True)
+        else:
+            model.compute_culling_radius()
+        return model

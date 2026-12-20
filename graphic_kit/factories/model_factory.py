@@ -8,13 +8,19 @@ from graphic_kit.factories.architecture_factory import ArchitectureFactory
 from graphic_kit.m3d.mesh import Mesh, VertexFormat
 from graphic_kit.m3d.model import Model, ModelPart
 from graphic_kit.textures.texture import Texture
-
+from .architecture_factory import ArchitectureFactory
+from .foliage_factory import FoliageFactory
+from .terrain_factory import TerrainFactory
+from .tree_factory import TreeFactory
 
 class ModelFactory:
     """
     Facade factory for 2D and 3D procedural `Model` templates with shared `Mesh` caching.
     Delegates domain-specific construction to `ArchitectureFactory`.
     """
+    _TERRAIN_KINDS = frozenset({'road', 'water', 'rock', 'boulder', 'mountain', 'cliff', 'hill'})
+    _FOLIAGE_KINDS = frozenset({'tree', 'bush', 'grass'})
+    _TREE_KINDS = frozenset({'atlas_tree', 'sprite_tree', 'textured_tree'})
 
     _mesh_cache: dict[str, Mesh] = {}
 
@@ -372,9 +378,29 @@ class ModelFactory:
         entry: dict,
         *,
         texture: Texture | None = None,
+        bark_texture: Texture | None = None,
         color: tuple[float, float, float, float] = (1.0, 1.0, 1.0, 1.0),
     ) -> tuple[Model | None, list[tuple[float, float, float, float, float, float]]]:
-        """Dispatch a declarative geometry spec to the appropriate domain factory and return (Model, local_AABBs)."""
+        """
+        Dispatch a declarative geometry specification to the appropriate domain factory.
+
+        Args:
+            entry: Geometry specification dictionary from a world manifest (must include `'type'`
+                such as `'box'`, `'wall'`, `'floor'`, `'stairs'`, `'road'`, `'water'`, `'rock'`,
+                `'mountain'`, `'tree'`, `'bush'`, `'grass'`, or `'atlas_tree'`, plus dimension
+                and UV parameters).
+            texture: Optional primary `Texture` (or atlas sub-region) applied to the generated
+                surface, walls, road, water, foliage, or tree crown.
+            bark_texture: Optional secondary `Texture` (or atlas sub-region) applied specifically
+                to the 3D trunk of textured/atlas trees (`TreeFactory`).
+            color: Base RGBA tint `(r, g, b, a)` in `[0.0, 1.0]` applied to the model parts when
+                not overridden by domain-specific defaults.
+
+        Returns:
+            A 2-tuple `(model, local_boxes)` where `model` is the constructed `Model` (or `None`
+            if the geometry type is unrecognized) and `local_boxes` is a list of local-space AABB
+            tuples `(x_min, y_min, z_min, x_max, y_max, z_max)` for static collision generation.
+        """
         kind = str(entry.get('type', 'wall')).strip().lower()
 
         if kind == 'box':
@@ -393,5 +419,19 @@ class ModelFactory:
             boxes = [(-w * 0.5, y0, -d * 0.5, w * 0.5, y1, d * 0.5)] if solid else []
             return model, boxes
 
-        # Делегируем в ArchitectureFactory (а при добавлении TerrainFactory / FoliageFactory — в них)
+        if kind in cls._TREE_KINDS:
+            return TreeFactory.build_entry(
+                cls._get_or_create_mesh,
+                entry,
+                texture=texture,
+                bark_texture=bark_texture,
+                color=color,
+            )
+
+        if kind in cls._TERRAIN_KINDS:
+            return TerrainFactory.build_entry(cls._get_or_create_mesh, entry, texture=texture, color=color)
+
+        if kind in cls._FOLIAGE_KINDS:
+            return FoliageFactory.build_entry(cls._get_or_create_mesh, entry, texture=texture, color=color)
+
         return ArchitectureFactory.build_entry(cls._get_or_create_mesh, entry, texture=texture, color=color)
