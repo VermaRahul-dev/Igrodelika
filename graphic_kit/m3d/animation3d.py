@@ -4,6 +4,172 @@ from dataclasses import dataclass, field
 import numpy as np
 from typing import Any, Callable
 
+
+def extract_layered_boxes(
+    points: np.ndarray,
+    *,
+    slices: int = 12,
+    tolerance: float = 0.08,
+    clamp_arm_span: bool = False,
+) -> list[tuple[tuple[float, float, float], tuple[float, float, float]]]:
+    """Slice a (N, 3) vertex cloud along Y and merge adjacent layers whose XZ profile delta is within tolerance."""
+    if points is None or len(points) == 0:
+        return []
+
+    pts = np.asarray(points, dtype=np.float32)
+    min_v = pts.min(axis=0)
+    max_v = pts.max(axis=0)
+    total_h = float(max_v[1] - min_v[1])
+    if total_h < 1e-4:
+        sz = np.maximum(max_v - min_v, 0.05)
+        ctr = 0.5 * (min_v + max_v)
+        return [((float(sz[0]), float(sz[1]), float(sz[2])), (float(ctr[0]), float(ctr[1]), float(ctr[2])))]
+
+    num_slices = max(2, int(slices))
+    step_y = total_h / num_slices
+    raw_layers: list[tuple[float, float, float, float, float, float]] = []
+
+    for i in range(num_slices):
+        y0 = float(min_v[1]) + i * step_y
+        y1 = float(max_v[1]) if i == num_slices - 1 else (y0 + step_y)
+        mask = (pts[:, 1] >= y0 - 1e-5) & (pts[:, 1] <= y1 + 1e-5)
+        sub = points[mask]
+        if len(sub) == 0:
+            if raw_layers:
+                prev = raw_layers[-1]
+                raw_layers.append((prev[0], y0, prev[2], prev[3], y1, prev[5]))
+            continue
+
+        lx0, lz0 = float(sub[:, 0].min()), float(sub[:, 2].min())
+        lx1, lz1 = float(sub[:, 0].max()), float(sub[:, 2].max())
+
+        if clamp_arm_span:
+            w = lx1 - lx0
+            d = max(0.05, lz1 - lz0)
+            max_w = max(d * 1.45, total_h * 0.34)
+            if w > max_w:
+                cx = 0.5 * (lx0 + lx1)
+                lx0, lx1 = cx - max_w * 0.5, cx + max_w * 0.5
+
+        raw_layers.append((lx0, y0, lz0, lx1, y1, lz1))
+
+    if not raw_layers:
+        return []
+
+    max_dim = max(float(max_v[0] - min_v[0]), total_h, float(max_v[2] - min_v[2]), 0.1)
+    eps = max(1e-4, float(tolerance)) * max_dim
+
+    merged: list[list[float]] = [list(raw_layers[0])]
+    for lx0, y0, lz0, lx1, y1, lz1 in raw_layers[1:]:
+        cur = merged[-1]
+        cur_w, cur_d = cur[3] - cur[0], cur[5] - cur[2]
+        new_w, new_d = lx1 - lx0, lz1 - lz0
+        cur_cx, cur_cz = 0.5 * (cur[0] + cur[3]), 0.5 * (cur[2] + cur[5])
+        new_cx, new_cz = 0.5 * (lx0 + lx1), 0.5 * (lz0 + lz1)
+
+        if (
+            abs(new_w - cur_w) <= eps
+            and abs(new_d - cur_d) <= eps
+            and abs(new_cx - cur_cx) <= eps
+            and abs(new_cz - cur_cz) <= eps
+        ):
+            cur[0] = min(cur[0], lx0)
+            cur[1] = min(cur[1], y0)
+            cur[2] = min(cur[2], lz0)
+            cur[3] = max(cur[3], lx1)
+            cur[4] = max(cur[4], y1)
+            cur[5] = max(cur[5], lz1)
+        else:
+            merged.append([lx0, y0, lz0, lx1, y1, lz1])
+
+    result: list[tuple[tuple[float, float, float], tuple[float, float, float]]] = []
+    for x0, y0, z0, x1, y1, z1 in merged:
+        sx = max(0.04, x1 - x0)
+        sy = max(0.04, y1 - y0)
+        sz = max(0.04, z1 - z0)
+        cx = 0.5 * (x0 + x1)
+        cy = 0.5 * (y0 + y1)
+        cz = 0.5 * (z0 + z1)
+        result.append(((sx, sy, sz), (cx, cy, cz)))
+    return result
+
+
+def compute_model_profile_boxes(
+    model: Any,
+    *,
+    clip_name: str | None = None,
+    slices: int = 12,
+    tolerance: float = 0.08,
+    samples: int = 5,
+    clamp_arm_span: bool = False,
+) -> list[tuple[tuple[float, float, float], tuple[float, float, float]]]:
+    """Compute (and cache on `model`) layered (size_xyz, center_xyz) boxes for static or skeletal clips."""
+    cache = getattr(model, '_profile_cache', None)
+    if cache is None:
+        cache = {}
+        try:
+            model._profile_cache = cache
+        except AttributeError:
+            pass
+
+    cache_key = (clip_name, int(slices), round(float(tolerance), 4), int(samples), bool(clamp_arm_span))
+    if cache_key in cache:
+        return cache[cache_key]
+
+    skel = getattr(model, 'skeleton', None)
+    anims = getattr(model, 'animations', None) or {}
+    clip = anims.get(clip_name) if clip_name else None
+
+    all_points: list[np.ndarray] = []
+
+    if skel is not None and clip is not None:
+        n_samples = max(1, int(samples)) if clip.duration > 1e-6 else 1
+        times = np.linspace(0.0, float(clip.duration), n_samples)
+        for t in times:
+            skin_mats = clip.evaluate_skin_matrices(skel, float(t), loop=False)
+            for part in model.iter_parts():
+                mesh = part.mesh
+                if mesh is None or mesh.vertices is None:
+                    continue
+                stride = getattr(mesh.format, 'stride_floats', 16)
+                verts = mesh.vertices.reshape(-1, stride) if mesh.vertices.ndim == 1 else mesh.vertices
+                if getattr(mesh.format, 'has_skin', False) and verts.shape[1] >= 16:
+                    joints = verts[:, 8:12].astype(np.int32)
+                    weights = verts[:, 12:16]
+                    blended = (
+                        weights[:, 0, None, None] * skin_mats[joints[:, 0]]
+                        + weights[:, 1, None, None] * skin_mats[joints[:, 1]]
+                        + weights[:, 2, None, None] * skin_mats[joints[:, 2]]
+                        + weights[:, 3, None, None] * skin_mats[joints[:, 3]]
+                    )
+                    pos_h = np.concatenate(
+                        [verts[:, 0:3], np.ones((len(verts), 1), dtype=np.float32)],
+                        axis=1,
+                    )
+                    deformed = np.einsum('vij,vj->vi', blended, pos_h)[:, 0:3]
+                    all_points.append(deformed)
+                else:
+                    all_points.append(verts[:, 0:3])
+    else:
+        for part in model.iter_parts():
+            mesh = part.mesh
+            if mesh is None or mesh.vertices is None:
+                continue
+            stride = getattr(mesh.format, 'stride_floats', 8)
+            verts = mesh.vertices.reshape(-1, stride) if mesh.vertices.ndim == 1 else mesh.vertices
+            all_points.append(verts[:, 0:3])
+
+    pts = np.concatenate(all_points, axis=0) if all_points else np.empty((0, 3), dtype=np.float32)
+    boxes = extract_layered_boxes(
+        pts,
+        slices=slices,
+        tolerance=tolerance,
+        clamp_arm_span=clamp_arm_span,
+    )
+    cache[cache_key] = boxes
+    return boxes
+
+
 def _quat_to_mat4(q: np.ndarray) -> np.ndarray:
     """Convert unit quaternion [x, y, z, w] to 4x4 rotation matrix."""
     x, y, z, w = float(q[0]), float(q[1]), float(q[2]), float(q[3])
@@ -407,6 +573,25 @@ class ModelAnimator:
         elif self._on_complete in self.source.animations:
             self.play(self._on_complete)
 
+    def build_clip_profile_boxes(
+        self,
+        clip_name: str | None = None,
+        *,
+        slices: int = 12,
+        tolerance: float = 0.08,
+        samples: int = 5,
+        clamp_arm_span: bool = False,
+    ) -> list[tuple[tuple[float, float, float], tuple[float, float, float]]]:
+        return compute_model_profile_boxes(
+            self.source,
+            clip_name=clip_name,
+            slices=slices,
+            tolerance=tolerance,
+            samples=samples,
+            clamp_arm_span=clamp_arm_span,
+        )
+
+
 
 __all__ = [
     'Skeleton3D',
@@ -414,4 +599,6 @@ __all__ = [
     'AnimationClip3D',
     'ModelAnimator',
     'MAX_SKIN_BONES',
+    'extract_layered_boxes',
+    'compute_model_profile_boxes'
 ]

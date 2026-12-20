@@ -7,17 +7,23 @@ world:
   type: 3d
   ground_y: 0.0
   camera:
-    position: [ 0.0, 1.6, 4.0 ]
-    yaw: 0.0
-    pitch: 0.0
+    target: player
+    mode: first_person
 
-  colliders: [
-    { min: [ -4.5, 0.0, -6.5 ], max: [ 4.5, 3.0, -6.0 ] },
-    { min: [ -4.5, 0.0, 6.0 ], max: [ 4.5, 3.0, 6.5 ] },
-    { min: [ -4.5, 0.0, -6.0 ], max: [ -4.0, 3.0, 6.0 ] },
-    { min: [ 4.0, 0.0, -6.0 ], max: [ 4.5, 3.0, 6.0 ] },
-    { min: [ -4.0, 0.0, -0.12 ], max: [ -1.2, 3.0, 0.12 ] },
-    { min: [ 1.2, 0.0, -0.12 ], max: [ 4.0, 3.0, 0.12 ] }
+  geometry: [
+    { type: floor, position: [ 0.0, 0.0, 3.0 ], size: [ 8.0, 6.0 ], texture: wood, uv_scale: 0.5 },
+    { type: floor, position: [ 0.0, 0.0, -3.0 ], size: [ 8.0, 6.0 ], texture: wood, uv_scale: 0.5 },
+    { type: ceiling, position: [ 0.0, 3.0, 3.0 ], size: [ 8.0, 6.0 ], texture: metal, uv_scale: 0.5 },
+    { type: ceiling, position: [ 0.0, 3.0, -3.0 ], size: [ 8.0, 6.0 ], texture: metal, uv_scale: 0.5 },
+
+    { type: wall, position: [ 0.0, 1.5, 6.0 ], size: [ 8.0, 3.0 ], texture: brick, uv_scale: 0.5 },
+    { type: wall, position: [ 0.0, 1.5, -6.0 ], size: [ 8.0, 3.0 ], texture: brick, uv_scale: 0.5 },
+    { type: wall, axis: zy, position: [ -4.0, 1.5, 3.0 ], size: [ 6.0, 3.0 ], texture: brick, uv_scale: 0.5 },
+    { type: wall, axis: zy, position: [ 4.0, 1.5, 3.0 ], size: [ 6.0, 3.0 ], texture: brick, uv_scale: 0.5 },
+    { type: wall, axis: zy, position: [ -4.0, 1.5, -3.0 ], size: [ 6.0, 3.0 ], texture: brick, uv_scale: 0.5 },
+    { type: wall, axis: zy, position: [ 4.0, 1.5, -3.0 ], size: [ 6.0, 3.0 ], texture: brick, uv_scale: 0.5 },
+
+    { type: doorway, position: [ 0.0, 1.5, 0.0 ], size: [ 8.0, 3.0 ], door_width: 2.4, door_height: 2.2, texture: brick, uv_scale: 0.5 }
   ]
 
   object_types:
@@ -25,6 +31,7 @@ world:
       entity_type: decoration
       model: chairDesk
       fit_height: 1.2
+      collider: complex
       rigid_body:
         mass: 25.0
         drag: 16.0
@@ -36,12 +43,20 @@ world:
       model: mych
       fit_height: 1.7
       gpu_skinning: true
-      initial_state: idle
-      visuals:
-        idle: { clip: idle, loop: true }
-        walk: { clip: walk, loop: true }
-        run: { clip: run, loop: true }
-        sit: { clip: sit, loop: false }
+      collider: complex
+      camera:
+        mode: first_person
+        distance: 2.6
+        shoulder_offset: 0.35
+      # Все базовые анимации (idle, walk, run, attack, crouch, jump, kick, punch, shoot, death)
+      # уже загружены из манифеста модели mych.
+      # Секция visuals ниже нужна только для переименования состояний или создания алиасов с другим loop:
+      #visuals:
+      #   idle: { clip: idle, loop: true }
+      #   walk: { clip: walk, loop: true }
+      #   run: { clip: run, loop: true }
+      #   sneak: { clip: crouch, loop: false }
+      #   battle_punch: { clip: punch, loop: false }
       rigid_body:
         mass: 80.0
         drag: 14.0

@@ -7,13 +7,11 @@ from asset_kit.manager.asset_manager import AssetManager
 
 from ..graphic3d import Graphic3D, Mesh3DHandle, Node3DHandle, Shader3DHandle
 
-
 @dataclass(slots=True)
 class _EntityNode3D:
     entity: Any
     node: Node3DHandle
     meshes: list[tuple[Mesh3DHandle, Any]] = field(default_factory=list)
-
 
 class Scene3DRenderer:
     """Backend-agnostic 3D scene renderer synchronizing `World3D` entities with Graphic3D."""
@@ -80,17 +78,20 @@ class Scene3DRenderer:
         self._static_models.clear()
 
     def attach_world(self, world: Any) -> None:
-        """Bind a `World3D` instance, apply its camera settings, and build render nodes."""
+        """Bind a `World3D` instance, apply its camera settings, static geometry, and build render nodes."""
         self._world = world
-        cam_cfg = getattr(world, 'camera_config', None)
-        if isinstance(cam_cfg, dict):
-            pos = cam_cfg.get('position') or cam_cfg.get('pos')
-            if isinstance(pos, (list, tuple)) and len(pos) >= 3:
-                self.cam_pos = [float(pos[0]), float(pos[1]), float(pos[2])]
-            if 'yaw' in cam_cfg:
-                self.yaw = float(cam_cfg['yaw'])
-            if 'pitch' in cam_cfg:
-                self.pitch = float(cam_cfg['pitch'])
+        active_cam = getattr(world, 'active_camera', None)
+        if active_cam is not None:
+            self.cam_pos = [active_cam.x, active_cam.y, active_cam.z]
+            self.yaw = active_cam.yaw
+            self.pitch = active_cam.pitch
+
+        world_statics = getattr(world, 'static_models', None)
+        if isinstance(world_statics, list):
+            self._static_models.clear()
+            for model, pos, scale, rot_y, offset in world_statics:
+                self.add_static_model(model, pos=pos, scale=scale, rot_y=rot_y, offset=offset)
+
         self.rebuild()
 
     def rebuild(self) -> None:
@@ -110,11 +111,9 @@ class Scene3DRenderer:
         skinned_entities: list[Any] = []
         if self._world is not None:
             for ent in self._world.entities:
-                if getattr(ent, 'destroyed', False) or not getattr(ent, 'visible', True):
+                if ent.destroyed or not ent.visible or ent.render_model is None:
                     continue
-                if getattr(ent, 'render_model', None) is None:
-                    continue
-                if getattr(ent, 'is_skinned_gpu', False):
+                if ent.is_skinned_gpu:
                     skinned_entities.append(ent)
                 else:
                     regular_entities.append(ent)
@@ -153,12 +152,18 @@ class Scene3DRenderer:
             expected_count = sum(
                 1
                 for e in self._world.entities
-                if not getattr(e, 'destroyed', False)
-                and getattr(e, 'visible', True)
-                and getattr(e, 'render_model', None) is not None
+                if not e.destroyed and e.visible and e.render_model is not None
             )
             if expected_count != len(self._regular_nodes) + len(self._skinned_nodes):
                 self.rebuild()
+
+            active_cam = self._world.active_camera
+            if active_cam is not None:
+                self.cam_pos[0] = active_cam.x
+                self.cam_pos[1] = active_cam.y
+                self.cam_pos[2] = active_cam.z
+                self.yaw = active_cam.yaw
+                self.pitch = active_cam.pitch
 
         self.g3d.set_camera(
             (self.cam_pos[0], self.cam_pos[1], self.cam_pos[2]),

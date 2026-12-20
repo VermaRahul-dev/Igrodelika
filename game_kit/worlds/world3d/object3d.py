@@ -4,16 +4,17 @@ from __future__ import annotations
 
 from typing import Any
 
-from graphic_kit.m3d.animation3d import ModelAnimator
+from graphic_kit.m3d.animation3d import ModelAnimator, compute_model_profile_boxes
 from game_kit.go.game_object import DIRTY_TRANSFORM, GameObject
 from math_kit import Collider3D
-
+from .camera3d import Camera3D
 
 class GameObject3D(GameObject):
     """3D world entity backed by a shared `Model`, optional `ModelAnimator`, and `Collider3D`."""
 
     __slots__ = (
         "model",
+        "camera",
         "render_model",
         "animator",
         "gpu_skinning",
@@ -23,6 +24,8 @@ class GameObject3D(GameObject):
         "cast_shadow",
         "receive_shadow",
         "_last_anim_state",
+         "default_collider",
+        "colliders_by_state",
     )
 
     def __init__(
@@ -32,6 +35,7 @@ class GameObject3D(GameObject):
         z: float = 0.0,
         *,
         model: Any = None,
+        camera: Any = None,
         gpu_skinning: bool = True,
         fit_height: float | None = None,
         model_offset: tuple[float, float, float] = (0.0, 0.0, 0.0),
@@ -40,12 +44,22 @@ class GameObject3D(GameObject):
         cast_shadow: bool = True,
         receive_shadow: bool = True,
         auto_collider: bool = True,
+        collider_spec: Any = None,
         **kwargs: Any,
     ) -> None:
         kwargs["is_3d"] = True
         super().__init__(**kwargs)
 
         self.model: Any = model
+
+        self.camera: Camera3D | None = None
+        if isinstance(camera, Camera3D):
+            self.camera = camera
+            self.camera.attach(self)
+        elif isinstance(camera, dict):
+            self.camera = Camera3D(**camera)
+            self.camera.attach(self)
+
         self.gpu_skinning: bool = bool(gpu_skinning)
         self.model_offset: tuple[float, float, float] = (
             float(model_offset[0]),
@@ -66,13 +80,15 @@ class GameObject3D(GameObject):
             self.animator = ModelAnimator(model, gpu_skinning=self.gpu_skinning)
             self.render_model = self.animator.posed
             if self.animator.clip_names:
-                initial_clip = (
-                    self.state
-                    if self.state in self.animator.clip_names
-                    else self.animator.clip_names[0]
-                )
+                default_anim = getattr(model, "default_animation", None)
+                if self.state in self.animator.clip_names:
+                    initial_clip = self.state
+                elif default_anim in self.animator.clip_names:
+                    initial_clip = default_anim
+                else:
+                    initial_clip = self.animator.clip_names[0]
                 self.state = initial_clip
-                self.animator.play(initial_clip, loop=self.loop_anim)
+                self.animator.play(initial_clip)
 
         self._last_anim_state: str = self.state
 
@@ -82,8 +98,13 @@ class GameObject3D(GameObject):
         if fit_height is not None and self.render_model is not None:
             self._apply_fit_height(float(fit_height))
 
+        self.default_collider: Collider3D | None = self.collider
+        self.colliders_by_state: dict[str, Collider3D] = {}
+
         if auto_collider and self.collider is None and self.render_model is not None:
-            self._build_collider_from_model()
+            self._build_collider_from_spec(collider_spec)
+
+        
 
     def _apply_fit_height(self, target_height: float) -> None:
         """Compute uniform scale and model_offset so the mesh stands on Y=0 with `target_height`."""
@@ -117,6 +138,104 @@ class GameObject3D(GameObject):
                 sz = body_w
 
             self.collider = Collider3D.aabb(size=(sx, sy, sz), offset=(ox, oy, oz))
+
+    def _sync_state_collider(self) -> None:
+        if self.colliders_by_state:
+            target = self.colliders_by_state.get(self.state, self.default_collider)
+            if target is not None:
+                self.collider = target
+
+    def _build_collider_from_spec(self, collider_spec: Any = None) -> None:
+        """Build single or multi-state Collider3D ('aabb', 'sphere', 'complex') from model & spec."""
+        m = self.render_model
+        if m is None:
+            return
+
+        ox_off, oy_off, oz_off = self.model_offset
+        is_character = bool(self.animator is not None or self.entity_type == 'unit')
+
+        if isinstance(collider_spec, str):
+            shape_mode = collider_spec.strip().lower()
+            cfg: dict[str, Any] = {}
+        elif isinstance(collider_spec, dict):
+            cfg = collider_spec
+            shape_mode = str(cfg.get('shape') or cfg.get('type') or 'complex').strip().lower()
+        else:
+            cfg = {}
+            shape_mode = 'complex' if is_character else 'aabb'
+
+        is_trigger = bool(cfg.get('is_trigger', False))
+        slices = int(cfg.get('slices', 12))
+        tolerance = float(cfg.get('tolerance', 0.08))
+
+        def _make_complex_for_clip(clip_name: str | None) -> Collider3D | None:
+            boxes = compute_model_profile_boxes(
+                self.model or m,
+                clip_name=clip_name,
+                slices=slices,
+                tolerance=tolerance,
+                clamp_arm_span=is_character,
+            )
+            if not boxes:
+                return None
+            parts = [
+                Collider3D.aabb(
+                    size=sz,
+                    offset=(ctr[0] + ox_off, ctr[1] + oy_off, ctr[2] + oz_off),
+                    is_trigger=is_trigger,
+                )
+                for sz, ctr in boxes
+            ]
+            return Collider3D.complex(parts, is_trigger=is_trigger)
+
+        if shape_mode in ('complex', 'compound', 'auto'):
+            if self.animator is not None and self.animator.clip_names:
+                for clip in self.animator.clip_names:
+                    col = _make_complex_for_clip(clip)
+                    if col is not None:
+                        self.colliders_by_state[clip] = col
+
+                visuals = getattr(self, 'visuals', None)
+                if isinstance(visuals, dict):
+                    for st_name, vis_cfg in visuals.items():
+                        clip_ref = vis_cfg.get('clip') if isinstance(vis_cfg, dict) else None
+                        if clip_ref and clip_ref in self.colliders_by_state:
+                            self.colliders_by_state[str(st_name)] = self.colliders_by_state[clip_ref]
+
+                self.default_collider = (
+                    self.colliders_by_state.get(self.state)
+                    or next(iter(self.colliders_by_state.values()), None)
+                )
+                self.collider = self.default_collider
+                if self.collider is not None:
+                    return
+
+            base_complex = _make_complex_for_clip(None)
+            if base_complex is not None:
+                self.default_collider = base_complex
+                self.collider = base_complex
+                return
+
+        if getattr(m, 'bounding_type', None) == 'aabb3d' and getattr(m, 'bounding', None) is not None:
+            min_x, min_y, min_z, max_x, max_y, max_z = m.bounding
+            sx = max(0.05, float(max_x - min_x))
+            sy = max(0.05, float(max_y - min_y))
+            sz = max(0.05, float(max_z - min_z))
+            ox = 0.5 * float(min_x + max_x) + ox_off
+            oy = 0.5 * float(min_y + max_y) + oy_off
+            oz = 0.5 * float(min_z + max_z) + oz_off
+
+            if shape_mode == 'sphere':
+                rad = 0.5 * max(sx, sy, sz)
+                self.default_collider = Collider3D.sphere(rad, offset=(ox, oy, oz), is_trigger=is_trigger)
+            else:
+                if is_character:
+                    body_w = min(sx, max(sz * 1.4, sy * 0.35))
+                    sx = body_w
+                    sz = body_w
+                self.default_collider = Collider3D.aabb(size=(sx, sy, sz), offset=(ox, oy, oz), is_trigger=is_trigger)
+
+            self.collider = self.default_collider
 
     # --- 3D Transform convenience properties ---
 
@@ -179,12 +298,11 @@ class GameObject3D(GameObject):
     def play_clip(self, name: str, *, loop: bool | None = None) -> None:
         """Switch active animation clip by name and update `self.state`."""
         self.state = str(name)
-        if loop is not None:
-            self.loop_anim = bool(loop)
         self._last_anim_state = self.state
         if self.animator is not None and self.state in self.animator.clip_names:
-            self.animator.play(self.state, loop=self.loop_anim)
+            self.animator.play(self.state, loop=loop)
             self._mark_dirty(DIRTY_TRANSFORM)
+        self._sync_state_collider()
 
     def step(self, dt: float, world: Any = None) -> None:
         """Advance `ModelAnimator` playback when `playing` is enabled."""
@@ -194,7 +312,8 @@ class GameObject3D(GameObject):
         if self.state != self._last_anim_state:
             self._last_anim_state = self.state
             if self.state in self.animator.clip_names:
-                self.animator.play(self.state, loop=self.loop_anim)
+                self.animator.play(self.state)
+            self._sync_state_collider()
 
         if self.playing and dt > 0.0:
             if self.animator.update(dt * self.anim_speed):
@@ -208,26 +327,31 @@ class GameObject3D(GameObject):
             cfg.update(overrides)
         cfg["is_3d"] = True
 
+        cam_cfg = cfg.pop("camera", None)
+        collider_spec = cfg.pop("collider", None)
+        if collider_spec is None and "bounding" in cfg:
+            collider_spec = cfg.pop("bounding")
+
         base = GameObject.from_spec(cfg)
-        
-        col_cfg = cfg.get("collider")
-        if isinstance(col_cfg, dict):
-            shape = str(col_cfg.get("shape", "aabb")).strip().lower()
-            raw_off = col_cfg.get("offset", (0.0, 0.0, 0.0))
+
+        # Явный ручной коллайдер (если в dict заданы конкретные size или radius)
+        if isinstance(collider_spec, dict):
+            shape = str(collider_spec.get("shape") or collider_spec.get("type") or "aabb").strip().lower()
+            raw_off = collider_spec.get("offset", (0.0, 0.0, 0.0))
             off3 = (
                 float(raw_off[0]),
                 float(raw_off[1]),
                 float(raw_off[2]) if len(raw_off) >= 3 else 0.0,
             )
-            is_trig = bool(col_cfg.get("is_trigger", False))
-            if shape == "sphere":
+            is_trig = bool(collider_spec.get("is_trigger", False))
+            if shape == "sphere" and "radius" in collider_spec:
                 base.collider = Collider3D.sphere(
-                    float(col_cfg.get("radius", 0.35)),
+                    float(collider_spec["radius"]),
                     offset=off3,
                     is_trigger=is_trig,
                 )
-            elif shape in ("aabb", "box"):
-                sz = col_cfg.get("size", (0.5, 1.7, 0.5))
+            elif shape in ("aabb", "box") and "size" in collider_spec:
+                sz = collider_spec["size"]
                 base.collider = Collider3D.aabb(
                     size=(float(sz[0]), float(sz[1]), float(sz[2])),
                     offset=off3,
@@ -264,6 +388,8 @@ class GameObject3D(GameObject):
             y=py,
             z=pz,
             model=model_obj,
+            camera=cam_cfg,
+            visible=bool(cfg.get("visible", True)),
             gpu_skinning=bool(cfg.get("gpu_skinning", True)),
             fit_height=float(fit_h) if fit_h is not None else None,
             model_offset=model_offset,
@@ -272,6 +398,7 @@ class GameObject3D(GameObject):
             cast_shadow=bool(cfg.get("cast_shadow", True)),
             receive_shadow=bool(cfg.get("receive_shadow", True)),
             auto_collider=bool(cfg.get("auto_collider", True)),
+            collider_spec=collider_spec,
             entity_id=base.entity_id,
             kind=base.kind,
             entity_type=base.entity_type,
@@ -290,21 +417,22 @@ class GameObject3D(GameObject):
             overlay_layers=base.overlay_layers,
             current_visual=base.current_visual,
             tint_color=base.tint_color,
-            visible=base.visible,
             playing=base.playing,
             flip_x=base.flip_x,
             flip_y=base.flip_y,
             lifetime=base.lifetime,
             auto_remove=base.auto_remove,
         )
-        
+
         rx = float(cfg.get("rx", 0.0))
         ry = float(cfg.get("ry", cfg.get("angle", 0.0)))
         rz = float(cfg.get("rz", 0.0))
         obj.transform.set_rotation(rx, ry, rz)
 
-        #obj.transform.set_rotation(base.transform.rx, base.transform.ry, base.transform.rz)
-        
+        # Выравниваем камеру сущности уже после установки её реального угла ry
+        if obj.camera is not None:
+            obj.camera.attach(obj, align_yaw=True)
+
         if fit_h is None:
             obj.transform.set_scale(base.transform.sx, base.transform.sy, base.transform.sz)
 
