@@ -3,8 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Callable, Iterable
 
-from graphic_kit.graphic2d import Graphic2D, GroupHandle
-from graphic_kit.renderers.visual_compiler import CanvasLayerPlayer, compile_visual_stack
+from graphic_kit.g2d.graphic2d import Graphic2D, GroupHandle
+from graphic_kit.g2d.renderers.visual_compiler import CanvasLayerPlayer, compile_visual_stack
 
 
 def _freeze_sig(sig: Any) -> Any:

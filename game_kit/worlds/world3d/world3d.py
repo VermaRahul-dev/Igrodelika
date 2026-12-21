@@ -25,7 +25,7 @@ class World3D(World):
         **world_kwargs: Any,
     ) -> None:
         super().__init__(**world_kwargs)
-
+        self.lights: list[Any] = []
         self.ground_y: float | None = float(ground_y) if ground_y is not None else None
         self.gravity: float = float(gravity)
         self.models: dict[str, Any] = {}
@@ -136,6 +136,14 @@ class World3D(World):
         raw_light = cfg.get("lighting")
         self.lighting_config = dict(raw_light) if isinstance(raw_light, dict) else {}
 
+        self.lights.clear()
+        raw_lights = cfg.get("lights")
+        if isinstance(raw_lights, list):
+            from graphic_kit.g3d.light3d import PointLight3D
+            for l_entry in raw_lights:
+                if isinstance(l_entry, dict):
+                    self.lights.append(PointLight3D.from_spec(l_entry))
+
         # Сначала читаем явные коллайдеры из манифеста (если заданы вручную)
         self.static_colliders.clear()
         raw_cols = cfg.get("colliders")
@@ -181,6 +189,7 @@ class World3D(World):
             self.lighting_config.clear()
             self.static_colliders.clear()
             self.static_models.clear()
+            self.lights.clear()
             self.god_camera.target = None
             self.god_camera.mode = "free"
             self.active_camera = self.god_camera
@@ -197,6 +206,10 @@ class World3D(World):
             from game_kit.worlds.world3d.door3d import Door3D
             return Door3D.from_spec(cfg)
 
+        if cfg.get("entity_type") in ("sky", "sky_dome"):
+            from game_kit.worlds.world3d.sky3d import SkyDome3D
+            return SkyDome3D.from_spec(cfg)
+        
         obj = GameObject3D.from_spec(cfg)
         if obj.team:
             obj.team_id = self.teams.get_team_id(obj.team)
@@ -228,7 +241,7 @@ class World3D(World):
             return
 
         from asset_kit.manager.asset_manager import AssetManager
-        from graphic_kit.factories.model_factory import ModelFactory
+        from graphic_kit.g3d.factories.model_factory import ModelFactory
 
         assets = AssetManager.default()
 

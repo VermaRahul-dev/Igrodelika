@@ -4,8 +4,8 @@ from abc import ABC, abstractmethod
 from typing import Any, Protocol
 
 from .m3d.mesh import Mesh
-from .shader import ShaderAsset
-from .textures.texture import Texture
+from ..shaders.shader import ShaderAsset
+from ..textures.texture import Texture
 
 
 class Node3DHandle(Protocol):

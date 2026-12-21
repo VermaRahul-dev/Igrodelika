@@ -12,7 +12,7 @@ from backend.kivy.kivy_impl import get_kivy_engine
 from di.engine import Engine
 from game_kit.worlds.world3d.object3d import GameObject3D
 from game_kit.worlds.world3d.world3d import World3D
-from graphic_kit.renderers.scene3d_renderer import Scene3DRenderer
+from graphic_kit.g3d.renderers.scene3d_renderer import Scene3DRenderer
 from input_kit.state import InputState
 
 SHADER_LIT3D = 'lit3d'

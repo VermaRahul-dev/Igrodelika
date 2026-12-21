@@ -7,11 +7,13 @@ from asset_kit.manager.asset_manager import AssetManager
 
 from ..graphic3d import Graphic3D, Mesh3DHandle, Node3DHandle, Shader3DHandle
 
+
 @dataclass(slots=True)
 class _EntityNode3D:
     entity: Any
     node: Node3DHandle
     meshes: list[tuple[Mesh3DHandle, Any]] = field(default_factory=list)
+
 
 class Scene3DRenderer:
     """Backend-agnostic 3D scene renderer synchronizing `World3D` entities with Graphic3D."""
@@ -25,7 +27,7 @@ class Scene3DRenderer:
         skinned_shader: str = 'skinned3d',
         fov: float = 60.0,
         near: float = 0.1,
-        far: float = 100.0,
+        far: float = 180.0,
     ) -> None:
         self.g3d = g3d
         self.assets = assets or AssetManager.default()
@@ -49,8 +51,11 @@ class Scene3DRenderer:
         self._static_models: list[
             tuple[Any, tuple[float, float, float], float, float, tuple[float, float, float]]
         ] = []
+
         self._regular_nodes: list[_EntityNode3D] = []
         self._skinned_nodes: list[_EntityNode3D] = []
+        self._custom_shaders: dict[str, Shader3DHandle] = {}
+        self._custom_shader_nodes: list[tuple[_EntityNode3D, Shader3DHandle]] = []
 
     @property
     def canvas(self) -> Any:
@@ -99,6 +104,7 @@ class Scene3DRenderer:
         self.g3d.clear()
         self._regular_nodes.clear()
         self._skinned_nodes.clear()
+        self._custom_shader_nodes.clear()
         self._skinned_shader = None
 
         self.g3d.set_camera(
@@ -109,12 +115,18 @@ class Scene3DRenderer:
 
         regular_entities: list[Any] = []
         skinned_entities: list[Any] = []
+        custom_shader_entities: list[tuple[Any, Any]] = []
+
         if self._world is not None:
             for ent in self._world.entities:
                 if ent.destroyed or not ent.visible or ent.render_model is None:
                     continue
+                primary = getattr(ent.render_model, 'primary_part', None)
+                part_shader = getattr(primary, 'shader', None) if primary is not None else None
                 if ent.is_skinned_gpu:
                     skinned_entities.append(ent)
+                elif part_shader is not None:
+                    custom_shader_entities.append((ent, part_shader))
                 else:
                     regular_entities.append(ent)
 
@@ -128,7 +140,7 @@ class Scene3DRenderer:
             self._regular_nodes.append(node_rec)
         self.g3d.end_pass()
 
-        # 2. Отдельный проход для GPU-skinned моделей
+        # 2. Проход для GPU-skinned моделей (НЕ очищаем буфер глубины стен!)
         if skinned_entities:
             first_ent = skinned_entities[0]
             primary = getattr(first_ent.model, 'primary_part', None)
@@ -138,13 +150,34 @@ class Scene3DRenderer:
                 else self.assets.load_shader(self._skinned_shader_name)
             )
             self._skinned_shader = self.g3d.create_shader(char_shader)
-            self.g3d.begin_pass(self._skinned_shader)
+            self.g3d.begin_pass(self._skinned_shader, clear_depth=False)
 
             for ent in skinned_entities:
                 node_rec = self._emit_entity(ent, track_cpu_meshes=False, bind_bones=True)
                 self._skinned_nodes.append(node_rec)
 
             self.g3d.end_pass()
+
+        # 3. Проход для сущностей со своим шейдером (sky3d и др.)
+        for ent, shader_asset in custom_shader_entities:
+            sh_key = getattr(shader_asset, 'name', str(id(shader_asset)))
+            sh_handle = self._custom_shaders.get(sh_key)
+            if sh_handle is None:
+                sh_handle = self.g3d.create_shader(shader_asset)
+                if sh_handle is not None:
+                    self._custom_shaders[sh_key] = sh_handle
+            if sh_handle is None:
+                continue
+
+            uniforms = getattr(ent, 'shader_uniforms', None)
+            if isinstance(uniforms, dict):
+                for u_name, u_val in uniforms.items():
+                    self.g3d.set_shader_uniform(sh_handle, u_name, u_val)
+
+            self.g3d.begin_pass(sh_handle, clear_depth=False)
+            node_rec = self._emit_entity(ent, track_cpu_meshes=False, bind_bones=False)
+            self.g3d.end_pass()
+            self._custom_shader_nodes.append((node_rec, sh_handle))
 
     def sync(self) -> None:
         """Synchronize camera transforms, entity transforms, and skeletal pose buffers."""
@@ -154,7 +187,12 @@ class Scene3DRenderer:
                 for e in self._world.entities
                 if not e.destroyed and e.visible and e.render_model is not None
             )
-            if expected_count != len(self._regular_nodes) + len(self._skinned_nodes):
+            current_count = (
+                len(self._regular_nodes)
+                + len(self._skinned_nodes)
+                + len(self._custom_shader_nodes)
+            )
+            if expected_count != current_count:
                 self.rebuild()
 
             active_cam = self._world.active_camera
@@ -181,6 +219,13 @@ class Scene3DRenderer:
 
         for rec in self._skinned_nodes:
             self._sync_node_transform(rec)
+
+        for rec, sh_handle in self._custom_shader_nodes:
+            self._sync_node_transform(rec)
+            uniforms = getattr(rec.entity, 'shader_uniforms', None)
+            if isinstance(uniforms, dict):
+                for u_name, u_val in uniforms.items():
+                    self.g3d.set_shader_uniform(sh_handle, u_name, u_val)
 
         self.g3d.request_update()
 

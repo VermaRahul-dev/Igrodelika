@@ -3,9 +3,9 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from typing import Any, Protocol
 
-from .m3d.mesh import Mesh
-from .shader import ShaderAsset
-from .textures.texture import Texture
+from ..g3d.m3d.mesh import Mesh
+from ..shaders.shader import ShaderAsset
+from ..textures.texture import Texture
 
 
 class GroupHandle(Protocol):

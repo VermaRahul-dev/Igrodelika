@@ -226,7 +226,7 @@ class AssetIO:
 
     def load_shader(self, target: str | Path, kind: str = 'shaders') -> tuple[Any, Path]:
         """Load a ShaderAsset from a `.shader` manifest or a pair of `.vert`/`.frag` files."""
-        from graphic_kit.shader import ShaderAsset
+        from graphic_kit.shaders.shader import ShaderAsset
 
         if isinstance(target, Path):
             path = self._resolve_read(target, kind)

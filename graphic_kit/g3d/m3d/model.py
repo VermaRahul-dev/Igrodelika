@@ -6,8 +6,8 @@ from typing import Any
 import numpy as np
 
 from .mesh import Mesh, VertexFormat
-from ..textures.texture import Texture
-from ..shader import ShaderAsset
+from ...textures.texture import Texture
+from ...shaders.shader import ShaderAsset
 
 def _clone_bounding(bounding_type: str | None, bounding: Any) -> Any:
     """Safely clone bounding data depending on its type."""

@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any
 import numpy as np
 
-from graphic_kit.m3d.mesh import Mesh, VertexFormat
+from graphic_kit.g3d.m3d.mesh import Mesh, VertexFormat
 
 DEFAULT_QUAD_UVS: tuple[float, ...] = (0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0)
 

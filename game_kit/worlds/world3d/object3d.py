@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from graphic_kit.m3d.animation3d import ModelAnimator, compute_model_profile_boxes
+from graphic_kit.g3d.m3d.animation3d import ModelAnimator, compute_model_profile_boxes
 from game_kit.go.game_object import DIRTY_TRANSFORM, GameObject
 from math_kit import Collider3D
 from .camera3d import Camera3D

@@ -3,9 +3,9 @@ from __future__ import annotations
 from typing import Any
 
 from ..context import BundleContext
-from graphic_kit.m3d.model import Model
+from graphic_kit.g3d.m3d.model import Model
 from graphic_kit.textures.texture import Texture
-from graphic_kit.shader import ShaderAsset
+from graphic_kit.shaders.shader import ShaderAsset
 
 
 class ModelSectionHandler:

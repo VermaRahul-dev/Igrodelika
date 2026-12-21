@@ -17,9 +17,9 @@ from kivy.graphics import (
 )
 from kivy.core.text import Label as CoreLabel
 import numpy as np
-from graphic_kit.graphic2d import Graphic2D, _DEFAULT_TEX_COORDS
-from graphic_kit.m3d.mesh import Mesh
-from graphic_kit.shader import ShaderAsset
+from graphic_kit.g2d.graphic2d import Graphic2D, _DEFAULT_TEX_COORDS
+from graphic_kit.g3d.m3d.mesh import Mesh
+from graphic_kit.shaders.shader import ShaderAsset
 from graphic_kit.textures.texture import Texture
 
 

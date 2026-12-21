@@ -91,8 +91,8 @@ class Door3D(GameObject3D):
         texture: Any,
         color: tuple[float, float, float, float],
     ) -> tuple[Any, tuple[float, float, float], Collider3D | None]:
-        from graphic_kit.factories.architecture_factory import ArchitectureFactory
-        from graphic_kit.factories.model_factory import ModelFactory
+        from graphic_kit.g3d.factories.architecture_factory import ArchitectureFactory
+        from graphic_kit.g3d.factories.model_factory import ModelFactory
 
         get_mesh = ModelFactory._get_or_create_mesh
         w, h, t = self.door_width, self.door_height, self.door_thickness

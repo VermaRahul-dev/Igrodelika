@@ -5,8 +5,8 @@ from typing import Callable
 
 import numpy as np
 
-from graphic_kit.m3d.mesh import Mesh, VertexFormat
-from graphic_kit.m3d.model import Model, ModelPart
+from graphic_kit.g3d.m3d.mesh import Mesh, VertexFormat
+from graphic_kit.g3d.m3d.model import Model, ModelPart
 from graphic_kit.textures.texture import Texture
 
 

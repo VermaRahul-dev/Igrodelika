@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from graphic_kit.m3d.model import Model
+    from graphic_kit.g3d.m3d.model import Model
     from graphic_kit.textures.texture import Texture
 
 
@@ -56,7 +56,7 @@ class ModelLoader:
     @classmethod
     def load_animations(cls, file_path: str | Path) -> dict[str, Any]:
         """Load animation clips from a standalone animation .glb file (e.g. idle.glb, run.glb)."""
-        from graphic_kit.m3d.animation3d import AnimationChannel3D, AnimationClip3D
+        from graphic_kit.g3d.m3d.animation3d import AnimationChannel3D, AnimationClip3D
         from syntax.parsers.glb_parser import GlbParser
 
         glb_path = Path(file_path)
@@ -119,8 +119,8 @@ class ModelLoader:
         texture_loader: Callable[[str | Path], Texture | None] | None = None,
     ) -> Model:
         import numpy as np
-        from graphic_kit.m3d.mesh import Mesh, VertexFormat
-        from graphic_kit.m3d.model import Model, ModelPart
+        from graphic_kit.g3d.m3d.mesh import Mesh, VertexFormat
+        from graphic_kit.g3d.m3d.model import Model, ModelPart
         from syntax.parsers.obj_parser import ObjParser
 
         obj_text = obj_path.read_text(encoding='utf-8')
@@ -184,9 +184,9 @@ class ModelLoader:
         auto_bounds: bool = True,
         texture_loader: Callable[[str | Path], Texture | None] | None = None,
     ) -> Model:
-        from graphic_kit.m3d.animation3d import AnimationChannel3D, AnimationClip3D, Skeleton3D
-        from graphic_kit.m3d.mesh import Mesh, VertexFormat
-        from graphic_kit.m3d.model import Model, ModelPart
+        from graphic_kit.g3d.m3d.animation3d import AnimationChannel3D, AnimationClip3D, Skeleton3D
+        from graphic_kit.g3d.m3d.mesh import Mesh, VertexFormat
+        from graphic_kit.g3d.m3d.model import Model, ModelPart
         from syntax.parsers.glb_parser import GlbParser
 
         parsed = GlbParser.parse_bytes(glb_path.read_bytes(), file_label=glb_path.name, flip_v=flip_v)

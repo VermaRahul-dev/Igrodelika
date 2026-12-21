@@ -18,8 +18,8 @@ from ..screen_metrics import ScreenMetrics
 from ..path_resolver import AssetPathResolver
 from graphic_kit.textures.texture import Texture
 from sound_kit.sound_pool import SoundPool
-from graphic_kit.m3d.model import Model, ModelPart
-from graphic_kit.shader import ShaderAsset
+from graphic_kit.g3d.m3d.model import Model, ModelPart
+from graphic_kit.shaders.shader import ShaderAsset
 
 _MDI_BARE_NAME_RE = re.compile(r'^[a-zA-Z][a-zA-Z0-9-]*$')
 

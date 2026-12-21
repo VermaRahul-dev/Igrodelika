@@ -1,5 +1,5 @@
 # ui_kit/game/tilemap/visual_compiler.py
-from graphic_kit.renderers.visual_compiler import (
+from graphic_kit.g2d.renderers.visual_compiler import (
     CanvasLayerPlayer,
     compile_frame_list,
     compile_visual_entry,

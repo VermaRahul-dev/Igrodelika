@@ -8,8 +8,8 @@ from kivy.properties import (
 
 from game_kit.worlds.tile.map.tile_map import TileMap
 from backend.kivy.kivy_graphic2d import KivyGraphic2D
-from graphic_kit.renderers.render_utils import compute_visible_cell_rect
-from graphic_kit.renderers.tilemap_renderer import TileMapRenderer
+from graphic_kit.g2d.renderers.render_utils import compute_visible_cell_rect
+from graphic_kit.g2d.renderers.tilemap_renderer import TileMapRenderer
 from ui_kit.game.tilemap.base_map_view import BaseMapView
 
 

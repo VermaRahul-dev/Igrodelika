@@ -4,14 +4,15 @@ from typing import Callable
 
 import numpy as np
 
-from graphic_kit.factories.architecture_factory import ArchitectureFactory
-from graphic_kit.m3d.mesh import Mesh, VertexFormat
-from graphic_kit.m3d.model import Model, ModelPart
+from graphic_kit.g3d.factories.architecture_factory import ArchitectureFactory
+from graphic_kit.g3d.m3d.mesh import Mesh, VertexFormat
+from graphic_kit.g3d.m3d.model import Model, ModelPart
 from graphic_kit.textures.texture import Texture
 from .architecture_factory import ArchitectureFactory
 from .foliage_factory import FoliageFactory
 from .terrain_factory import TerrainFactory
 from .tree_factory import TreeFactory
+from .sky_factory import SkyFactory
 
 class ModelFactory:
     """
@@ -21,6 +22,7 @@ class ModelFactory:
     _TERRAIN_KINDS = frozenset({'road', 'water', 'rock', 'boulder', 'mountain', 'cliff', 'hill'})
     _FOLIAGE_KINDS = frozenset({'tree', 'bush', 'grass'})
     _TREE_KINDS = frozenset({'atlas_tree', 'sprite_tree', 'textured_tree'})
+    _SKY_KINDS = frozenset({'sky_dome', 'ground_disk', 'sky_horizon', 'horizon'})
 
     _mesh_cache: dict[str, Mesh] = {}
 
@@ -434,4 +436,13 @@ class ModelFactory:
         if kind in cls._FOLIAGE_KINDS:
             return FoliageFactory.build_entry(cls._get_or_create_mesh, entry, texture=texture, color=color)
 
+        if kind in cls._SKY_KINDS:
+            return SkyFactory.build_entry(
+                cls._get_or_create_mesh,
+                entry,
+                texture=texture,
+                ground_texture=bark_texture,
+                color=color,
+            )
+        
         return ArchitectureFactory.build_entry(cls._get_or_create_mesh, entry, texture=texture, color=color)

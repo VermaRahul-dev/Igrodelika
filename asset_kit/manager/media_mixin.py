@@ -7,8 +7,8 @@ from typing import Any
 
 from ..asset_cache import CacheScope
 from ..asset_entry import AssetEntry, AssetOrigin
-from graphic_kit.m3d.model import Model
-from graphic_kit.shader import ShaderAsset
+from graphic_kit.g3d.m3d.model import Model
+from graphic_kit.shaders.shader import ShaderAsset
 from sound_kit.sound_pool import SoundPool
 from graphic_kit.textures.texture import Texture
 from ._protocol import AssetManagerProtocol
