@@ -5,8 +5,9 @@ from __future__ import annotations
 import math
 from typing import Any
 
+from game_kit.go.components.appearance3d import Appearance3D
 from game_kit.worlds.world3d.object3d import GameObject3D
-from math_kit import Collider3D
+from math_kit import Collider3D, Transform
 
 class Door3D(GameObject3D):
     """
@@ -66,17 +67,19 @@ class Door3D(GameObject3D):
         tags.add("door")
         kwargs["tags"] = tags
         kwargs["entity_type"] = kwargs.get("entity_type") or "door"
-        kwargs["auto_collider"] = False
+        kwargs.pop("auto_collider", None)
 
         super().__init__(
-            x=start_pos[0],
-            y=start_pos[1],
-            z=start_pos[2],
-            model=built_model,
+            transform=Transform(
+                x=start_pos[0],
+                y=start_pos[1],
+                z=start_pos[2],
+                ry=self.base_yaw,
+            ),
+            appearance=Appearance3D(model=built_model),
+            collider=col,
             **kwargs,
         )
-        self.ry = self.base_yaw
-        self.collider = col
 
     def _local_to_world(self, lx: float, ly: float, lz: float) -> tuple[float, float, float]:
         rad = math.radians(self.base_yaw)
@@ -130,7 +133,6 @@ class Door3D(GameObject3D):
         )
         return m, self.anchor_pos, None
 
-
     def open(self) -> None:
         self.is_open = True
 
@@ -150,19 +152,15 @@ class Door3D(GameObject3D):
         half_w = self.door_width * 0.5
         wx, wy, wz = self._local_to_world(half_w * 0.5, 0.0, 0.0)
         leaf2 = GameObject3D(
-            x=wx,
-            y=wy,
-            z=wz,
-            model=self._second_leaf_model,
-            auto_collider=False,
+            transform=Transform(x=wx, y=wy, z=wz, ry=self.base_yaw),
+            appearance=Appearance3D(model=self._second_leaf_model),
+            collider=Collider3D.aabb(
+                size=(half_w, self.door_height, max(self.door_thickness, 0.14)),
+                offset=(0.0, self.door_height * 0.5, 0.0),
+            ),
             entity_id=f"{self.entity_id}_leaf_r",
             entity_type="door",
             tags={"door"},
-        )
-        leaf2.ry = self.base_yaw
-        leaf2.collider = Collider3D.aabb(
-            size=(half_w, self.door_height, max(self.door_thickness, 0.14)),
-            offset=(0.0, self.door_height * 0.5, 0.0),
         )
         world.add_entity(leaf2)
         self._second_leaf = leaf2
@@ -211,18 +209,7 @@ class Door3D(GameObject3D):
         t = self.progress * self.progress * (3.0 - 2.0 * self.progress)
 
         if self.door_type == "swing":
-            cur_yaw = self.base_yaw + self.open_angle * t
-            self.ry = cur_yaw
-            rad = math.radians(cur_yaw)
-            c, s = math.cos(rad), math.sin(rad)
-            w, d = self.door_width, max(self.door_thickness, 0.14)
-            corners = [(0.0, -d * 0.5), (w, -d * 0.5), (w, d * 0.5), (0.0, d * 0.5)]
-            xs = [lx * c + lz * s for lx, lz in corners]
-            zs = [-lx * s + lz * c for lx, lz in corners]
-            self.collider = Collider3D.aabb(
-                size=(max(xs) - min(xs), self.door_height, max(zs) - min(zs)),
-                offset=((min(xs) + max(xs)) * 0.5, self.door_height * 0.5, (min(zs) + max(zs)) * 0.5),
-            )
+            self.ry = self.base_yaw + self.open_angle * t
 
         elif self.door_type == "slide_side":
             shift_x = self.slide_dir * (self.door_width * 0.92) * t
@@ -242,56 +229,3 @@ class Door3D(GameObject3D):
             if self._second_leaf is not None:
                 lx2 = half_w * 0.5 + travel
                 self._second_leaf.transform.set_pos(*self._local_to_world(lx2, 0.0, 0.0))
-
-    @classmethod
-    def from_spec(cls, spec: dict[str, Any], **overrides: Any) -> Door3D:
-        """Instantiate `Door3D` from a manifest spawn/object_type dictionary."""
-        cfg = dict(spec)
-        if overrides:
-            cfg.update(overrides)
-
-        raw_pos = cfg.pop("position", None) or cfg.pop("pos", None)
-        if isinstance(raw_pos, (list, tuple)) and len(raw_pos) >= 3:
-            px, py, pz = float(raw_pos[0]), float(raw_pos[1]), float(raw_pos[2])
-        else:
-            px, py, pz = float(cfg.pop("x", 0.0)), float(cfg.pop("y", 0.0)), float(cfg.pop("z", 0.0))
-
-        rot_y = float(cfg.pop("rot_y", cfg.pop("angle", 0.0)))
-        if str(cfg.pop("axis", "")).lower() == "zy":
-            rot_y += 90.0
-
-        tex_name = cfg.pop("texture", None)
-        tex = None
-        if tex_name:
-            from asset_kit.manager.asset_manager import AssetManager
-            tex = AssetManager.default().load_texture(str(tex_name))
-
-        raw_col = cfg.pop("color", None)
-        if isinstance(raw_col, (list, tuple)) and len(raw_col) >= 3:
-            color = (
-                float(raw_col[0]),
-                float(raw_col[1]),
-                float(raw_col[2]),
-                float(raw_col[3]) if len(raw_col) >= 4 else 1.0,
-            )
-        else:
-            color = (1.0, 1.0, 1.0, 1.0) if tex else (0.55, 0.35, 0.18, 1.0)
-
-        return cls(
-            x=px,
-            y=py,
-            z=pz,
-            door_type=str(cfg.pop("door_type", "swing")),
-            width=float(cfg.pop("width", 1.2)),
-            height=float(cfg.pop("height", 2.2)),
-            thickness=float(cfg.pop("thickness", 0.08)),
-            speed=float(cfg.pop("speed", 2.5)),
-            open_angle=float(cfg.pop("open_angle", 90.0)),
-            slide_dir=float(cfg.pop("slide_dir", 1.0)),
-            auto_open=cfg.pop("auto_open", None),
-            trigger_radius=float(cfg.pop("trigger_radius", 2.4)),
-            texture=tex,
-            color=color,
-            ry=rot_y,
-            entity_id=cfg.get("id") or cfg.get("entity_id") or "",
-        )

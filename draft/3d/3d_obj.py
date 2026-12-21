@@ -6,7 +6,7 @@ from typing import Any
 from kivy.app import App
 from kivy.core.window import Window
 from kivy.uix.widget import Widget
-
+from game_kit.worlds.world3d.world_builder import World3DBuilder
 from asset_kit.manager.asset_manager import AssetManager
 from backend.kivy.kivy_impl import get_kivy_engine
 from di.engine import Engine
@@ -61,8 +61,7 @@ class Room3DWidget(Widget):
 
     def _build_scene(self, manifest_name: str = MANIFEST_NAME) -> None:
         world_spec = self.assets.load_world_bundle(manifest_name)
-        #print(f"{world_spec}")
-        self.world.build(world_spec)
+        World3DBuilder.build(self.world, world_spec)
         if self.world.gravity == 0.0:
             self.world.gravity = -18.0
         self.npc = self.world.entities.get('hero')
@@ -75,7 +74,7 @@ class Room3DWidget(Widget):
         print("ENTITIES:", [(e.entity_id, e.visible, e.is_skinned_gpu, (e.x, e.y, e.z), e.ry) for e in self.world.entities])
         print("CAM:", self.world.active_camera.mode, self.world.active_camera.target, self.world.active_camera.position, self.world.active_camera.yaw)
         print("NODES:", len(self.renderer._regular_nodes), len(self.renderer._skinned_nodes))
-
+    
     def on_touch_down(self, touch: Any) -> bool:
         Engine.inputs.feed_touch_down(touch)
         return True

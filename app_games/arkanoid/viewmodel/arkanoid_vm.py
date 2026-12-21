@@ -7,6 +7,7 @@ from kivy.event import EventDispatcher
 from kivy.properties import BooleanProperty, DictProperty, StringProperty
 
 from asset_kit.manager.asset_manager import AssetManager
+from game_kit.worlds.tile.tile_world_builder import TileWorldBuilder
 from app_games.arkanoid.model.arkanoid_world import (
     ArkanoidGameOverEvent,
     ArkanoidStateChangedEvent,
@@ -42,7 +43,7 @@ class ArkanoidViewModel(EventDispatcher):
         self.world.on(ArkanoidStateChangedEvent, self._on_state_changed)
         self.world.on(ArkanoidGameOverEvent, self._on_game_over)
 
-        self.world.build(self.assets.load_world_bundle('arkanoid'))
+        TileWorldBuilder.build(self.world, self.assets.load_world_bundle('arkanoid'))
         self._sync_active_tileset()
         self._sync_initial_state()
 

@@ -1,17 +1,17 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Callable, Iterable
 import math
-import numpy as np
-from math_kit import Collider2D, collide_circle_aabb, collide_polygons_sat
+from typing import TYPE_CHECKING, Any, Callable, Iterable
 
-from game_kit.world.protocols import WorldEvent
+import numpy as np
+
 from game_kit.world import World
+from game_kit.world.protocols import WorldEvent
 from game_kit.worlds.tile.map.tile_map import TileMap
 from game_kit.worlds.tile.map.tile_navigation_mixin import TileNavigationMixin
-from game_kit.worlds.tile.tile_object import TileGameObject
 from game_kit.worlds.tile.tile_selection_mixin import TileSelectionMixin
+from math_kit import Collider2D, collide_circle_aabb, collide_polygons_sat
 
 if TYPE_CHECKING:
     from game_kit.worlds.tile.pathfinding.world_adapter import WorldPathfinder
@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 @dataclass(frozen=True, kw_only=True)
 class MapChangedEvent(WorldEvent):
     """Событие смены активной карты или её размеров (виджет сам перестроит камеру и кэш)."""
-    map_name: str = ''
+    map_name: str = ""
 
 
 class TileWorld(TileNavigationMixin, TileSelectionMixin, World):
@@ -34,11 +34,10 @@ class TileWorld(TileNavigationMixin, TileSelectionMixin, World):
         hazard_updater: Callable[[Any, float, TileWorld], None] | None = None,
         **world_kwargs: Any,
     ) -> None:
-        """Initialize a TileWorld with an optional pre-built map or declarative lifecycle."""
         super().__init__(**world_kwargs)
 
         self.maps: dict[str, TileMap] = {}
-        self.active_map_name: str = 'default'
+        self.active_map_name: str = "default"
 
         self.pathfinder = pathfinder
         self.hazard_updater = hazard_updater
@@ -46,156 +45,7 @@ class TileWorld(TileNavigationMixin, TileSelectionMixin, World):
         self._last_fog_signatures: dict[int | str, tuple[Any, ...]] = {}
 
         if tile_map is not None:
-            self.register_map('default', tile_map, set_active=True)
-
-
-    # ------------------------------------------------------------------ #
-    #  Declarative Lifecycle (_build_environment, _create_entity_from_spec, clear)
-    # ------------------------------------------------------------------ #
-
-    def _build_environment(self, cfg: dict[str, Any]) -> None:
-        """Build one or multiple TileMaps, visual layers, and tilesets from ``cfg``."""
-        if not cfg:
-            return
-
-        maps_bucket = cfg.get('maps')
-        if isinstance(maps_bucket, dict) and maps_bucket:
-            first_map_id: str | None = None
-            collected_objects: list[Any] = list(cfg.get('objects') or [])
-
-            for m_key, m_cfg in maps_bucket.items():
-                if not isinstance(m_cfg, dict):
-                    continue
-                mid = str(m_key)
-                if first_map_id is None:
-                    first_map_id = mid
-                self._build_single_map(mid, m_cfg)
-
-                for obj in m_cfg.get('objects') or ():
-                    if isinstance(obj, dict):
-                        obj_copy = dict(obj)
-                        obj_copy.setdefault('map', mid)
-                        collected_objects.append(obj_copy)
-
-            if collected_objects:
-                cfg['objects'] = collected_objects
-
-            target_active = str(cfg.get('active_map') or first_map_id or 'default')
-            if target_active in self.maps:
-                self.set_active_map(target_active)
-            return
-
-        map_id = str(cfg.get('id') or cfg.get('name') or 'default')
-        self._build_single_map(map_id, cfg)
-        self.set_active_map(map_id)
-
-    def _build_single_map(self, map_id: str, cfg: dict[str, Any]) -> TileMap:
-        """Build and populate a single TileMap instance from a normalized map spec."""
-        rows = int(cfg.get('rows', 10))
-        cols = int(cfg.get('cols', 10))
-        fog_enabled = bool(cfg.get('fog_enabled', False))
-        hazards_enabled = bool(cfg.get('hazards_enabled', False))
-        default_move_cost = cfg.get('default_move_cost', 1.0)
-
-        tmap = self.build_map(
-            map_id,
-            rows=rows,
-            cols=cols,
-            fog_enabled=fog_enabled,
-            hazards_enabled=hazards_enabled,
-            default_move_cost=default_move_cost,
-            set_active=False,
-        )
-
-        # Сохраняем словарь тайлсетов бандла на карте
-        tilesets_map = cfg.get('tilesets')
-        if isinstance(tilesets_map, dict):
-            tmap.tilesets = dict(tilesets_map)
-
-        default_ts_name = cfg.get('default_tileset')
-        if default_ts_name is None and len(tmap.tilesets) == 1:
-            default_ts_name = next(iter(tmap.tilesets.keys()))
-
-        # Регистрируем визуальные слои и заполняем начальные матрицы данных
-        layers_cfg = cfg.get('layers')
-        if isinstance(layers_cfg, dict):
-            for layer_name, lcfg in layers_cfg.items():
-                if not isinstance(lcfg, dict):
-                    continue
-                lname = str(layer_name)
-                tmap.add_visual_layer(
-                    lname,
-                    z_index=int(lcfg.get('z_index', 0)),
-                    default=lcfg.get('default', 0),
-                    visible=bool(lcfg.get('visible', True)),
-                    shader=lcfg.get('shader'),
-                    blocks_move=bool(lcfg.get('blocks_move', False)),
-                    blocks_vision=bool(lcfg.get('blocks_vision', False)),
-                    move_costs=lcfg.get('move_costs'),
-                    domain=str(lcfg.get('domain', 'ground')),
-                )
-
-                grid = lcfg.get('grid') if 'grid' in lcfg else lcfg.get('data')
-                if isinstance(grid, list):
-                    for r, row_vals in enumerate(grid):
-                        if r >= rows or not isinstance(row_vals, (list, tuple)):
-                            continue
-                        for c, val in enumerate(row_vals):
-                            if c >= cols:
-                                continue
-                            tmap.set_tile(lname, r, c, val)
-
-        # Применяем основной тайлсет ко всем слоям карты
-        if default_ts_name is not None and str(default_ts_name) in tmap.tilesets:
-            tmap.set_tileset(str(default_ts_name))
-
-        # Точечно переопределяем тайлсеты для слоёв с явным полем 'tileset'
-        if isinstance(layers_cfg, dict):
-            for layer_name, lcfg in layers_cfg.items():
-                if not isinstance(lcfg, dict):
-                    continue
-                ts_ref = lcfg.get('tileset')
-                if ts_ref is not None and str(ts_ref) in tmap.tilesets:
-                    ts_spec = tmap.tilesets[str(ts_ref)]
-                    layer_tiles = ts_spec.get('layers', {}).get(str(layer_name))
-                    if isinstance(layer_tiles, dict):
-                        tmap.set_layer_tileset(
-                            str(layer_name),
-                            {int(tid): val for tid, val in layer_tiles.items()},
-                        )
-
-        return tmap
-
-
-    
-
-    def _create_entity_from_spec(self, spec: dict[str, Any], index: int) -> TileGameObject:
-        """Instantiate a ``TileGameObject`` from a manifest object entry and apply world defaults."""
-        cfg = dict(spec)
-    
-        if 'team' not in cfg:
-            cfg['team'] = 'neutral'
-        if 'map_name' not in cfg and 'map' not in cfg:
-            cfg['map_name'] = self.active_map_name
-
-        # Support legacy 'asset' shorthand and 3-component 'tint'
-        if 'assets' not in cfg and isinstance(cfg.get('asset'), str):
-            cfg['assets'] = {'idle': cfg['asset'].strip('\'"')}
-        if 'tint_color' not in cfg and 'tint' in cfg:
-            raw_tint = cfg['tint']
-            if isinstance(raw_tint, (list, tuple)) and len(raw_tint) == 3:
-                cfg['tint_color'] = (*raw_tint, 1.0)
-            else:
-                cfg['tint_color'] = raw_tint
-
-        tile_size = getattr(self.maps.get(self.active_map_name), 'tile_size', 1.0)
-        obj = TileGameObject.from_spec(cfg, tile_size=tile_size)
-
-        if obj.team and hasattr(self.teams, 'get_team_id'):
-            obj.team_id = self.teams.get_team_id(obj.team)
-
-        return obj
-
+            self.register_map("default", tile_map, set_active=True)
 
     def clear(
         self,
@@ -214,8 +64,7 @@ class TileWorld(TileNavigationMixin, TileSelectionMixin, World):
 
         if maps:
             self.maps.clear()
-            self.active_map_name = 'default'
-
+            self.active_map_name = "default"
         elif self.active_map_name in self.maps:
             active_map = self.maps[self.active_map_name]
             for layer_name in clear_layers:
@@ -228,21 +77,20 @@ class TileWorld(TileNavigationMixin, TileSelectionMixin, World):
 
     @property
     def map(self) -> TileMap:
-        """Active TileMap instance (preserves backward compatibility with ``world.map``)."""
+        """Active TileMap instance (preserves backward compatibility with `world.map`)."""
         if self.active_map_name not in self.maps:
             raise RuntimeError(
-                f'Active map {self.active_map_name!r} is not built yet. '
-                'Call build() or pass tile_map to TileWorld().'
+                f"Active map {self.active_map_name!r} is not built yet. "
+                "Call TileWorldBuilder.build(world, ...) or pass tile_map to TileWorld()."
             )
         return self.maps[self.active_map_name]
 
     @map.setter
     def map(self, value: TileMap) -> None:
-        """Allow direct assignment ``world.map = ...``."""
         self.register_map(self.active_map_name, value, set_active=True)
 
     def register_map(self, name: str, tile_map: TileMap, *, set_active: bool = False) -> TileMap:
-        """Attach an existing ``TileMap`` under ``name``."""
+        """Attach an existing `TileMap` under `name`."""
         self.maps[name] = tile_map
         if set_active or len(self.maps) == 1:
             self.active_map_name = name
@@ -257,21 +105,21 @@ class TileWorld(TileNavigationMixin, TileSelectionMixin, World):
         set_active: bool = False,
         **map_kwargs: Any,
     ) -> TileMap:
-        """Create, register, and return a new ``TileMap`` by ``name``."""
+        """Create, register, and return a new `TileMap` by `name`."""
         tmap = TileMap(rows, cols, **map_kwargs)
         return self.register_map(name, tmap, set_active=set_active)
 
     def get_map(self, name: str | None = None) -> TileMap:
-        """Retrieve a registered map by name, or the currently active map if ``None``."""
+        """Retrieve a registered map by name, or the currently active map if `None`."""
         target = name or self.active_map_name
         if target not in self.maps:
-            raise KeyError(f'TileMap {target!r} not found in world.maps')
+            raise KeyError(f"TileMap {target!r} not found in world.maps")
         return self.maps[target]
 
     def set_active_map(self, name: str) -> TileMap:
         """Switch active map by name and invalidate fog cache."""
         if name not in self.maps:
-            raise KeyError(f'Cannot switch to unknown map {name!r}')
+            raise KeyError(f"Cannot switch to unknown map {name!r}")
         self.active_map_name = name
         self._last_fog_signatures.clear()
         self.last_fog_diffs.clear()
@@ -301,7 +149,7 @@ class TileWorld(TileNavigationMixin, TileSelectionMixin, World):
 
         if respawn:
             self.clear_entities()
-            self.spawn(self.metadata.get('objects'))
+            self.respawn()
 
         self.emit_event(MapChangedEvent(map_name=target_name))
         self.flush_events()
@@ -313,7 +161,7 @@ class TileWorld(TileNavigationMixin, TileSelectionMixin, World):
 
     def _update_team_fog(self) -> None:
         """Recompute per-team Fog of War only when unit cells or vision radii change."""
-        if not self.maps or not getattr(self.map, 'fog_enabled', False):
+        if not self.maps or not getattr(self.map, "fog_enabled", False):
             return
 
         tmap = self.map
@@ -325,13 +173,13 @@ class TileWorld(TileNavigationMixin, TileSelectionMixin, World):
         }
 
         for entity in self.entities:
-            if getattr(entity, 'destroyed', False) or getattr(entity, 'is_effect', False):
+            if getattr(entity, "destroyed", False) or getattr(entity, "is_effect", False):
                 continue
-            radius = int(getattr(entity, 'vision_radius', 0))
+            radius = int(getattr(entity, "vision_radius", 0))
             if not (radius > 0):
                 continue
-            team_key = getattr(entity, 'team_id', 0) or getattr(entity, 'team', 0)
-            if not team_key or team_key == 'neutral':
+            team_key = getattr(entity, "team_id", 0) or getattr(entity, "team", 0)
+            if not team_key or team_key == "neutral":
                 continue
             r, c = entity.cell
             sources_by_team.setdefault(team_key, []).append((r, c, radius))
@@ -360,8 +208,8 @@ class TileWorld(TileNavigationMixin, TileSelectionMixin, World):
             self.hazard_updater(self.map, dt, self)
 
         for entity in list(self.entities):
-            if not getattr(entity, 'destroyed', False):
-                updater = getattr(entity, 'update', None)
+            if not getattr(entity, "destroyed", False):
+                updater = getattr(entity, "update", None)
                 if callable(updater):
                     updater(dt, self)
 
@@ -374,19 +222,19 @@ class TileWorld(TileNavigationMixin, TileSelectionMixin, World):
             return
 
         for entity in self.entities:
-            if getattr(entity, 'destroyed', False):
+            if getattr(entity, "destroyed", False):
                 continue
-            rb = getattr(entity, 'rigid_body', None)
-            col = getattr(entity, 'collider', None)
+            rb = getattr(entity, "rigid_body", None)
+            col = getattr(entity, "collider", None)
             if rb is None or not isinstance(col, Collider2D):
                 continue
 
-            map_key = getattr(entity, 'map_name', '') or self.active_map_name
+            map_key = getattr(entity, "map_name", "") or self.active_map_name
             tmap = self.maps.get(map_key)
             if tmap is None:
                 continue
 
-            ts = getattr(entity, 'tile_size', 1.0) or 1.0
+            ts = getattr(entity, "tile_size", 1.0) or 1.0
             half_ts = 0.5 * ts
             cx, cy = col.world_center(entity.transform)
             radius = col.bounding_radius(entity.transform)
@@ -396,8 +244,10 @@ class TileWorld(TileNavigationMixin, TileSelectionMixin, World):
             r_min = max(0, int(math.floor((cy - radius) / ts)))
             r_max = min(tmap.rows - 1, int(math.floor((cy + radius) / ts)))
 
-            domain = getattr(entity, 'movement_domain', 'ground')
-            restitution = float(entity.props.get('restitution', 0.0)) if hasattr(entity, 'props') else 0.0
+            domain = getattr(entity, "movement_domain", "ground")
+            restitution = (
+                float(entity.props.get("restitution", 0.0)) if hasattr(entity, "props") else 0.0
+            )
 
             for r in range(r_min, r_max + 1):
                 for c in range(c_min, c_max + 1):
@@ -409,8 +259,10 @@ class TileWorld(TileNavigationMixin, TileSelectionMixin, World):
                     min_x, min_y = tile_cx - half_ts, tile_cy - half_ts
                     max_x, max_y = tile_cx + half_ts, tile_cy + half_ts
 
-                    if col.shape == 'circle':
-                        hit, nx, ny, pen = collide_circle_aabb(cx, cy, radius, min_x, min_y, max_x, max_y)
+                    if col.shape == "circle":
+                        hit, nx, ny, pen = collide_circle_aabb(
+                            cx, cy, radius, min_x, min_y, max_x, max_y
+                        )
                     else:
                         tile_poly = np.array(
                             [[min_x, min_y], [max_x, min_y], [max_x, max_y], [min_x, max_y]],
@@ -446,7 +298,3 @@ class TileWorld(TileNavigationMixin, TileSelectionMixin, World):
                         bool(col.is_trigger),
                         cell=(r, c),
                     )
-
-    #-------------------------------------------------------------------------
-
- 

@@ -82,9 +82,9 @@ class EntityRenderer:
             rec.base_sig = _freeze_sig(cur_sig)
             rec.dirty = True
 
-        # 2. Независимые слои-слоты (задел под TileGameObject.slots)
+        # 2. Независимые слои-слоты (работает и с VisualSlots, и с обычным dict)
         raw_slots = getattr(entity, 'slots', None)
-        if isinstance(raw_slots, dict) and raw_slots:
+        if raw_slots:
             active_keys = set(raw_slots.keys())
             for stale_key in list(rec.slot_stacks.keys()):
                 if stale_key not in active_keys:
@@ -108,6 +108,7 @@ class EntityRenderer:
             rec.dirty = True
 
         return rec
+
 
     def step(
         self,

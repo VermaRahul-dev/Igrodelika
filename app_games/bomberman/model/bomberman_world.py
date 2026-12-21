@@ -3,8 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from game_kit.world.protocols import WorldEvent
 from game_kit.world import WorldCommand
+from game_kit.world.protocols import WorldEvent
 from game_kit.worlds.tile.tile_world import TileWorld
 from app_games.bomberman.model.bomberman_core import BombermanCore
 
@@ -18,22 +18,18 @@ ICON_DOOR_CLOSED = 2
 ICON_BONUS_BOMB = 3
 ICON_BONUS_RANGE = 4
 
-
 @dataclass(frozen=True, slots=True)
 class MoveBomberCommand(WorldCommand):
     dr: int = 0
     dc: int = 0
 
-
 @dataclass(frozen=True, slots=True)
 class PlaceBombCommand(WorldCommand):
     pass
 
-
 @dataclass(frozen=True, slots=True)
 class RestartBombermanCommand(WorldCommand):
     pass
-
 
 @dataclass(frozen=True, slots=True)
 class BombermanStateChangedEvent(WorldEvent):
@@ -44,11 +40,9 @@ class BombermanStateChangedEvent(WorldEvent):
     blast_range: int = 2
     step_event: str = ''
 
-
 @dataclass(frozen=True, slots=True)
 class BombermanBoomEvent(WorldEvent):
     count: int = 1
-
 
 @dataclass(frozen=True, slots=True)
 class BombermanGameOverEvent(WorldEvent):
@@ -56,26 +50,19 @@ class BombermanGameOverEvent(WorldEvent):
     score: int = 0
     level: int = 1
 
-
 class BombermanWorld(TileWorld):
     """Мир Бомбермена с плавным перемещением сущностей и прогрессией уровней."""
 
     PLAYER_VISUAL_SPEED: float = 6.8   # клеток/сек
     ENEMY_VISUAL_SPEED: float = 2.6    # клеток/сек
 
-    def __init__(
-        self,
-        manifest: dict[str, Any],
-        tileset_name: str = 'bomberman_dark',
-    ) -> None:
+    def __init__(self) -> None:
         super().__init__(team_count=1, selection_enabled=False)
         self.core = BombermanCore(rows=13, cols=15)
         self.player_obj: Any = None
         self.bomb_objs: dict[int, Any] = {}
         self.enemy_objs: dict[int, Any] = {}
         self.flame_objs: dict[tuple[int, int], Any] = {}
-
-        self.build(manifest, default_tileset=tileset_name)
 
     @staticmethod
     def _step_toward(cur: float, target: float, max_delta: float) -> float:
@@ -84,9 +71,9 @@ class BombermanWorld(TileWorld):
             return target
         return cur + (max_delta if diff > 0.0 else -max_delta)
 
-    def spawn(self, objects_spec: list[dict[str, Any]] | None = None) -> None:
-        super().spawn(objects_spec)
-        if self.map is not None:
+    def spawn_default(self) -> None:
+        """Инициализация арены и сущностей после построения карты через `TileWorldBuilder`."""
+        if self.maps:
             self.core.rows = self.map.rows
             self.core.cols = self.map.cols
 
@@ -139,7 +126,7 @@ class BombermanWorld(TileWorld):
 
         elif isinstance(command, RestartBombermanCommand):
             self.clear(maps=False, clear_layers=('board', 'icons'))
-            self.spawn()
+            self.spawn_default()
 
     def update_world(self, dt: float) -> None:
         super().update_world(dt)

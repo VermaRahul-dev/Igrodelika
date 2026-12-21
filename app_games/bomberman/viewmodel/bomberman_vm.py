@@ -4,10 +4,11 @@ from typing import Any
 
 from kivy.clock import Clock
 from kivy.event import EventDispatcher
-from kivy.properties import BooleanProperty, DictProperty, StringProperty, NumericProperty
+from kivy.properties import BooleanProperty, DictProperty, NumericProperty, StringProperty
 
 from asset_kit.asset_cache import CacheScope
 from asset_kit.manager.asset_manager import AssetManager
+from game_kit.worlds.tile.tile_world_builder import TileWorldBuilder
 from app_games.bomberman.model.bomberman_world import (
     BombermanBoomEvent,
     BombermanGameOverEvent,
@@ -51,10 +52,13 @@ class BombermanViewModel(EventDispatcher):
             'dark':  self.assets.load_tileset('bomberman_dark', scope=CacheScope.SHARED),
         }
 
-        self.world = BombermanWorld(
-            manifest=world_manifest,
-            tileset_name=f'bomberman_{self.mode}',
+        self.world = BombermanWorld()
+        TileWorldBuilder.build(
+            self.world,
+            world_manifest,
+            default_tileset=f'bomberman_{self.mode}',
         )
+
         self.world.on(BombermanStateChangedEvent, self._on_state_changed)
         self.world.on(BombermanBoomEvent, self._on_boom)
         self.world.on(BombermanGameOverEvent, self._on_game_over)

@@ -7,6 +7,7 @@ from kivy.event import EventDispatcher
 from kivy.properties import BooleanProperty, DictProperty, StringProperty
 
 from asset_kit.manager.asset_manager import AssetManager
+from game_kit.worlds.tile.tile_world_builder import TileWorldBuilder
 from model.minesweeper_world import (
     BoardCellsChangedEvent,
     MinesweeperGameOverEvent,
@@ -60,7 +61,7 @@ class MinesweeperViewModel(EventDispatcher):
 
         world = MinesweeperWorld()
         self._bind_world(world)
-        self.world.build(self._world_specs[self.preset_key])
+        TileWorldBuilder.build(self.world, self._world_specs[self.preset_key])
         self._sync_active_tileset()
         self._update_mines_text(self.world.core.remaining_mines)
 
@@ -159,7 +160,7 @@ class MinesweeperViewModel(EventDispatcher):
             return
         self.preset_key = key
         self._reset_ui_indicators()
-        self.world.build(self._world_specs[key])
+        TileWorldBuilder.build(self.world, self._world_specs[key])
         self._sync_active_tileset()
         self._update_mines_text(self.world.core.remaining_mines)
 
@@ -171,7 +172,7 @@ class MinesweeperViewModel(EventDispatcher):
             return
         self._reset_ui_indicators()
         self.world.clear(maps=False, clear_layers=('board', 'icons'))
-        self.world.spawn()
+        self.world.respawn()
         self._update_mines_text(self.world.core.remaining_mines)
 
     def _reset_ui_indicators(self) -> None:

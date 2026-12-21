@@ -3,6 +3,16 @@ from __future__ import annotations
 import math
 from typing import Any
 
+_DIR_TO_DEG: dict[str, float] = {
+    "right": 0.0,
+    "up_right": 45.0,
+    "up": 90.0,
+    "up_left": 135.0,
+    "left": 180.0,
+    "down_left": -135.0,
+    "down": -90.0,
+    "down_right": -45.0,
+}
 
 class FacingController:
     """Updates entity orientation (flip_x, rotation, or 8-dir clip state) from movement delta."""
@@ -40,6 +50,10 @@ class FacingController:
         self._last_x = owner.transform.tx
         self._last_y = owner.transform.ty
         self._initialized = True
+
+        if self.mode == "rotate":
+            base_deg = _DIR_TO_DEG.get(self._last_dir, -90.0)
+            owner.transform.rz = base_deg + self.angle_offset
 
     def update(self, owner: Any, dt: float, world: Any = None) -> None:
         if self.mode == "none":

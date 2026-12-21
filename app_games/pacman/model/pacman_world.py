@@ -1,14 +1,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
 
 import numpy as np
 
-from game_kit.world.protocols import WorldEvent
 from game_kit.world import WorldCommand
+from game_kit.world.protocols import WorldEvent
 from game_kit.worlds.tile.tile_object import TileGameObject
 from game_kit.worlds.tile.tile_world import TileWorld
+from game_kit.worlds.tile.tile_world_builder import TileWorldBuilder
 from app_games.pacman.model.pacman_core import PacmanCore
 
 TILE_FLOOR = 0
@@ -76,11 +76,10 @@ class PacmanWorld(TileWorld):
         self.pacman_obj: TileGameObject | None = None
         self.ghost_objs: list[TileGameObject] = []
 
-    def spawn(self, objects_spec: list[dict[str, Any]] | None = None) -> None:
-        """Spawn entities from manifest ``spawn``/``objects`` and bind ``PacmanCore`` to map grids."""
+    def on_spawned(self) -> None:
+        """Bind ``PacmanCore`` to map grids and spawned entities after build or respawn."""
         self.pacman_obj = None
         self.ghost_objs.clear()
-        super().spawn(objects_spec)
 
         if not self.maps:
             return
@@ -149,29 +148,17 @@ class PacmanWorld(TileWorld):
             keep_progress=keep_progress,
         )
 
-    def _restore_initial_icons_from_metadata(self) -> None:
-        """Restore initial dots and energizers onto ``icons`` layer on level restart."""
-        self.map.clear_layer('icons')
-        layers_cfg = self.metadata.get('layers', {})
-        icons_cfg = layers_cfg.get('icons', {}) if isinstance(layers_cfg, dict) else {}
-        grid = icons_cfg.get('grid') if 'grid' in icons_cfg else icons_cfg.get('data')
-        if isinstance(grid, list):
-            for r, row_vals in enumerate(grid):
-                if r >= self.map.rows or not isinstance(row_vals, (list, tuple)):
-                    continue
-                for c, val in enumerate(row_vals):
-                    if c < self.map.cols and val:
-                        self.map.set_tile('icons', r, c, int(val))
-
     def handle_command(self, command: WorldCommand) -> None:
         """Process queued direction or restart commands."""
         if isinstance(command, SetDirectionCommand):
             self.core.set_direction(command.direction)
         elif isinstance(command, RestartPacmanCommand):
             self.metadata['keep_progress'] = False
-            self.clear(maps=False, clear_layers=('icons',))
-            self._restore_initial_icons_from_metadata()
-            self.spawn(self.metadata.get('objects'))
+            TileWorldBuilder.reset_layers_and_entities(
+                self,
+                self.metadata,
+                clear_layers=('icons',),
+            )
 
     def update_world(self, dt: float) -> None:
         """Advance entity effects and step grid-based Pac-Man/ghost simulation."""
@@ -181,7 +168,7 @@ class PacmanWorld(TileWorld):
             return
 
         self._step_accum += dt
-        if self._step_accum < self.STEP_INTERVAL:
+        if not (self._step_accum >= self.STEP_INTERVAL):
             return
         self._step_accum %= self.STEP_INTERVAL
 
@@ -209,6 +196,7 @@ class PacmanWorld(TileWorld):
                     score=self.core.score,
                 )
             )
+
 
     def _sync_board_and_actors(self) -> None:
         """Project dots/energizers onto ``icons`` layer and update actor transforms."""

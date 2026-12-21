@@ -4,6 +4,14 @@ shared:
   tilesets: [sokoban_light, sokoban_dark]
   default_tileset: sokoban_dark
   object_types:
+    explosion:
+      entity_type: effect
+      scale: 1.3
+      initial_state: boom
+      auto_remove: true
+      visuals: explosion
+      sounds: explosion
+
     worker:
       kind: worker
       #scale: 0.82

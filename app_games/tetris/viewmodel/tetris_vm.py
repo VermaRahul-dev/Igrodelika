@@ -9,6 +9,7 @@ from kivy.properties import BooleanProperty, DictProperty, StringProperty
 
 from asset_kit.asset_cache import CacheScope
 from asset_kit.manager.asset_manager import AssetManager
+from game_kit.worlds.tile.tile_world_builder import TileWorldBuilder
 from app_games.tetris.model.tetris_world import (
     HardDropCommand,
     MoveTetrisCommand,
@@ -40,9 +41,15 @@ class TetrisViewModel(EventDispatcher):
     def __init__(self, assets: AssetManager, **kwargs: Any) -> None:
         super().__init__(**kwargs)
         self.assets = assets
-        manifest = self.assets.load_world_bundle('tetris')
-        self.world = TetrisWorld(manifest=manifest, tileset_name=f'tetris_{self.mode}')
         self.lang = assets.lang or 'en'
+
+        manifest = self.assets.load_world_bundle('tetris')
+        self.world = TetrisWorld()
+        TileWorldBuilder.build(
+            self.world,
+            manifest,
+            default_tileset=f'tetris_{self.mode}',
+        )
 
         self._boom_pool: list[Any] = []
         self._boom_idx: int = 0
@@ -60,7 +67,6 @@ class TetrisViewModel(EventDispatcher):
             'dark':  self.assets.load_tileset('tetris_dark', scope=CacheScope.SHARED),
         }
 
-        #self.world = TetrisWorld(rows=20, cols=10, tileset_spec=self._tilesets[self.mode])
         self.world.on(TetrisStateChangedEvent, self._on_state_changed)
         self.world.on(TetrisGameOverEvent, self._on_game_over)
 

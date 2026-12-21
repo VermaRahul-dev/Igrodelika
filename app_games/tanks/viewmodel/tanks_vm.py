@@ -7,6 +7,7 @@ from kivy.event import EventDispatcher
 from kivy.properties import BooleanProperty, DictProperty, NumericProperty, StringProperty
 
 from asset_kit.manager.asset_manager import AssetManager
+from game_kit.worlds.tile.tile_world_builder import TileWorldBuilder
 from app_games.tanks.model.tanks_world import (
     PlayerFireCommand,
     RestartTanksCommand,
@@ -84,7 +85,7 @@ class TanksViewModel(EventDispatcher):
         self.level_index = self._current_idx + 1
         self.level_key = lvl_key
 
-        self.world.build(lvl_spec, keep_progress=keep_progress)
+        TileWorldBuilder.build(self.world, lvl_spec, keep_progress=keep_progress)
         self._sync_active_tileset()
         self._sync_initial_state()
 

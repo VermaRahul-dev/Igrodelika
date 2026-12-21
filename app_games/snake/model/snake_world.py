@@ -125,7 +125,8 @@ class SnakeWorld(TileWorld):
             self.core.set_direction(command.direction)
         elif isinstance(command, RestartSnakeCommand):
             self.clear(maps=False, clear_layers=('icons',))
-            self.spawn()
+            self.spawn_default()
+
 
     def update_world(self, dt: float):
         """Advance entity effects and step grid-based snake movement on fixed intervals."""

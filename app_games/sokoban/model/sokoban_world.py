@@ -4,10 +4,10 @@ from collections import deque
 from dataclasses import dataclass
 from typing import Any
 
-from game_kit import WorldEvent
-from game_kit import WorldCommand
+from game_kit import WorldCommand, WorldEvent
 from game_kit.worlds.tile.tile_object import TileGameObject
 from game_kit.worlds.tile.tile_world import TileWorld
+from game_kit.worlds.tile.tile_world_builder import TileWorldBuilder
 from app_games.sokoban.model.sokoban_core import (
     ICON_EMPTY,
     ICON_TARGET,
@@ -91,7 +91,7 @@ class SokobanWorld(TileWorld):
 
     @property
     def has_next_level(self) -> bool:
-        return self.level_index + 1 < len(self.level_ids)
+        return not (self.level_index + 1 >= len(self.level_ids))
 
     @property
     def player_obj(self) -> TileGameObject | None:
@@ -110,7 +110,7 @@ class SokobanWorld(TileWorld):
         self.box_objs.clear()
         self.level_index = max(0, min(len(self.level_ids) - 1, index))
         manifest = self._worlds[self.level_ids[self.level_index]]
-        self.build(manifest, default_tileset=self._tileset_name)
+        TileWorldBuilder.build(self, manifest, default_tileset=self._tileset_name)
 
         worker = self.player_obj
         start_pos = (int(round(worker.row)), int(round(worker.col))) if worker else (1, 1)
@@ -124,15 +124,12 @@ class SokobanWorld(TileWorld):
         self.box_objs.clear()
         level_id = self.level_ids[self.level_index]
         manifest = self._worlds[level_id]
-        cfg = manifest.get('world', manifest)
 
-        self.clear(maps=False, entities=True, clear_layers=('board', 'icons'))
-        for layer_name in ('board', 'icons'):
-            grid = cfg.get('layers', {}).get(layer_name, {}).get('grid')
-            if grid is not None:
-                self.map.visual_layers[layer_name].data[:] = grid
-
-        self.spawn(cfg.get('spawn') or cfg.get('objects'))
+        TileWorldBuilder.reset_layers_and_entities(
+            self,
+            manifest,
+            clear_layers=('board', 'icons'),
+        )
         worker = self.player_obj
         start_pos = (int(round(worker.row)), int(round(worker.col))) if worker else (1, 1)
         self.core.load_from_map(self.map, start_pos)
@@ -188,7 +185,6 @@ class SokobanWorld(TileWorld):
             self.restart_level()
         elif isinstance(command, SelectLevelCommand):
             self.load_level(command.level_index)
-
 
     def _enqueue_or_apply_move(self, dr: int, dc: int) -> None:
         if (dr == 0 and dc == 0) or self.core.level_completed:
@@ -268,17 +264,11 @@ class SokobanWorld(TileWorld):
     def _spawn_win_fx(self) -> None:
         for r, c in self.core.targets:
             self._fx_seq += 1
-            self.add_entity(
-                TileGameObject(
-                    entity_id=f'soko_fx_{self._fx_seq}',
-                    kind='explosion',
-                    is_effect=True,
-                    row=float(r),
-                    col=float(c),
-                    scale=1.3,
-                    visuals={'boom': 'explosion'},
-                    initial_state='boom',
-                )
+            self.spawn_entity(
+                'explosion',
+                entity_id=f'soko_fx_{self._fx_seq}',
+                row=float(r),
+                col=float(c),
             )
 
     def _sync_level(self, step_event: str = '', *, did_push: bool = False) -> None:

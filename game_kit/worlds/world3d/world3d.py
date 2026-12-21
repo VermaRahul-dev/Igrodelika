@@ -10,7 +10,7 @@ from game_kit.worlds.world3d.camera3d import Camera3D
 from game_kit.worlds.world3d.object3d import GameObject3D
 from math_kit import Collider3D
 from math_kit.geometry3d import ray_intersects_aabb3d
-from math_kit.transform import Transform
+
 AABB3D = tuple[float, float, float, float, float, float]
 
 
@@ -36,7 +36,6 @@ class World3D(World):
             tuple[Any, tuple[float, float, float], float, float, tuple[float, float, float]]
         ] = []
 
-        # Базовая свободная камера мира и ссылка на текущую активную камеру
         self.god_camera: Camera3D = Camera3D(mode="free")
         self.active_camera: Camera3D = self.god_camera
 
@@ -53,7 +52,6 @@ class World3D(World):
         """Set active `Camera3D` for rendering."""
         self.active_camera = camera
         camera.update(0.0, self)
-
 
     def watch(
         self,
@@ -79,9 +77,8 @@ class World3D(World):
         self.set_active_camera(self.god_camera)
         return self.god_camera
 
-
     # ------------------------------------------------------------------ #
-    #  Environment & World Build
+    #  Environment & Lifecycle
     # ------------------------------------------------------------------ #
 
     def add_static_collider(
@@ -93,7 +90,7 @@ class World3D(World):
         max_y: float,
         max_z: float,
     ) -> AABB3D:
-        """Register an immovable world-space AABB obstacle (wall, pillar, floor block, stair step)."""
+        """Register an immovable world-space AABB obstacle."""
         box: AABB3D = (
             min(float(min_x), float(max_x)),
             min(float(min_y), float(max_y)),
@@ -104,76 +101,6 @@ class World3D(World):
         )
         self.static_colliders.append(box)
         return box
-
-    def _build_environment(self, cfg: dict[str, Any]) -> None:
-        """Read 3D scene settings (`ground_y`, `gravity`, `models`, `camera`, `lighting`, `colliders`, `geometry`)."""
-        if not cfg:
-            return
-
-        if "ground_y" in cfg:
-            raw_gy = cfg["ground_y"]
-            self.ground_y = float(raw_gy) if raw_gy is not None else None
-        if "gravity" in cfg:
-            self.gravity = float(cfg["gravity"])
-
-        raw_models = cfg.get("models")
-        self.models = dict(raw_models) if isinstance(raw_models, dict) else {}
-
-        raw_cam = cfg.get("camera")
-        self.camera_config = dict(raw_cam) if isinstance(raw_cam, dict) else {}
-        self.god_camera = Camera3D(mode="free")
-        if self.camera_config:
-            pos = self.camera_config.get("position") or self.camera_config.get("pos") or (0.0, 1.6, 4.0)
-            self.god_camera.position = (float(pos[0]), float(pos[1]), float(pos[2]))
-            self.god_camera.yaw = float(self.camera_config.get("yaw", 0.0))
-            self.god_camera.pitch = float(self.camera_config.get("pitch", 0.0))
-            if "distance" in self.camera_config:
-                self.god_camera.distance = float(self.camera_config["distance"])
-            if "shoulder_offset" in self.camera_config:
-                self.god_camera.shoulder_offset = float(self.camera_config["shoulder_offset"])
-        self.active_camera = self.god_camera
-
-        raw_light = cfg.get("lighting")
-        self.lighting_config = dict(raw_light) if isinstance(raw_light, dict) else {}
-
-        self.lights.clear()
-        raw_lights = cfg.get("lights")
-        if isinstance(raw_lights, list):
-            from graphic_kit.g3d.light3d import PointLight3D
-            for l_entry in raw_lights:
-                if isinstance(l_entry, dict):
-                    self.lights.append(PointLight3D.from_spec(l_entry))
-
-        # Сначала читаем явные коллайдеры из манифеста (если заданы вручную)
-        self.static_colliders.clear()
-        raw_cols = cfg.get("colliders")
-        if isinstance(raw_cols, list):
-            for entry in raw_cols:
-                if isinstance(entry, dict):
-                    if "min" in entry and "max" in entry:
-                        mn, mx = entry["min"], entry["max"]
-                        self.add_static_collider(mn[0], mn[1], mn[2], mx[0], mx[1], mx[2])
-                    elif "pos" in entry and "size" in entry:
-                        px, py, pz = entry["pos"]
-                        sx, sy, sz = entry["size"]
-                        self.add_static_collider(
-                            px - sx * 0.5, py - sy * 0.5, pz - sz * 0.5,
-                            px + sx * 0.5, py + sy * 0.5, pz + sz * 0.5,
-                        )
-                elif isinstance(entry, (list, tuple)) and len(entry) >= 6:
-                    self.add_static_collider(*entry[:6])
-
-        # Затем строим процедурную архитектуру (полы, стены, проёмы, лестницы) и её коллайдеры
-        self._build_geometry(cfg.get("geometry"))
-
-    def build(self, spec: dict[str, Any]) -> World3D:
-        """Build 3D world environment, spawn entities, and attach initial camera target if configured."""
-        super().build(spec)
-        target_ref = self.camera_config.get("target")
-        if target_ref:
-            cam_mode = self.camera_config.get("mode")
-            self.watch(target_ref, mode=str(cam_mode) if cam_mode else None)
-        return self
 
     def clear(
         self,
@@ -194,26 +121,9 @@ class World3D(World):
             self.god_camera.mode = "free"
             self.active_camera = self.god_camera
 
-    def _create_entity_from_spec(self, spec: dict[str, Any], index: int) -> GameObject3D:
-        """Instantiate a `GameObject3D` (or `Door3D`) from a manifest/prefab entry."""
-        cfg = dict(spec)
-
-        model_ref = cfg.get("model")
-        if isinstance(model_ref, str) and model_ref.strip() in self.models:
-            cfg["model"] = self.models[model_ref.strip()]
-
-        if cfg.get("entity_type") == "door" or "door_type" in cfg:
-            from game_kit.worlds.world3d.door3d import Door3D
-            return Door3D.from_spec(cfg)
-
-        if cfg.get("entity_type") in ("sky", "sky_dome"):
-            from game_kit.worlds.world3d.sky3d import SkyDome3D
-            return SkyDome3D.from_spec(cfg)
-        
-        obj = GameObject3D.from_spec(cfg)
-        if obj.team:
-            obj.team_id = self.teams.get_team_id(obj.team)
-        return obj
+    # ------------------------------------------------------------------ #
+    #  Simulation Loop
+    # ------------------------------------------------------------------ #
 
     def update(self, dt: float) -> None:
         """Advance simulation, physics, collisions, and update active camera."""
@@ -231,96 +141,7 @@ class World3D(World):
             entity.update(dt, self)
 
     # ------------------------------------------------------------------ #
-    #  Declarative 3D Architecture Builder
-    # ------------------------------------------------------------------ #
-
-    def _build_geometry(self, items: Any) -> None:
-        """Build procedural static geometry models & colliders from a declarative `geometry` list."""
-        self.static_models.clear()
-        if not isinstance(items, list) or not items:
-            return
-
-        from asset_kit.manager.asset_manager import AssetManager
-        from graphic_kit.g3d.factories.model_factory import ModelFactory
-
-        assets = AssetManager.default()
-
-        for entry in items:
-            if not isinstance(entry, dict):
-                continue
-
-            tex_name = entry.get("texture")
-            tex = assets.load_texture(str(tex_name)) if tex_name else None
-
-            bark_name = entry.get("bark_texture") or entry.get("trunk_texture")
-            bark_tex = assets.load_texture(str(bark_name)) if bark_name else None
-
-            raw_col = entry.get("color")
-            if isinstance(raw_col, (list, tuple)) and len(raw_col) >= 3:
-                color = (
-                    float(raw_col[0]),
-                    float(raw_col[1]),
-                    float(raw_col[2]),
-                    float(raw_col[3]) if len(raw_col) >= 4 else 1.0,
-                )
-            else:
-                color = (1.0, 1.0, 1.0, 1.0)
-
-            model, local_boxes = ModelFactory.build_geometry(
-                entry,
-                texture=tex,
-                bark_texture=bark_tex,
-                color=color,
-            )
-            if model is None:
-                continue
-
-            raw_pos = entry.get("position") or entry.get("pos") or (0.0, 0.0, 0.0)
-            px = float(raw_pos[0]) if len(raw_pos) >= 1 else 0.0
-            py = float(raw_pos[1]) if len(raw_pos) >= 2 else 0.0
-            pz = float(raw_pos[2]) if len(raw_pos) >= 3 else 0.0
-
-            rot_y = float(entry.get("rot_y", entry.get("angle", 0.0)))
-            if str(entry.get("axis", "")).lower() == "zy":
-                rot_y += 90.0
-
-            raw_scale = entry.get("scale")
-            if isinstance(raw_scale, (int, float)):
-                sx = sy = sz = float(raw_scale)
-            elif isinstance(raw_scale, (list, tuple)) and len(raw_scale) >= 3:
-                sx, sy, sz = float(raw_scale[0]), float(raw_scale[1]), float(raw_scale[2])
-            else:
-                sx = sy = sz = 1.0
-
-            uniform_scale = (sx + sy + sz) / 3.0
-            self.static_models.append((model, (px, py, pz), uniform_scale, rot_y, (0.0, 0.0, 0.0)))
-            
-            solid = bool(entry.get("solid", True))
-            if solid and local_boxes:
-                rad = math.radians(rot_y)
-                cos_y = math.cos(rad)
-                sin_y = math.sin(rad)
-
-                for bx0, by0, bz0, bx1, by1, bz1 in local_boxes:
-                    corners = (
-                        (bx0 * sx, bz0 * sz),
-                        (bx1 * sx, bz0 * sz),
-                        (bx1 * sx, bz1 * sz),
-                        (bx0 * sx, bz1 * sz),
-                    )
-                    xs = [lx * cos_y + lz * sin_y for lx, lz in corners]
-                    zs = [-lx * sin_y + lz * cos_y for lx, lz in corners]
-                    self.add_static_collider(
-                        px + min(xs),
-                        py + by0 * sy,
-                        pz + min(zs),
-                        px + max(xs),
-                        py + by1 * sy,
-                        pz + max(zs),
-                    )
-
-    # ------------------------------------------------------------------ #
-    #  3D Environment & Entity Collision Resolution
+    #  3D Environment Collision Resolution
     # ------------------------------------------------------------------ #
 
     def _push_entity_out_of_environment(self, entity: GameObject3D) -> None:
@@ -349,7 +170,6 @@ class World3D(World):
             if hit and pen > 0.0:
                 ent_box = col.get_world_aabb(entity.transform)
                 rise = box[4] - ent_box[1]
-                # Автоподъём по ступеньке при горизонтальном касании невысокого препятствия
                 if 0.5 > abs(ny) and step_height >= rise > 0.0:
                     entity.transform.ty += rise + 1e-3
                     if any(col.collide_aabb(entity.transform, b)[0] for b in self.static_colliders):
@@ -445,7 +265,7 @@ class World3D(World):
                 self._push_entity_out_of_environment(entity)
 
     # ------------------------------------------------------------------ #
-    #  3D Raycasting
+    #  3D Raycasting & Interactions
     # ------------------------------------------------------------------ #
 
     def raycast(
@@ -498,10 +318,6 @@ class World3D(World):
 
         return best_dist if found else None
 
-
-    #----------------------------------------------------------------------------
-    #
-    #-----------------------------------------------------------------------------
     def toggle_nearest_door(self, actor: Any, max_distance: float = 2.6) -> Any:
         """Toggle the closest `Door3D` entity near `actor`."""
         if actor is None:

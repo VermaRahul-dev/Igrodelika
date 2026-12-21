@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
+from dataclasses import InitVar, dataclass, field
 from typing import Any
 
 import numpy as np
@@ -19,115 +20,73 @@ _TILE_TYPE_DEFAULTS: dict[str, bool] = {
 }
 
 
+@dataclass(slots=True, kw_only=True)
 class TileGameObject(GameObject):
     """Lightweight grid-based entity supporting TileWorld contracts and Sokoban movement."""
 
-    __slots__ = (
-        "tile_size",
-        "speed",
-        "blocks_cell",
-        "pushable",
-        "footprint",
-        "solid_cells",
-        "vision_radius",
-        "map_name",
-        "tile_layer",
-        "movement_domain",
-        "submerged",
-        "show_route",
-        "commander_id",
-        "minion_ids",
-        "minion_role",
-        "follow_distance",
-        "_is_moving_grid",
-        "_target_row",
-        "_target_col",
-        "_held_dir",
-        "_buffered_dir",
-        "on_bump",
-        "on_push",
-    )
+    # --- Init-only helpers ---
+    row: InitVar[float] = 0.0
+    col: InitVar[float] = 0.0
+    layer: InitVar[str | int] = "objects"
 
-    def __init__(
-        self,
-        row: float = 0.0,
-        col: float = 0.0,
-        *,
-        tile_size: float = 1.0,
-        speed: float = 4.0,
-        move_speed: float | None = None,
-        blocks_cell: bool | None = None,
-        pushable: bool = False,
-        footprint: tuple[int, int] = (1, 1),
-        solid_cells: Iterable[tuple[int, int]] | None = None,
-        vision_radius: int = 0,
-        map_name: str = "main",
-        layer: str | int = "objects",
-        movement_domain: str = "ground",
-        submerged: bool = False,
-        show_route: bool = False,
-        commander_id: str | None = None,
-        minion_ids: Iterable[str] | None = None,
-        minion_role: str | None = None,
-        follow_distance: float = 1.5,
-        scale: float | tuple[float, float] = 1.0,
-        initial_state: str | None = None,
-        is_effect: bool = False,
-        on_bump: Callable[[TileGameObject, int, int, Any], None] | None = None,
-        on_push: Callable[[TileGameObject, TileGameObject, int, int, Any], bool] | None = None,
-        **kwargs: Any,
-    ) -> None:
-        if is_effect and "entity_type" not in kwargs:
-            kwargs["entity_type"] = "effect"
-        if initial_state is not None and "state" not in kwargs:
-            kwargs["state"] = initial_state
-        if isinstance(layer, int) and "z_layer" not in kwargs:
-            kwargs["z_layer"] = layer
+    # --- Grid & Movement configuration ---
+    tile_size: float = 1.0
+    speed: float = 4.0
+    blocks_cell: bool | None = None
+    pushable: bool = False
+    footprint: tuple[int, int] = (1, 1)
+    solid_cells: set[tuple[int, int]] | None = None
+    vision_radius: int = 0
+    map_name: str = "main"
+    tile_layer: str = "objects"
+    movement_domain: str = "ground"
+    submerged: bool = False
+    show_route: bool = False
 
-        super().__init__(**kwargs)
+    # --- Squad / AI hierarchy ---
+    commander_id: str | None = None
+    minion_ids: list[str] = field(default_factory=list)
+    minion_role: str | None = None
+    follow_distance: float = 1.5
 
-        self.tile_size: float = float(tile_size) if tile_size else 1.0
-        self.speed: float = float(move_speed if move_speed is not None else speed)
-        default_blocks = _TILE_TYPE_DEFAULTS.get(self.entity_type, False)
-        self.blocks_cell: bool = default_blocks if blocks_cell is None else bool(blocks_cell)
-        self.pushable: bool = bool(pushable)
+    # --- Direct Navigation Subsystem ---
+    navigator: Any = None
 
-        self.footprint: tuple[int, int] = (int(footprint[0]), int(footprint[1]))
-        self.solid_cells: set[tuple[int, int]] | None = (
-            {(int(r), int(c)) for r, c in solid_cells} if solid_cells is not None else None
-        )
-        self.vision_radius: int = int(vision_radius)
-        self.map_name: str = str(map_name)
-        self.tile_layer: str = str(layer)
-        self.movement_domain: str = str(movement_domain)
-        self.submerged: bool = bool(submerged)
-        self.show_route: bool = bool(show_route)
+    # --- Callbacks ---
+    on_bump: Callable[[TileGameObject, int, int, Any], None] | None = None
+    on_push: Callable[[TileGameObject, TileGameObject, int, int, Any], bool] | None = None
 
-        self.commander_id: str | None = commander_id
-        self.minion_ids: list[str] = list(minion_ids) if minion_ids else []
-        self.minion_role: str | None = minion_role
-        self.follow_distance: float = float(follow_distance)
+    # --- Internal grid movement state ---
+    _is_moving_grid: bool = field(default=False, init=False, repr=False)
+    _target_row: float = field(default=0.0, init=False, repr=False)
+    _target_col: float = field(default=0.0, init=False, repr=False)
+    _held_dir: tuple[int, int] | None = field(default=None, init=False, repr=False)
+    _buffered_dir: tuple[int, int] | None = field(default=None, init=False, repr=False)
 
-        self.transform.tx = float(col) * self.tile_size
-        self.transform.ty = float(row) * self.tile_size
-        if isinstance(scale, (tuple, list)):
-            self.transform.sx = float(scale[0])
-            self.transform.sy = float(scale[1])
-        else:
-            s = float(scale)
-            self.transform.sx = s
-            self.transform.sy = s
+    def __post_init__(self, row: float, col: float, layer: str | int) -> None:
+        if isinstance(layer, int) and self.z_layer is None:
+            self.z_layer = layer
+        self.tile_layer = str(layer)
 
-        self._is_moving_grid: bool = False
-        self._target_row: float = float(row)
-        self._target_col: float = float(col)
-        self._held_dir: tuple[int, int] | None = None
-        self._buffered_dir: tuple[int, int] | None = None
+        GameObject.__post_init__(self)
 
-        self.on_bump: Callable[[TileGameObject, int, int, Any], None] | None = on_bump
-        self.on_push: Callable[[TileGameObject, TileGameObject, int, int, Any], bool] | None = (
-            on_push
-        )
+        self.tile_size = float(self.tile_size) if self.tile_size else 1.0
+        self.speed = float(self.speed)
+        if self.blocks_cell is None:
+            self.blocks_cell = _TILE_TYPE_DEFAULTS.get(self.entity_type, False)
+
+        self.footprint = (int(self.footprint[0]), int(self.footprint[1]))
+        if self.solid_cells is not None:
+            self.solid_cells = {(int(r), int(c)) for r, c in self.solid_cells}
+        self.minion_ids = list(self.minion_ids) if self.minion_ids else []
+
+        if row != 0.0 or col != 0.0:
+            self.transform.set_pos(float(col) * self.tile_size, float(row) * self.tile_size)
+            if self.transform_start is not None:
+                self.transform_start.set_pos(self.transform.tx, self.transform.ty, self.transform.tz)
+
+        self._target_row = self.row
+        self._target_col = self.col
 
         if self.collider is None:
             self.collider = Collider2D(
@@ -136,7 +95,8 @@ class TileGameObject(GameObject):
                 height=self.tile_size * self.footprint[0],
             )
 
-
+        if self.navigator is not None and hasattr(self.navigator, "on_attach"):
+            self.navigator.on_attach(self)
 
     # --- Grid coordinates & TileWorld contract ---
 
@@ -162,7 +122,7 @@ class TileGameObject(GameObject):
 
     @property
     def is_blocking(self) -> bool:
-        return self.blocks_cell and not self.destroyed
+        return bool(self.blocks_cell) and not self.destroyed
 
     @property
     def occupied_cells(self) -> list[tuple[int, int]]:
@@ -181,14 +141,6 @@ class TileGameObject(GameObject):
         return self.row + max(0, self.footprint[0] - 1)
 
     @property
-    def angle(self) -> float:
-        return self.transform.rz
-
-    @angle.setter
-    def angle(self, value: float) -> None:
-        self.transform.rz = float(value)
-
-    @property
     def center_xy(self) -> tuple[float, float]:
         fp_r, fp_c = self.footprint
         return (self.col + fp_c * 0.5, self.row + fp_r * 0.5)
@@ -198,41 +150,15 @@ class TileGameObject(GameObject):
         col = self.collider
         if col is None:
             return 0.5
-        if hasattr(col, 'radius'):
+        if hasattr(col, "radius"):
             return float(col.radius)
-        if hasattr(col, 'half_extents'):
+        if hasattr(col, "half_extents"):
             hx, hy = col.half_extents[0], col.half_extents[1]
             return float((hx * hx + hy * hy) ** 0.5)
-        if hasattr(col, 'size'):
+        if hasattr(col, "size"):
             sx, sy = col.size[0], col.size[1]
             return float(max(sx, sy) * 0.5)
         return 0.5
-    
-    @property
-    def scale_x(self) -> float:
-        return self.transform.sx
-
-    @scale_x.setter
-    def scale_x(self, value: float) -> None:
-        self.transform.sx = float(value)
-
-    @property
-    def scale_y(self) -> float:
-        return self.transform.sy
-
-    @scale_y.setter
-    def scale_y(self, value: float) -> None:
-        self.transform.sy = float(value)
-
-    @property
-    def scale(self) -> float:
-        return (self.transform.sx + self.transform.sy) * 0.5
-
-    @scale.setter
-    def scale(self, value: float) -> None:
-        s = float(value)
-        self.transform.sx = s
-        self.transform.sy = s
 
     def teleport(self, row: float, col: float) -> None:
         """Instantly place the object at `(row, col)` and reset grid movement."""
@@ -241,7 +167,10 @@ class TileGameObject(GameObject):
         self._target_col = float(col)
         self._is_moving_grid = False
         self._buffered_dir = None
+        if self.facing is not None and hasattr(self.facing, "on_attach"):
+            self.facing.on_attach(self)
         self._mark_dirty(DIRTY_POS)
+
 
     def get_world_polygon(self) -> np.ndarray:
         """Compute world-space vertices via `Collider2D` and `Transform`."""
@@ -305,7 +234,6 @@ class TileGameObject(GameObject):
         dc: int,
         context: Any,
     ) -> bool:
-        """Check `TileMapNavigationMixin` step passability and pushable entities."""
         if context is None:
             return True
 
@@ -371,109 +299,10 @@ class TileGameObject(GameObject):
             if next_dir is not None:
                 self.move_grid_step(next_dir[0], next_dir[1], context=world)
 
+    def update(self, dt: float, world: Any = None) -> None:
+        if self.destroyed:
+            return
+        if self.navigator is not None:
+            self.navigator.update(self, dt, world)
+        GameObject.update(self, dt, world)
 
-    @classmethod
-    def from_spec(cls, spec: dict[str, Any], **overrides: Any) -> TileGameObject:
-        """Instantiate a TileGameObject from a prefab/manifest dictionary."""
-        cfg: dict[str, Any] = dict(spec)
-        if overrides:
-            cfg.update(overrides)
-
-        base = GameObject.from_spec(cfg)
-
-        raw_fp = cfg.get("footprint")
-        footprint = (
-            (int(raw_fp[0]), int(raw_fp[1]))
-            if isinstance(raw_fp, (list, tuple)) and len(raw_fp) >= 2
-            else (1, 1)
-        )
-        raw_solid = cfg.get("solid_cells")
-        solid_cells = (
-            [(int(c[0]), int(c[1])) for c in raw_solid]
-            if isinstance(raw_solid, (list, tuple))
-            else None
-        )
-
-        raw_scale = cfg.get("scale", 1.0)
-        init_scale = 1.0 if isinstance(raw_scale, (list, tuple)) else float(raw_scale)
-
-        obj = cls(
-            row=float(cfg.get("row", 0.0)),
-            col=float(cfg.get("col", 0.0)),
-            tile_size=float(cfg.get("tile_size", 1.0)),
-            speed=float(cfg.get("speed", 4.0)),
-            move_speed=cfg.get("move_speed"),
-            blocks_cell=cfg.get("blocks_cell"),
-            pushable=bool(cfg.get("pushable", False)),
-            footprint=footprint,
-            solid_cells=solid_cells,
-            vision_radius=int(cfg.get("vision_radius", 0)),
-            map_name=str(cfg.get("map_name") or cfg.get("map") or "main"),
-            layer=cfg.get("layer", "objects"),
-            movement_domain=str(cfg.get("movement_domain", "ground")),
-            submerged=bool(cfg.get("submerged", False)),
-            show_route=bool(cfg.get("show_route", False)),
-            commander_id=cfg.get("commander_id"),
-            minion_ids=cfg.get("minion_ids"),
-            minion_role=cfg.get("minion_role"),
-            follow_distance=float(cfg.get("follow_distance", 1.5)),
-            scale=init_scale,
-            entity_id=base.entity_id,
-            kind=base.kind,
-            entity_type=base.entity_type,
-            team=base.team,
-            team_id=base.team_id,
-            tags=base.tags,
-            immune_tags=base.immune_tags,
-            props=dict(base.props),
-            z_layer=base.z_layer,
-            selectable=base.selectable,
-            group_selectable=base.group_selectable,
-            rigid_body=base.rigid_body,
-            collider=base.collider,
-            state=base.state,
-            visuals=base.visuals,
-            sounds=base.sounds,
-            overlay_layers=base.overlay_layers,
-            current_visual=base.current_visual,
-            tint_color=base.tint_color,
-            visible=base.visible,
-            playing=base.playing,
-            flip_x=base.flip_x,
-            flip_y=base.flip_y,
-            lifetime=base.lifetime,
-            auto_remove=base.auto_remove,
-        )
-        obj.transform.rz = base.transform.rz
-
-        if isinstance(raw_scale, (list, tuple)) and len(raw_scale) >= 2:
-            obj.scale_x = float(raw_scale[0])
-            obj.scale_y = float(raw_scale[1])
-        else:
-            if "scale_x" in cfg:
-                obj.scale_x = float(cfg["scale_x"])
-            if "scale_y" in cfg:
-                obj.scale_y = float(cfg["scale_y"])
-
-        if base._components:
-            for comp in base._components.values():
-                obj.add_component(comp)
-
-        nav_keys = ("navigable", "use_terrain_cost", "path_algo", "auto_replan", "pass_through_allies")
-        if cfg.get("navigable", False) or any(k in cfg for k in nav_keys[1:]):
-            from game_kit.go.components.grid_navigator import GridNavigator
-            obj.add_component(
-                GridNavigator(
-                    speed=obj.speed,
-                    auto_replan=bool(cfg.get("auto_replan", True)),
-                    path_algo=str(cfg.get("path_algo", "astar")),
-                    path_diagonal=bool(cfg.get("path_diagonal", True)),
-                    use_terrain_cost=bool(cfg.get("use_terrain_cost", True)),
-                    allow_unexplored=bool(cfg.get("allow_unexplored", True)),
-                    use_fog_for_path=bool(cfg.get("use_fog_for_path", True)),
-                    pass_through_allies=bool(cfg.get("pass_through_allies", False)),
-                    lookahead=int(cfg.get("lookahead", 2)),
-                )
-            )
-
-        return obj

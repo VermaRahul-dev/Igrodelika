@@ -1,41 +1,34 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
 
-from game_kit.world.protocols import WorldEvent
 from game_kit.world import WorldCommand
+from game_kit.world.protocols import WorldEvent
 from game_kit.worlds.tile.tile_world import TileWorld
 from app_games.tetris.model.tetris_core import ShapeMap, TetrisCore
 
 TILE_EMPTY = 0
 TILE_GHOST = 8
 
-
 @dataclass(frozen=True, slots=True)
 class MoveTetrisCommand(WorldCommand):
     dc: int = 0
-
 
 @dataclass(frozen=True, slots=True)
 class RotateTetrisCommand(WorldCommand):
     pass
 
-
 @dataclass(frozen=True, slots=True)
 class SoftDropCommand(WorldCommand):
     pass
-
 
 @dataclass(frozen=True, slots=True)
 class HardDropCommand(WorldCommand):
     pass
 
-
 @dataclass(frozen=True, slots=True)
 class RestartTetrisCommand(WorldCommand):
     pass
-
 
 @dataclass(frozen=True, slots=True)
 class TetrisStateChangedEvent(WorldEvent):
@@ -45,31 +38,22 @@ class TetrisStateChangedEvent(WorldEvent):
     cleared_count: int = 0
     step_event: str = ''
 
-
 @dataclass(frozen=True, slots=True)
 class TetrisGameOverEvent(WorldEvent):
     score: int = 0
     lines: int = 0
 
-
 class TetrisWorld(TileWorld):
     """Мир Тетриса, управляемый декларативным манифестом tetris.world (слои board и locked)."""
 
-    def __init__(
-        self,
-        manifest: dict[str, Any],
-        tileset_name: str = 'tetris_dark',
-    ) -> None:
+    def __init__(self) -> None:
         super().__init__(team_count=1, selection_enabled=False)
-        self._tileset_name: str = tileset_name
         self._drop_accum: float = 0.0
-
         self.core = TetrisCore(rows=20, cols=10)
-        self.build(manifest, default_tileset=tileset_name)
 
-    def spawn(self, objects_spec: list[dict[str, Any]] | None = None) -> None:
-        super().spawn(objects_spec)
-        if self.map is not None:
+    def spawn_default(self) -> None:
+        """Инициализировать ядро Тетриса под размеры активной карты и фигуры из манифеста."""
+        if self.maps:
             self.core.rows = self.map.rows
             self.core.cols = self.map.cols
 
@@ -90,8 +74,7 @@ class TetrisWorld(TileWorld):
         )
 
     def set_tileset(self, tileset_name: str) -> None:
-        self._tileset_name = tileset_name
-        if self.map is not None:
+        if self.maps:
             self.map.set_tileset(tileset_name)
 
     def handle_command(self, command: WorldCommand) -> None:
@@ -109,7 +92,7 @@ class TetrisWorld(TileWorld):
             self._handle_step_outcome(ev, cleared)
         elif isinstance(command, RestartTetrisCommand):
             self.clear(maps=False, clear_layers=('board', 'locked'))
-            self.spawn()
+            self.spawn_default()
 
     def update_world(self, dt: float) -> None:
         super().update_world(dt)
@@ -127,7 +110,7 @@ class TetrisWorld(TileWorld):
 
         self._drop_accum += dt
         interval = self.core.drop_interval
-        if self._drop_accum < interval:
+        if not (self._drop_accum >= interval):
             return
         self._drop_accum %= interval
 
@@ -193,11 +176,11 @@ class TetrisWorld(TileWorld):
 
         # 2. Ghost-тень падения — в базовый слой board
         for r, c in self.core.get_ghost_cells():
-            if 0 <= r < self.core.rows and 0 <= c < self.core.cols:
+            if self.core.rows > r >= 0 and self.core.cols > c >= 0:
                 self.map.set_tile('board', r, c, TILE_GHOST)
 
         # 3. Активная падающая фигура — в слой board
         active_id = self.core.current_tile_id
         for r, c in self.core.get_active_cells():
-            if 0 <= r < self.core.rows and 0 <= c < self.core.cols:
+            if self.core.rows > r >= 0 and self.core.cols > c >= 0:
                 self.map.set_tile('board', r, c, active_id)

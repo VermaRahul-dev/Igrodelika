@@ -7,6 +7,7 @@ from kivy.event import EventDispatcher
 from kivy.properties import DictProperty, NumericProperty, StringProperty
 
 from asset_kit.manager.asset_manager import AssetManager
+from game_kit.worlds.tile.tile_world_builder import TileWorldBuilder
 from app_games.pacman.model.pacman_world import (
     PacmanGameOverEvent,
     PacmanStateChangedEvent,
@@ -67,7 +68,7 @@ class PacmanViewModel(EventDispatcher):
         self.level_key = lvl_key
         self._last_direction = None
 
-        self.world.build(lvl_spec, keep_progress=keep_progress)
+        TileWorldBuilder.build(self.world, lvl_spec, keep_progress=keep_progress)
         self._sync_initial_state()
 
     def next_level(self) -> None:

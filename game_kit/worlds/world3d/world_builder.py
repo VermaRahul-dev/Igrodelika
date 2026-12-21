@@ -1,0 +1,235 @@
+"""Stateless declarative builder for `World3D` environments, lighting, cameras, geometry, and entities."""
+
+from __future__ import annotations
+
+import math
+from typing import TYPE_CHECKING, Any
+
+from game_kit.world.world_builder import WorldBuilder
+from game_kit.worlds.world3d.object_builder import Object3DBuilder
+from game_kit.worlds.world3d.camera3d import Camera3D
+from .sky3d import SkyDome3D
+
+if TYPE_CHECKING:
+    from game_kit.worlds.world3d.object3d import GameObject3D
+    from game_kit.worlds.world3d.world3d import World3D
+
+
+class World3DBuilder(WorldBuilder):
+    """Stateless builder populating a `World3D` instance from a scene specification dictionary."""
+
+    @classmethod
+    def build_environment(cls, world: World3D, cfg: dict[str, Any]) -> None:  # type: ignore[override]
+        """Read 3D scene settings and populate world environment state."""
+        if not cfg:
+            return
+
+        cls._apply_physics_settings(world, cfg)
+        cls._apply_models_catalog(world, cfg.get("models"))
+        cls._build_camera(world, cfg.get("camera"))
+        cls._build_lighting(world, cfg.get("lighting"), cfg.get("lights"))
+        cls._build_explicit_colliders(world, cfg.get("colliders"))
+        cls._build_geometry(world, cfg.get("geometry"))
+
+    @classmethod
+    def post_build(cls, world: World3D, cfg: dict[str, Any]) -> None:  # type: ignore[override]
+        """Attach initial camera target after entities have been spawned."""
+        target_ref = world.camera_config.get("target")
+        if target_ref:
+            cam_mode = world.camera_config.get("mode")
+            world.watch(target_ref, mode=str(cam_mode) if cam_mode else None)
+
+    @classmethod
+    def create_entity(
+        cls,
+        world: World3D,  # type: ignore[override]
+        spec: dict[str, Any],
+        index: int = 0,
+    ) -> GameObject3D:
+        """Instantiate `GameObject3D`, `Door3D`, or `SkyDome3D` from a resolved manifest entry."""
+        cfg = dict(spec)
+
+        model_ref = cfg.get("model")
+        if isinstance(model_ref, str) and model_ref.strip() in world.models:
+            cfg["model"] = world.models[model_ref.strip()]
+
+        entity_type = str(cfg.get("entity_type") or "").strip().lower()
+        
+        if entity_type == "door" or "door_type" in cfg:
+            return Object3DBuilder.build_door(cfg)
+
+        if entity_type in ("sky", "sky_dome"):
+            return Object3DBuilder.build_sky(cfg)
+
+        obj = Object3DBuilder.build(cfg)
+        if obj.team and getattr(world, "teams", None) is not None:
+            obj.team_id = world.teams.get_team_id(obj.team)
+        return obj
+
+    # ------------------------------------------------------------------ #
+    #  Environment building steps
+    # ------------------------------------------------------------------ #
+
+    @staticmethod
+    def _apply_physics_settings(world: World3D, cfg: dict[str, Any]) -> None:
+        if "ground_y" in cfg:
+            raw_gy = cfg["ground_y"]
+            world.ground_y = float(raw_gy) if raw_gy is not None else None
+        if "gravity" in cfg:
+            world.gravity = float(cfg["gravity"])
+
+    @staticmethod
+    def _apply_models_catalog(world: World3D, raw_models: Any) -> None:
+        world.models = dict(raw_models) if isinstance(raw_models, dict) else {}
+
+    @staticmethod
+    def _build_camera(world: World3D, raw_cam: Any) -> None:
+        cam_cfg = dict(raw_cam) if isinstance(raw_cam, dict) else {}
+        world.camera_config = cam_cfg
+
+        cam = Camera3D(mode="free")
+        if cam_cfg:
+            pos = cam_cfg.get("position") or cam_cfg.get("pos") or (0.0, 1.6, 4.0)
+            cam.position = (float(pos[0]), float(pos[1]), float(pos[2]))
+            cam.yaw = float(cam_cfg.get("yaw", 0.0))
+            cam.pitch = float(cam_cfg.get("pitch", 0.0))
+            if "distance" in cam_cfg:
+                cam.distance = float(cam_cfg["distance"])
+            if "shoulder_offset" in cam_cfg:
+                cam.shoulder_offset = float(cam_cfg["shoulder_offset"])
+
+        world.god_camera = cam
+        world.active_camera = cam
+
+    @staticmethod
+    def _build_lighting(world: World3D, raw_lighting: Any, raw_lights: Any) -> None:
+        world.lighting_config = dict(raw_lighting) if isinstance(raw_lighting, dict) else {}
+        world.lights.clear()
+
+        if isinstance(raw_lights, list):
+            from graphic_kit.g3d.light3d import PointLight3D
+
+            for entry in raw_lights:
+                if isinstance(entry, dict):
+                    world.lights.append(PointLight3D.from_spec(entry))
+
+    @staticmethod
+    def _build_explicit_colliders(world: World3D, raw_cols: Any) -> None:
+        world.static_colliders.clear()
+        if not isinstance(raw_cols, list):
+            return
+
+        for entry in raw_cols:
+            if isinstance(entry, dict):
+                if "min" in entry and "max" in entry:
+                    mn, mx = entry["min"], entry["max"]
+                    world.add_static_collider(mn[0], mn[1], mn[2], mx[0], mx[1], mx[2])
+                elif "pos" in entry and "size" in entry:
+                    px, py, pz = entry["pos"]
+                    sx, sy, sz = entry["size"]
+                    world.add_static_collider(
+                        px - sx * 0.5, py - sy * 0.5, pz - sz * 0.5,
+                        px + sx * 0.5, py + sy * 0.5, pz + sz * 0.5,
+                    )
+            elif isinstance(entry, (list, tuple)) and len(entry) >= 6:
+                world.add_static_collider(*entry[:6])
+
+    @classmethod
+    def _build_geometry(cls, world: World3D, items: Any) -> None:
+        world.static_models.clear()
+        if not isinstance(items, list) or not items:
+            return
+
+        from asset_kit.manager.asset_manager import AssetManager
+        from graphic_kit.g3d.factories.model_factory import ModelFactory
+
+        assets = AssetManager.default()
+
+        for entry in items:
+            if not isinstance(entry, dict):
+                continue
+
+            tex_name = entry.get("texture")
+            tex = assets.load_texture(str(tex_name)) if tex_name else None
+
+            bark_name = entry.get("bark_texture") or entry.get("trunk_texture")
+            bark_tex = assets.load_texture(str(bark_name)) if bark_name else None
+
+            color = cls._parse_rgba(entry.get("color"))
+            model, local_boxes = ModelFactory.build_geometry(
+                entry,
+                texture=tex,
+                bark_texture=bark_tex,
+                color=color,
+            )
+            if model is None:
+                continue
+
+            pos = cls._parse_vec3(entry.get("position") or entry.get("pos"))
+            rot_y = float(entry.get("rot_y", entry.get("angle", 0.0)))
+            if str(entry.get("axis", "")).lower() == "zy":
+                rot_y += 90.0
+
+            sx, sy, sz = cls._parse_scale(entry.get("scale"))
+            uniform_scale = (sx + sy + sz) / 3.0
+            world.static_models.append((model, pos, uniform_scale, rot_y, (0.0, 0.0, 0.0)))
+
+            if bool(entry.get("solid", True)) and local_boxes:
+                cls._register_rotated_boxes(world, local_boxes, pos, (sx, sy, sz), rot_y)
+
+    @staticmethod
+    def _register_rotated_boxes(
+        world: World3D,
+        local_boxes: list[tuple[float, float, float, float, float, float]],
+        pos: tuple[float, float, float],
+        scale: tuple[float, float, float],
+        rot_y: float,
+    ) -> None:
+        px, py, pz = pos
+        sx, sy, sz = scale
+        rad = math.radians(rot_y)
+        cos_y, sin_y = math.cos(rad), math.sin(rad)
+
+        for bx0, by0, bz0, bx1, by1, bz1 in local_boxes:
+            corners = (
+                (bx0 * sx, bz0 * sz),
+                (bx1 * sx, bz0 * sz),
+                (bx1 * sx, bz1 * sz),
+                (bx0 * sx, bz1 * sz),
+            )
+            xs = [lx * cos_y + lz * sin_y for lx, lz in corners]
+            zs = [-lx * sin_y + lz * cos_y for lx, lz in corners]
+            world.add_static_collider(
+                px + min(xs), py + by0 * sy, pz + min(zs),
+                px + max(xs), py + by1 * sy, pz + max(zs),
+            )
+
+    @staticmethod
+    def _parse_rgba(raw_col: Any) -> tuple[float, float, float, float]:
+        if isinstance(raw_col, (list, tuple)) and len(raw_col) >= 3:
+            return (
+                float(raw_col[0]),
+                float(raw_col[1]),
+                float(raw_col[2]),
+                float(raw_col[3]) if len(raw_col) >= 4 else 1.0,
+            )
+        return (1.0, 1.0, 1.0, 1.0)
+
+    @staticmethod
+    def _parse_vec3(raw: Any) -> tuple[float, float, float]:
+        if isinstance(raw, (list, tuple)):
+            return (
+                float(raw[0]) if len(raw) >= 1 else 0.0,
+                float(raw[1]) if len(raw) >= 2 else 0.0,
+                float(raw[2]) if len(raw) >= 3 else 0.0,
+            )
+        return (0.0, 0.0, 0.0)
+
+    @staticmethod
+    def _parse_scale(raw_scale: Any) -> tuple[float, float, float]:
+        if isinstance(raw_scale, (int, float)):
+            s = float(raw_scale)
+            return (s, s, s)
+        if isinstance(raw_scale, (list, tuple)) and len(raw_scale) >= 3:
+            return (float(raw_scale[0]), float(raw_scale[1]), float(raw_scale[2]))
+        return (1.0, 1.0, 1.0)
