@@ -5,6 +5,7 @@ from collections import defaultdict
 from typing import Any, Callable
 
 from .collision_mixin import WorldCollisionMixin
+from .collision_resolver import BaseCollisionResolver, NullCollisionResolver
 from .protocols import WorldCommand
 from .registry import EntityRegistry
 from .selection import SelectionManager
@@ -36,9 +37,15 @@ class World(WorldCollisionMixin, ABC):
         self.object_types: dict[str, dict[str, Any]] = {}
         self._builder_cls: Any = None
 
+        self.collision_resolver: BaseCollisionResolver = self._create_collision_resolver()
+
         self._commands: list[WorldCommand] = []
         self._events: list[Any] = []
         self._listeners: dict[type, list[Callable[[Any], None]]] = defaultdict(list)
+
+    def _create_collision_resolver(self) -> BaseCollisionResolver:
+        """Factory hook allowing subclasses (`World2D`, `TileWorld`, `World3D`) to install a custom resolver."""
+        return NullCollisionResolver(self)
 
     # ------------------------------------------------------------------ #
     # Lifecycle & Runtime Spawning
@@ -59,6 +66,7 @@ class World(WorldCollisionMixin, ABC):
             self._events.clear()
         if entities:
             self.clear_entities()
+            self.collision_resolver.clear()
 
     def spawn_entity(self, type_name: str, **overrides: Any) -> Any:
         """Instantiate and register a single entity from a named prefab via the bound builder."""
@@ -100,7 +108,7 @@ class World(WorldCollisionMixin, ABC):
                 self.handle_command(cmd)
 
         self.update_world(scaled_dt)
-        self.resolve_collisions()
+        self.collision_resolver.resolve()
         self.prune_destroyed()
         self.flush_events()
 
@@ -191,7 +199,6 @@ class World(WorldCollisionMixin, ABC):
         if self.selection is not None:
             self.selection.clear()
         self.entities.clear()
-
 
 
 __all__ = [
