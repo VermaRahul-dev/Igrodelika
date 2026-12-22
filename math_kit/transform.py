@@ -400,16 +400,16 @@ class Transform:
 
         s_x, s_y, s_z = self._scale[0], self._scale[1], self._scale[2]
 
-        m00 = (cy * cz) * s_x
-        m01 = (sx * sy * cz - cx * sz) * s_x
-        m02 = (-cx * sy * cz + sx * sz) * s_x
+        m00 = (cy * cz + sx * sy * sz) * s_x
+        m01 = (-cy * sz + sx * sy * cz) * s_x
+        m02 = (cx * sy) * s_x
 
-        m10 = (cy * sz) * s_y
-        m11 = (-sx * sy * sz + cx * cz) * s_y
-        m12 = (cx * sy * sz + sx * cz) * s_y
+        m10 = (cx * sz) * s_y
+        m11 = (cx * cz) * s_y
+        m12 = (-sx) * s_y
 
-        m20 = sy * s_z
-        m21 = (-sx * cy) * s_z
+        m20 = (-sy * cz + sx * cy * sz) * s_z
+        m21 = (sy * sz + sx * cy * cz) * s_z
         m22 = (cx * cy) * s_z
 
         self._matrix[0, 0] = m00
@@ -432,63 +432,45 @@ class Transform:
         if not self._is_inverse_dirty:
             return
 
+        if self._is_dirty:
+            self._compose_matrix()
+
         inv_sx = 1.0 / self._scale[0] if self._scale[0] != 0.0 else 1.0
         inv_sy = 1.0 / self._scale[1] if self._scale[1] != 0.0 else 1.0
         inv_sz = 1.0 / self._scale[2] if self._scale[2] != 0.0 else 1.0
 
-        rad_x = math.radians(self._rotation[0])
-        rad_y = math.radians(self._rotation[1])
-        rad_z = math.radians(self._rotation[2])
+        # Extract pure rotation columns (divided by scale) and transpose: R_inv = R^T
+        r00 = self._matrix[0, 0] * inv_sx
+        r01 = self._matrix[0, 1] * inv_sx
+        r02 = self._matrix[0, 2] * inv_sx
 
-        cx, sx = math.cos(rad_x), -math.sin(rad_x)
-        cy, sy = math.cos(rad_y), -math.sin(rad_y)
-        cz, sz = math.cos(rad_z), -math.sin(rad_z)
+        r10 = self._matrix[1, 0] * inv_sy
+        r11 = self._matrix[1, 1] * inv_sy
+        r12 = self._matrix[1, 2] * inv_sy
 
-        m00 = (cy * cz) * inv_sx
-        m01 = (cy * sz) * inv_sy
-        m02 = (-sy) * inv_sz
+        r20 = self._matrix[2, 0] * inv_sz
+        r21 = self._matrix[2, 1] * inv_sz
+        r22 = self._matrix[2, 2] * inv_sz
 
-        m10 = (sx * sy * cz - cx * sz) * inv_sx
-        m11 = (sx * sy * sz + cx * cz) * inv_sy
-        m12 = (sx * cy) * inv_sz
-
-        m20 = (cx * sy * cz + sx * sz) * inv_sx
-        m21 = (cx * sy * sz - sx * cz) * inv_sy
-        m22 = (cx * cy) * inv_sz
+        m00, m01, m02 = r00 * inv_sx, r10 * inv_sx, r20 * inv_sx
+        m10, m11, m12 = r01 * inv_sy, r11 * inv_sy, r21 * inv_sy
+        m20, m21, m22 = r02 * inv_sz, r12 * inv_sz, r22 * inv_sz
 
         tx = -self._translation[0]
         ty = -self._translation[1]
         tz = -self._translation[2]
 
-        inv_pos_x = (cy * cz) * tx + (cx * sz + sx * sy * cz) * ty + (sx * sz - cx * sy * cz) * tz
-        inv_pos_y = (-cy * sz) * tx + (cx * cz - sx * sy * sz) * ty + (sx * cz + cx * sy * sz) * tz
-        inv_pos_z = (sy) * tx + (-sx * cy) * ty + (cx * cy) * tz
+        inv_pos_x = m00 * tx + m01 * ty + m02 * tz
+        inv_pos_y = m10 * tx + m11 * ty + m12 * tz
+        inv_pos_z = m20 * tx + m21 * ty + m22 * tz
 
-        inv_pos_x *= inv_sx
-        inv_pos_y *= inv_sy
-        inv_pos_z *= inv_sz
-
-        self._inv_matrix[0, 0] = m00
-        self._inv_matrix[1, 0] = m10
-        self._inv_matrix[2, 0] = m20
-        self._inv_matrix[3, 0] = 0.0
-
-        self._inv_matrix[0, 1] = m01
-        self._inv_matrix[1, 1] = m11
-        self._inv_matrix[2, 1] = m21
-        self._inv_matrix[3, 1] = 0.0
-
-        self._inv_matrix[0, 2] = m02
-        self._inv_matrix[1, 2] = m12
-        self._inv_matrix[2, 2] = m22
-        self._inv_matrix[3, 2] = 0.0
-
-        self._inv_matrix[0, 3] = inv_pos_x
-        self._inv_matrix[1, 3] = inv_pos_y
-        self._inv_matrix[2, 3] = inv_pos_z
-        self._inv_matrix[3, 3] = 1.0
+        self._inv_matrix[0, 0], self._inv_matrix[0, 1], self._inv_matrix[0, 2], self._inv_matrix[0, 3] = m00, m01, m02, inv_pos_x
+        self._inv_matrix[1, 0], self._inv_matrix[1, 1], self._inv_matrix[1, 2], self._inv_matrix[1, 3] = m10, m11, m12, inv_pos_y
+        self._inv_matrix[2, 0], self._inv_matrix[2, 1], self._inv_matrix[2, 2], self._inv_matrix[2, 3] = m20, m21, m22, inv_pos_z
+        self._inv_matrix[3, 0], self._inv_matrix[3, 1], self._inv_matrix[3, 2], self._inv_matrix[3, 3] = 0.0, 0.0, 0.0, 1.0
 
         self._is_inverse_dirty = False
+
 
     @property
     def matrix(self) -> np.ndarray:

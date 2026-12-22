@@ -208,13 +208,14 @@ class World3D(World):
         step_h = float(getattr(entity, "props", {}).get("step_height", self.step_height))
 
         # 1. Static AABB colliders (walls, boxes, stairs)
+        horiz_speed = math.hypot(rb.speed_x, rb.speed_z) if rb is not None else 0.0
         for box in self.static_colliders:
             hit, nx, ny, nz, pen = col.collide_aabb(entity.transform, box)
             if not hit or not (pen > 0.0):
                 continue
 
-            # Step-up check for stairs / low ledges
-            if min_slope_ny > ny and step_h > 0.0:
+            # Step-up check for stairs / low ledges (only when actively moving horizontally)
+            if min_slope_ny > ny and step_h > 0.0 and horiz_speed > 0.08:
                 ent_box = col.get_world_aabb(entity.transform)
                 step_delta = box[4] - ent_box[1]
                 if step_delta > 0.0 and (step_h - step_delta) >= 0.0:
@@ -225,7 +226,7 @@ class World3D(World):
                     continue
 
             self._apply_surface_resolution(entity, rb, nx, ny, nz, pen, min_slope_ny)
-
+        
         # 2. Static triangle-mesh colliders (terrain, mountains, ramps)
         for mesh_col, mesh_tf in self.static_mesh_colliders:
             hit, nx, ny, nz, pen = col.collide(entity.transform, mesh_col, mesh_tf)
@@ -255,31 +256,90 @@ class World3D(World):
                 continue
             self._push_entity_out_of_environment(ent, col)
 
-    def _resolve_entity_collisions(self) -> None:
-        """Resolve dynamic RigidBody pairs via mixin, plus kinematic/pushable 3D entities."""
-        super()._resolve_entity_collisions()
+    def _resolve_dynamic_vs_kinematic(
+        self,
+        dyn: Any,
+        kin: Any,
+        nx: float,
+        ny: float,
+        nz: float,
+        pen: float,
+    ) -> None:
+        """Push dynamic entity out of kinematic/static entity along (nx, ny, nz) and cancel inward velocity."""
+        if getattr(kin, "door_type", None) is not None:
+            # Doors must push actors strictly horizontally so revolving/lift doors never launch actors into upper floors
+            horiz = math.hypot(nx, nz)
+            if horiz > 1e-5:
+                nx, ny, nz = nx / horiz, 0.0, nz / horiz
+            else:
+                dx = float(dyn.transform.tx) - float(kin.transform.tx)
+                dz = float(dyn.transform.tz) - float(kin.transform.tz)
+                rad = math.radians(float(kin.transform.ry))
+                dnx, dnz = math.sin(rad), math.cos(rad)
+                sign = 1.0 if (dx * dnx + dz * dnz) >= 0.0 else -1.0
+                nx, ny, nz = dnx * sign, 0.0, dnz * sign
 
+        dyn.transform.tx += nx * pen
+        dyn.transform.ty += ny * pen
+        dyn.transform.tz += nz * pen
+
+        rb = dyn.rigid_body
+        if rb is not None:
+            vn = rb.speed_x * nx + rb.speed_y * ny + rb.speed_z * nz
+            if 0.0 > vn:
+                rb.speed_x -= nx * vn
+                rb.speed_y -= ny * vn
+                rb.speed_z -= nz * vn
+
+        self._push_entity_out_of_environment(dyn)
+
+
+    def _resolve_entity_collisions(self) -> None:
+        """Resolve doors before mixin so actors aren't launched vertically, then run standard 3D pairs."""
         items = [
             e for e in self.entities
             if not e.destroyed and isinstance(e.collider, Collider3D)
         ]
         n = len(items)
+
+        # Pre-pass: all doors ('slide_up', 'revolving', 'swing', etc.) resolve horizontally before mixin
         for i in range(n):
             a = items[i]
             if a.destroyed:
                 continue
-            rb_a = a.rigid_body
-            col_a: Collider3D = a.collider
-
             for j in range(i + 1, n):
                 b = items[j]
                 if b.destroyed:
                     continue
-                rb_b = b.rigid_body
-                if rb_a is not None or rb_b is not None:
+                is_a_door = getattr(a, "door_type", None) is not None
+                is_b_door = getattr(b, "door_type", None) is not None
+                if not (is_a_door or is_b_door):
                     continue
 
+                dyn = b if is_a_door else a
+                kin = a if is_a_door else b
+                if dyn.rigid_body is None or kin.rigid_body is not None:
+                    continue
+
+                hit, nx, ny, nz, pen = dyn.collider.collide(dyn.transform, kin.collider, kin.transform)
+                if hit and pen > 0.0 and not (dyn.collider.is_trigger or kin.collider.is_trigger):
+                    self._resolve_dynamic_vs_kinematic(dyn, kin, nx, ny, nz, pen)
+
+        super()._resolve_entity_collisions()
+
+        # Post-pass: kinematic-vs-kinematic pushable entities (where both have rigid_body is None)
+        for i in range(n):
+            a = items[i]
+            if a.destroyed or a.rigid_body is not None:
+                continue
+            col_a: Collider3D = a.collider
+
+            for j in range(i + 1, n):
+                b = items[j]
+                if b.destroyed or b.rigid_body is not None:
+                    continue
                 col_b: Collider3D = b.collider
+
                 hit, nx, ny, nz, pen = col_a.collide(a.transform, col_b, b.transform)
                 if not hit:
                     continue
@@ -294,23 +354,11 @@ class World3D(World):
                         b.transform.ty -= ny * pen
                         b.transform.tz -= nz * pen
                         self._push_entity_out_of_environment(b)
-                        hit2, nx2, ny2, nz2, pen2 = col_a.collide(a.transform, col_b, b.transform)
-                        if hit2 and pen2 > 0.0:
-                            a.transform.tx += nx2 * pen2
-                            a.transform.ty += ny2 * pen2
-                            a.transform.tz += nz2 * pen2
-                            self._push_entity_out_of_environment(a)
                     elif push_a and not push_b:
                         a.transform.tx += nx * pen
                         a.transform.ty += ny * pen
                         a.transform.tz += nz * pen
                         self._push_entity_out_of_environment(a)
-                        hit2, nx2, ny2, nz2, pen2 = col_a.collide(a.transform, col_b, b.transform)
-                        if hit2 and pen2 > 0.0:
-                            b.transform.tx -= nx2 * pen2
-                            b.transform.ty -= ny2 * pen2
-                            b.transform.tz -= nz2 * pen2
-                            self._push_entity_out_of_environment(b)
                     else:
                         half = pen * 0.5
                         a.transform.tx += nx * half
@@ -327,6 +375,10 @@ class World3D(World):
         for entity in items:
             if entity.rigid_body is not None:
                 self._push_entity_out_of_environment(entity)
+
+
+
+
 
     # ------------------------------------------------------------------ #
     #  3D Raycasting & Interactions

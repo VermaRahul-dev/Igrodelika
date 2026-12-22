@@ -26,7 +26,7 @@ class Scene3DRenderer:
         lit_shader: str = 'lit3d',
         skinned_shader: str = 'skinned3d',
         fov: float = 60.0,
-        near: float = 0.15,
+        near: float = 0.05,
         far: float = 180.0,
     ) -> None:
         self.g3d = g3d
@@ -34,6 +34,7 @@ class Scene3DRenderer:
         self.fov: float = float(fov)
         self.near: float = float(near)
         self.far: float = float(far)
+        self._viewport_size: tuple[float, float] = (800.0, 600.0)
 
         self.cam_pos: list[float] = [0.0, 1.6, 4.0]
         self.yaw: float = 0.0

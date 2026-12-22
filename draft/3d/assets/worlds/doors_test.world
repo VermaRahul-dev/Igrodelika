@@ -1,0 +1,90 @@
+textures:
+  brick: { source: brick, wrap: repeat }
+  wood: { source: wood, wrap: repeat }
+  metal: { source: metal, wrap: repeat }
+
+world:
+  type: 3d
+  ground_y: 0.0
+  gravity: -18.0
+  camera:
+    target: player
+    mode: third_person
+
+  lights: [
+    { id: sun_lamp, position: [ 0.0, 6.0, 6.0 ], color: [ 1.0, 0.96, 0.88 ], radius: 26.0, intensity: 1.4 },
+    { id: back_lamp, position: [ 0.0, 5.0, -6.0 ], color: [ 0.85, 0.92, 1.0 ], radius: 24.0, intensity: 1.1 }
+  ]
+
+  geometry: [
+    { type: ground_disk, radius: 45.0, color: [ 0.25, 0.40, 0.25, 1.0 ], uv_scale: 0.25, solid: false },
+
+    # 1. Односторонняя распашная (наружу +90)
+    { type: doorway, position: [ -7.5, 1.5, 0.0 ], size: [ 3.0, 3.0 ], door_width: 1.4, door_height: 2.2, texture: brick, uv_scale: 0.5 },
+    # 2. Односторонняя распашная (внутрь -90, без доводчика)
+    { type: doorway, position: [ -4.5, 1.5, 0.0 ], size: [ 3.0, 3.0 ], door_width: 1.4, door_height: 2.2, texture: brick, uv_scale: 0.5 },
+    # 3. Маятниковая распашная (в обе стороны от игрока)
+    { type: doorway, position: [ -1.5, 1.5, 0.0 ], size: [ 3.0, 3.0 ], door_width: 1.4, door_height: 2.2, texture: brick, uv_scale: 0.5 },
+    # 4. Сдвижная вбок (slide_side)
+    { type: doorway, position: [ 1.5, 1.5, 0.0 ], size: [ 3.0, 3.0 ], door_width: 1.4, door_height: 2.2, texture: brick, uv_scale: 0.5 },
+    # 5. Подъёмная гаражная (slide_up — можно приоткрыть и проползти в приседе)
+    { type: doorway, position: [ 4.5, 1.5, 0.0 ], size: [ 3.0, 3.0 ], door_width: 2.0, door_height: 2.3, texture: brick, uv_scale: 0.5 },
+    # 6. Двухстворчатая автоматическая (double_slide)
+    { type: doorway, position: [ 7.5, 1.5, 0.0 ], size: [ 3.0, 3.0 ], door_width: 2.0, door_height: 2.3, texture: brick, uv_scale: 0.5 }
+  ]
+
+  object_types:
+    character:
+      entity_type: unit
+      model: mych
+      fit_height: 1.7
+      gpu_skinning: true
+      props:
+        max_slope_angle: 50.0
+        step_height: 0.45
+      collider:
+        shape: complex
+        parts: [
+          { shape: aabb, size: [ 0.45, 0.75, 0.40 ], offset: [ 0.0, 0.375, 0.0 ] },
+          { shape: aabb, size: [ 0.55, 0.65, 0.45 ], offset: [ 0.0, 1.075, 0.0 ] },
+          { shape: sphere, radius: 0.18, offset: [ 0.0, 1.55, 0.0 ] }
+        ]
+      colliders_by_state:
+        crouch:
+          shape: complex
+          parts: [
+            { shape: aabb, size: [ 0.50, 0.70, 0.45 ], offset: [ 0.0, 0.35, 0.0 ] },
+            { shape: sphere, radius: 0.18, offset: [ 0.0, 0.85, 0.0 ] }
+          ]
+      camera:
+        mode: third_person
+        distance: 2.6
+        shoulder_offset: 0.35
+      rigid_body:
+        mass: 80.0
+        drag: 3.0
+
+  spawn: [
+    { id: sky, entity_type: sky, radius: 55.0, time_of_day: day, time_scale: 0.0 },
+
+    # 1. Односторонняя распашная (наружу +90)
+    { id: door_swing_out, entity_type: door, door_type: swing, position: [ -7.5, 0.0, 0.0 ], width: 1.4, height: 2.2, open_angle: 90.0, swing_away: false, texture: wood, auto_open: false },
+
+    # 2. Односторонняя распашная (внутрь -90, без доводчика — остаётся полуоткрытой при упоре)
+    { id: door_swing_in, entity_type: door, door_type: swing, position: [ -4.5, 0.0, 0.0 ], width: 1.4, height: 2.2, open_angle: -90.0, swing_away: false, door_closer: false, texture: wood, auto_open: false },
+
+    # 3. Маятниковая распашная (в обе стороны от игрока)
+    { id: door_swing_both, entity_type: door, door_type: swing, position: [ -1.5, 0.0, 0.0 ], width: 1.4, height: 2.2, open_angle: 90.0, swing_away: true, texture: wood, auto_open: false },
+
+    # 4. Сдвижная вбок
+    { id: door_slide, entity_type: door, door_type: slide_side, position: [ 1.5, 0.0, 0.0 ], width: 1.4, height: 2.2, slide_dir: 1.0, texture: wood, auto_open: false },
+
+    # 5. Подъёмная гаражная (ручная — можно приоткрыть наполовину и проползти в приседе)
+    { id: door_lift, entity_type: door, door_type: slide_up, position: [ 4.5, 0.0, 0.0 ], width: 2.0, height: 2.3, texture: metal, auto_open: false },
+
+    # 6. Двухстворчатая автоматическая и револьверная рядом
+    { id: door_double, entity_type: door, door_type: double_slide, position: [ 7.5, 0.0, 0.0 ], width: 2.0, height: 2.3, color: [ 0.55, 0.80, 0.90, 0.85 ], auto_open: true },
+    { id: door_revolving, entity_type: door, door_type: revolving, position: [ 11.0, 0.0, 0.0 ], width: 2.1, height: 2.3, speed: 1.2, color: [ 0.55, 0.80, 0.90, 0.80 ] },
+
+    { id: player, type: character, position: [ 0.0, 0.05, 5.0 ], angle: 180.0 }
+  ]

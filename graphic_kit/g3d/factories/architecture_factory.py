@@ -342,7 +342,10 @@ class ArchitectureFactory:
             depth_xz = float(entry.get('depth', h))
             model = cls.plane(get_mesh, w, depth_xz, axis='xz', uv_scale=uv_scale, texture=texture, color=color, name=kind)
             if solid:
-                boxes.append((-w * 0.5, -thickness * 0.5, -depth_xz * 0.5, w * 0.5, thickness * 0.5, depth_xz * 0.5))
+                if kind == 'floor':
+                    boxes.append((-w * 0.5, -thickness, -depth_xz * 0.5, w * 0.5, 0.0, depth_xz * 0.5))
+                else:
+                    boxes.append((-w * 0.5, 0.0, -depth_xz * 0.5, w * 0.5, thickness, depth_xz * 0.5))
             return model, boxes
 
         if kind == 'wall':

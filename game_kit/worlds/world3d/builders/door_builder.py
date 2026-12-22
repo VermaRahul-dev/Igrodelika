@@ -41,7 +41,8 @@ def build_door(spec: dict[str, Any], **overrides: Any) -> Door3D:
     else:
         color = (1.0, 1.0, 1.0, 1.0) if tex else (0.55, 0.35, 0.18, 1.0)
 
-    return Door3D(
+    initial_progress = float(cfg.pop("progress", cfg.pop("open_ratio", 0.0)))
+    door = Door3D(
         x=px,
         y=py,
         z=pz,
@@ -52,6 +53,9 @@ def build_door(spec: dict[str, Any], **overrides: Any) -> Door3D:
         speed=float(cfg.pop("speed", 2.5)),
         open_angle=float(cfg.pop("open_angle", 90.0)),
         slide_dir=float(cfg.pop("slide_dir", 1.0)),
+        swing_away=bool(cfg.pop("swing_away", False)),
+        door_closer=bool(cfg.pop("door_closer", True)),
+        push_power=float(cfg.pop("push_power", 0.0)),
         auto_open=cfg.pop("auto_open", None),
         trigger_radius=float(cfg.pop("trigger_radius", 2.4)),
         texture=tex,
@@ -59,3 +63,7 @@ def build_door(spec: dict[str, Any], **overrides: Any) -> Door3D:
         ry=rot_y,
         entity_id=cfg.get("id") or cfg.get("entity_id") or "",
     )
+    if initial_progress > 0.0:
+        door.set_progress(initial_progress, instant=True)
+    return door
+    
