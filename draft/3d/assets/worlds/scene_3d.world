@@ -22,25 +22,27 @@ world:
 
   geometry: [
     # --- ГОРИЗОНТ, УЛИЦА И ЛАНДШАФТ ---
-    { type: ground_disk, radius: 80.0, color: [ 0.24, 0.42, 0.22, 1.0 ], uv_scale: 0.25 },
-    { type: road, axis: zy, position: [ 0.0, 0.0, 10.5 ], width: 5.0, length: 36.0, color: [ 0.24, 0.25, 0.28, 1.0 ] },
+    { type: ground_disk, radius: 80.0, color: [ 0.24, 0.42, 0.22, 1.0 ], uv_scale: 0.25, solid: false },
+    { type: road, axis: zy, position: [ 0.0, 0.0, 10.5 ], width: 5.0, length: 36.0, color: [ 0.24, 0.25, 0.28, 1.0 ], solid: false },
 
     # Фонтан с каменным бортиком и водой
     { type: box, position: [ -9.5, 0.2, 4.5 ], size: [ 4.0, 0.4, 4.0 ], color: [ 0.62, 0.62, 0.65, 1.0 ] },
-    { type: water, position: [ -9.5, 0.42, 4.5 ], width: 3.4, depth: 3.4 },
-    { type: mountain, position: [ 0.0, 0.0, -24.0 ], width: 34.0, height: 11.0, depth: 18.0 },
+    { type: water, position: [ -9.5, 0.42, 4.5 ], width: 3.4, depth: 3.4, solid: false },
 
-    # --- ДЕРЕВЬЯ ИЗ СПРАЙТШИТА (3D-ствол с корой bark и объёмная крона) ---
+    # Гора с точным треугольным меш-коллайдером для подъёма по склонам
+    { type: mountain, collider: mesh, position: [ 0.0, 0.0, -24.0 ], width: 34.0, height: 11.0, depth: 18.0 },
+
+    # --- ДЕРЕВЬЯ ИЗ СПРАЙТШИТА ---
     { type: atlas_tree, texture: trees:0, bark_texture: bark, bend: 0.32, bend_angle: 30.0, branches: 2, crown_crop_y: [ 0.48, 0.96 ], position: [ -8.0, 0.0, 1.2 ], height: 5.0, crown_radius: 1.8 },
     { type: atlas_tree, texture: trees:5, bark_texture: bark, bend: 0.42, bend_angle: 140.0, branches: 3, crown_crop_y: [ 0.42, 0.96 ], position: [ 8.5, 0.0, 2.5 ], height: 5.4, crown_radius: 2.0 },
     { type: atlas_tree, texture: trees:8, bark_texture: bark, bend: 0.20, bend_angle: 220.0, branches: 2, crown_crop_y: [ 0.42, 0.96 ], position: [ 10.5, 0.0, 4.0 ], height: 4.8, crown_radius: 1.7 },
 
-    { type: bush, position: [ -7.2, 0.0, 6.8 ], radius: 0.75, height: 0.9 },
-    { type: bush, position: [ 7.4, 0.0, 6.8 ], radius: 0.85, height: 1.0 },
-    { type: rock, position: [ -12.5, 0.4, 6.5 ], radius: 0.85, seed: 11 },
-    { type: rock, position: [ 9.2, 0.3, 6.5 ], radius: 0.65, seed: 24 },
-    { type: grass, position: [ -6.5, 0.0, 4.2 ], width: 0.9, height: 0.45 },
-    { type: grass, position: [ 6.8, 0.0, 4.5 ], width: 0.9, height: 0.45 },
+    { type: bush, position: [ -7.2, 0.0, 6.8 ], radius: 0.75, height: 0.9, solid: false },
+    { type: bush, position: [ 7.4, 0.0, 6.8 ], radius: 0.85, height: 1.0, solid: false },
+    { type: rock, position: [ -12.5, 0.4, 6.5 ], radius: 0.85, seed: 11, collider: mesh },
+    { type: rock, position: [ 9.2, 0.3, 6.5 ], radius: 0.65, seed: 24, collider: mesh },
+    { type: grass, position: [ -6.5, 0.0, 4.2 ], width: 0.9, height: 0.45, solid: false },
+    { type: grass, position: [ 6.8, 0.0, 4.5 ], width: 0.9, height: 0.45, solid: false },
 
     # --- 1-Й ЭТАЖ (Y: 0.0 .. 3.0, X: -6 .. 6, Z: -10 .. 0) ---
     { type: floor, position: [ 0.0, 0.0, -5.0 ], size: [ 12.0, 10.0 ], texture: wood, uv_scale: 0.5 },
@@ -53,7 +55,7 @@ world:
     { type: doorway, position: [ 0.0, 1.5, 0.0 ], size: [ 4.0, 3.0 ], door_width: 2.2, door_height: 2.3, texture: brick, uv_scale: 0.5 },
     { type: doorway, position: [ 4.0, 1.5, 0.0 ], size: [ 4.0, 3.0 ], door_width: 2.2, door_height: 2.3, texture: brick, uv_scale: 0.5 },
 
-    # Внутренняя перегородка 1-го этажа (проём 1.4x2.2 в центре X=0.0)
+    # Внутренняя перегородка 1-го этажа
     { type: doorway, position: [ -1.5, 1.5, -5.0 ], size: [ 9.0, 3.0 ], door_width: 1.4, door_height: 2.2, door_offset_x: 1.5, texture: brick, uv_scale: 0.5 },
 
     # Лестница с 1-го на 2-й этаж
@@ -70,7 +72,6 @@ world:
     { type: wall, axis: zy, position: [ -6.0, 4.5, -5.0 ], size: [ 10.0, 3.0 ], texture: brick, uv_scale: 0.5 },
     { type: wall, axis: zy, position: [ 6.0, 4.5, -5.0 ], size: [ 10.0, 3.0 ], texture: brick, uv_scale: 0.5 },
 
-    # Перегородка 2-го этажа от X=-3.3 до X=+3.0 (оставляет свободный проход к лестнице слева, проём двери на X=-0.5)
     { type: doorway, position: [ -0.15, 4.5, -5.0 ], size: [ 6.3, 3.0 ], door_width: 1.4, door_height: 2.2, door_offset_x: -0.35, texture: brick, uv_scale: 0.5 },
     { type: stairs, rot_y: 0.0, position: [ -4.6, 3.0, -4.5 ], size: [ 2.2, 3.0, 5.0 ], steps: 12, texture: wood, uv_scale: 0.5 },
 
@@ -105,10 +106,23 @@ world:
       model: mych
       fit_height: 1.7
       gpu_skinning: true
+      props:
+        max_slope_angle: 50.0
+        step_height: 0.45
       collider:
-        shape: aabb
-        size: [ 0.55, 1.7, 0.45 ]
-        offset: [ 0.0, 0.85, 0.0 ]
+        shape: complex
+        parts: [
+          { shape: aabb, size: [ 0.45, 0.75, 0.40 ], offset: [ 0.0, 0.375, 0.0 ] },
+          { shape: aabb, size: [ 0.55, 0.65, 0.45 ], offset: [ 0.0, 1.075, 0.0 ] },
+          { shape: sphere, radius: 0.18, offset: [ 0.0, 1.55, 0.0 ] }
+        ]
+      colliders_by_state:
+        crouch:
+          shape: complex
+          parts: [
+            { shape: aabb, size: [ 0.50, 0.70, 0.45 ], offset: [ 0.0, 0.35, 0.0 ] },
+            { shape: sphere, radius: 0.18, offset: [ 0.0, 0.85, 0.0 ] }
+          ]
       camera:
         mode: third_person
         distance: 2.6
@@ -128,7 +142,7 @@ world:
     { id: door_swing, entity_type: door, door_type: swing, position: [ 0.0, 0.0, -5.0 ], width: 1.4, height: 2.2, texture: wood, auto_open: false },
     { id: door_slide, entity_type: door, door_type: slide_side, position: [ -0.5, 3.0, -5.0 ], width: 1.4, height: 2.2, slide_dir: -1.0, texture: wood, auto_open: false },
 
-    # --- МЕБЕЛЬ И ПЕРСОНАЖИ (Y=3.15 и Y=6.15 строго поверх перекрытий 2-го и 3-го этажей) ---
+    # --- МЕБЕЛЬ И ПЕРСОНАЖИ ---
     { id: chair_1, type: chair, position: [ -2.5, 0.05, -7.5 ] },
     { id: chair_2, type: chair, position: [ -2.0, 3.15, -2.5 ], angle: 180.0 },
     { id: chair_3, type: chair, position: [ 0.0, 6.15, -3.5 ] },

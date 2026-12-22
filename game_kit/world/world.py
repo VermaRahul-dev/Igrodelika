@@ -80,6 +80,9 @@ class World(WorldCollisionMixin, ABC):
     def spawn_default(self) -> None:
         """Populate default entities programmatically when `objects` is omitted."""
 
+    def on_spawned(self) -> None:
+        """Optional lifecycle hook invoked right after initial entities are spawned."""
+
     # ------------------------------------------------------------------ #
     # Simulation Step
     # ------------------------------------------------------------------ #
@@ -189,8 +192,7 @@ class World(WorldCollisionMixin, ABC):
             self.selection.clear()
         self.entities.clear()
 
-    def on_spawned(self) -> None:
-        """Hook invoked after initial or respawn entity population completes."""
+
 
 __all__ = [
     "World",

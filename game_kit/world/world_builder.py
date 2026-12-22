@@ -114,20 +114,6 @@ class WorldBuilder:
         return cleaned
 
     @classmethod
-    def spawn(cls, world: World, objects_spec: list[dict[str, Any]] | None = None) -> None:
-        """Populate `world` entities from `objects_spec` or fall back to `world.spawn_default()`."""
-        if objects_spec:
-            for idx, spec in enumerate(objects_spec):
-                if not isinstance(spec, dict):
-                    continue
-                resolved = cls.resolve_entity_spec(world, spec)
-                entity = cls.create_entity(world, resolved, idx)
-                if entity is not None:
-                    world.add_entity(entity)
-        else:
-            world.spawn_default()
-
-    @classmethod
     def spawn_entity(cls, world: World, type_name: str, **overrides: Any) -> Any:
         """Instantiate and register a single entity in `world` from a named prefab."""
         raw_spec: dict[str, Any] = {"type": type_name, **overrides}

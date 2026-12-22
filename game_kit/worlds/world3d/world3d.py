@@ -8,7 +8,7 @@ from typing import Any
 from game_kit.world import World
 from game_kit.worlds.world3d.camera3d import Camera3D
 from game_kit.worlds.world3d.object3d import GameObject3D
-from math_kit import Collider3D
+from math_kit import Collider3D, Transform
 from math_kit.geometry3d import ray_intersects_aabb3d
 
 AABB3D = tuple[float, float, float, float, float, float]
@@ -38,6 +38,11 @@ class World3D(World):
 
         self.god_camera: Camera3D = Camera3D(mode="free")
         self.active_camera: Camera3D = self.god_camera
+
+        self.static_colliders: list[tuple[float, float, float, float, float, float]] = []
+        self.static_mesh_colliders: list[tuple[Collider3D, Transform]] = []
+        self.max_slope_angle: float = 50.0
+        self.step_height: float = 0.45
 
     # ------------------------------------------------------------------ #
     #  Camera Management
@@ -115,11 +120,13 @@ class World3D(World):
             self.camera_config.clear()
             self.lighting_config.clear()
             self.static_colliders.clear()
+            self.static_mesh_colliders.clear()
             self.static_models.clear()
             self.lights.clear()
             self.god_camera.target = None
             self.god_camera.mode = "free"
             self.active_camera = self.god_camera
+
 
     # ------------------------------------------------------------------ #
     #  Simulation Loop
@@ -144,52 +151,109 @@ class World3D(World):
     #  3D Environment Collision Resolution
     # ------------------------------------------------------------------ #
 
-    def _push_entity_out_of_environment(self, entity: GameObject3D) -> None:
-        """Resolve ground plane and static world AABB collisions (including step-up for stairs)."""
-        col = entity.collider
-        if not isinstance(col, Collider3D) or col.is_trigger:
+    def _apply_surface_resolution(
+        self,
+        ent: GameObject3D,
+        rb: Any,
+        nx: float,
+        ny: float,
+        nz: float,
+        pen: float,
+        min_slope_ny: float,
+    ) -> None:
+        """Separate entity from surface; climb walkable slopes along Y, slide along steep walls."""
+        if ny >= min_slope_ny:
+            # Walkable floor or gentle slope: push strictly along +Y so entity climbs smoothly
+            ent.transform.ty += pen / max(ny, 0.25)
+            if rb is not None:
+                if rb.speed_y < 0.0:
+                    rb.speed_y = 0.0
+                # Optional ground state flag for jump/grounded checks
+                ent.props["grounded"] = True
+        else:
+            # Steep wall or ceiling: push along contact normal and strip velocity into wall
+            ent.transform.tx += nx * pen
+            ent.transform.ty += ny * pen
+            ent.transform.tz += nz * pen
+            if rb is not None:
+                vn = rb.speed_x * nx + rb.speed_y * ny + rb.speed_z * nz
+                if vn < 0.0:
+                    rest = float(ent.props.get("restitution", rb.restitution))
+                    if rest > 0.0:
+                        rb.reflect_velocity_3d(nx, ny, nz, restitution=rest)
+                    else:
+                        rb.speed_x -= vn * nx
+                        rb.speed_y -= vn * ny
+                        rb.speed_z -= vn * nz
+
+    def _push_entity_out_of_environment(
+        self,
+        entity: GameObject3D,
+        col: Collider3D | None = None,
+    ) -> None:
+        """Push dynamic/kinematic entity out of static AABBs, terrain meshes, and ground plane."""
+        if col is None:
+            raw_col = getattr(entity, "collider", None)
+            if not isinstance(raw_col, Collider3D) or raw_col.is_trigger:
+                return
+            col = raw_col
+
+        entity.props["grounded"] = False
+        rb = getattr(entity, "rigid_body", None)
+        if rb is None and not getattr(entity, "props", {}).get("check_env", False):
             return
 
-        rb = entity.rigid_body
+        max_slope = float(getattr(entity, "props", {}).get("max_slope_angle", self.max_slope_angle))
+        min_slope_ny = math.cos(math.radians(max_slope))
+        step_h = float(getattr(entity, "props", {}).get("step_height", self.step_height))
 
-        # 1. Плоскость земли (ground_y)
-        if self.ground_y is not None:
-            _min_x, min_y, _min_z, _max_x, _max_y, _max_z = col.get_world_aabb(entity.transform)
-            if self.ground_y > min_y:
-                pen = self.ground_y - min_y
-                entity.transform.ty += pen
-                if rb is not None:
-                    rest = float(entity.props.get("restitution", rb.restitution))
-                    rb.reflect_velocity_3d(0.0, 1.0, 0.0, restitution=rest)
-                self._dispatch_collision(entity, None, (0.0, 1.0, 0.0), pen, False)
-
-        # 2. Статические препятствия мира (стены, проёмы, ступеньки лестниц)
-        step_height = float(entity.props.get("step_height", 0.35))
+        # 1. Static AABB colliders (walls, boxes, stairs)
         for box in self.static_colliders:
             hit, nx, ny, nz, pen = col.collide_aabb(entity.transform, box)
-            if hit and pen > 0.0:
-                ent_box = col.get_world_aabb(entity.transform)
-                rise = box[4] - ent_box[1]
-                if 0.5 > abs(ny) and step_height >= rise > 0.0:
-                    entity.transform.ty += rise + 1e-3
-                    if any(col.collide_aabb(entity.transform, b)[0] for b in self.static_colliders):
-                        entity.transform.ty -= rise + 1e-3
-                    else:
-                        continue
+            if not hit or not (pen > 0.0):
+                continue
 
-                entity.transform.tx += nx * pen
-                entity.transform.ty += ny * pen
-                entity.transform.tz += nz * pen
-                if rb is not None:
-                    rest = float(entity.props.get("restitution", rb.restitution))
-                    rb.reflect_velocity_3d(nx, ny, nz, restitution=rest)
-                self._dispatch_collision(entity, None, (nx, ny, nz), pen, False)
+            # Step-up check for stairs / low ledges
+            if min_slope_ny > ny and step_h > 0.0:
+                ent_box = col.get_world_aabb(entity.transform)
+                step_delta = box[4] - ent_box[1]
+                if step_delta > 0.0 and (step_h - step_delta) >= 0.0:
+                    entity.transform.ty += step_delta + 1e-3
+                    if rb is not None and 0.0 > rb.speed_y:
+                        rb.speed_y = 0.0
+                    entity.props["grounded"] = True
+                    continue
+
+            self._apply_surface_resolution(entity, rb, nx, ny, nz, pen, min_slope_ny)
+
+        # 2. Static triangle-mesh colliders (terrain, mountains, ramps)
+        for mesh_col, mesh_tf in self.static_mesh_colliders:
+            hit, nx, ny, nz, pen = col.collide(entity.transform, mesh_col, mesh_tf)
+            if hit and pen > 0.0:
+                self._apply_surface_resolution(entity, rb, nx, ny, nz, pen, min_slope_ny)
+
+        # 3. Global ground_y plane fallback
+        if self.ground_y is not None:
+            ent_box = col.get_world_aabb(entity.transform)
+            if self.ground_y > ent_box[1]:
+                pen = self.ground_y - ent_box[1]
+                self._apply_surface_resolution(entity, rb, 0.0, 1.0, 0.0, pen, min_slope_ny)
+
+    def add_static_mesh_collider(self, model: Any, transform: Transform) -> Collider3D:
+        """Register a static triangle-mesh collider for terrain, slopes, ramps, or complex geometry."""
+        col = Collider3D.from_mesh(model)
+        self.static_mesh_colliders.append((col, transform))
+        return col
 
     def _resolve_environment_collisions(self) -> None:
-        """Keep all solid 3D entities above `ground_y` and outside `static_colliders`."""
-        for entity in self.entities:
-            if not entity.destroyed:
-                self._push_entity_out_of_environment(entity)
+        """Resolve all active entities against static AABB colliders, mesh colliders, and ground_y."""
+        for ent in self.entities:
+            if getattr(ent, "destroyed", False):
+                continue
+            col = getattr(ent, "collider", None)
+            if not isinstance(col, Collider3D) or col.is_trigger:
+                continue
+            self._push_entity_out_of_environment(ent, col)
 
     def _resolve_entity_collisions(self) -> None:
         """Resolve dynamic RigidBody pairs via mixin, plus kinematic/pushable 3D entities."""
@@ -338,3 +402,6 @@ class World3D(World):
         if best_door is not None:
             best_door.toggle()
         return best_door
+
+#--------------------------------------------------------------
+    

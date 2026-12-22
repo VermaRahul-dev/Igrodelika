@@ -9,8 +9,9 @@ from game_kit.go.components.appearance3d import Appearance3D
 from game_kit.worlds.world3d.object3d import GameObject3D
 from graphic_kit.g3d.m3d.animation3d import compute_model_profile_boxes
 from math_kit import Collider3D
-from .sky3d import SkyDome3D
 from .door3d import Door3D
+from .sky3d import SkyDome3D
+
 
 class Object3DBuilder:
     """Constructs `GameObject3D` instances and configures their 3D appearance & colliders."""
@@ -26,6 +27,7 @@ class Object3DBuilder:
         collider_spec = cfg.pop("collider", None)
         if collider_spec is None and "bounding" in cfg:
             collider_spec = cfg.pop("bounding")
+        states_collider_spec = cfg.pop("colliders_by_state", None)
 
         base_kwargs = GameObjectBuilder.parse_base_kwargs(cfg)
         base_kwargs["collider"] = cls._build_explicit_collider(collider_spec)
@@ -38,7 +40,6 @@ class Object3DBuilder:
             fit_height=float(fit_h) if fit_h is not None else None,
         )
 
-        # Поворот по ry/angle (в 3D основной поворот вокруг вертикальной оси Y)
         rx = float(cfg.get("rx", 0.0))
         ry = float(cfg.get("ry", cfg.get("angle", 0.0)))
         rz = float(cfg.get("rz", 0.0))
@@ -51,6 +52,14 @@ class Object3DBuilder:
 
         if bool(cfg.get("auto_collider", True)) and obj.collider is None and obj.render_model is not None:
             cls.build_auto_collider(obj, collider_spec)
+
+        if isinstance(states_collider_spec, dict):
+            for state_name, state_spec in states_collider_spec.items():
+                st_col = cls._build_explicit_collider(state_spec)
+                if st_col is not None:
+                    obj.colliders_by_state[str(state_name).strip().lower()] = st_col
+            if obj.state in obj.colliders_by_state:
+                obj.collider = obj.colliders_by_state[obj.state]
 
         return obj
 
@@ -106,11 +115,11 @@ class Object3DBuilder:
         return model_obj
 
     # ------------------------------------------------------------------ #
-    #  3D Colliders (explicit & automatic profile boxes)
+    #  3D Colliders (explicit, compound & automatic profile boxes)
     # ------------------------------------------------------------------ #
 
-    @staticmethod
-    def _build_explicit_collider(collider_spec: Any) -> Collider3D | None:
+    @classmethod
+    def _build_explicit_collider(cls, collider_spec: Any) -> Collider3D | None:
         if not isinstance(collider_spec, dict):
             return None
 
@@ -123,6 +132,13 @@ class Object3DBuilder:
         )
         is_trig = bool(collider_spec.get("is_trigger", False))
 
+        if shape in ("complex", "compound") and isinstance(collider_spec.get("parts"), list):
+            parts = [
+                p for p in (cls._build_explicit_collider(item) for item in collider_spec["parts"])
+                if p is not None
+            ]
+            return Collider3D.complex(parts, is_trigger=is_trig) if parts else None
+
         if shape == "sphere" and "radius" in collider_spec:
             return Collider3D.sphere(float(collider_spec["radius"]), offset=off3, is_trigger=is_trig)
         if shape in ("aabb", "box") and "size" in collider_spec:
@@ -132,6 +148,10 @@ class Object3DBuilder:
                 offset=off3,
                 is_trigger=is_trig,
             )
+        if shape == "mesh":
+            src = collider_spec.get("mesh") or collider_spec.get("model")
+            if src is not None:
+                return Collider3D.from_mesh(src, is_trigger=is_trig)
         return None
 
     @classmethod
@@ -143,6 +163,12 @@ class Object3DBuilder:
         is_character = bool(obj.animator is not None or obj.entity_type == "unit")
         shape_mode, cfg = cls._parse_collider_spec(collider_spec, is_character=is_character)
         is_trigger = bool(cfg.get("is_trigger", False))
+
+        if shape_mode == "mesh":
+            source_model = obj.model or m
+            obj.default_collider = Collider3D.from_mesh(source_model, is_trigger=is_trigger)
+            obj.collider = obj.default_collider
+            return
 
         if shape_mode in ("complex", "compound", "auto"):
             if cls._try_build_complex_colliders(obj, cfg, is_character=is_character, is_trigger=is_trigger):
@@ -245,8 +271,6 @@ class Object3DBuilder:
 
         obj.collider = obj.default_collider
 
-
-
     @classmethod
     def build_sky(cls, spec: dict[str, Any]) -> SkyDome3D:
         from asset_kit.manager.asset_manager import AssetManager
@@ -256,15 +280,15 @@ class Object3DBuilder:
         from graphic_kit.g3d.factories.sky_factory import SkyFactory
 
         assets = AssetManager.default()
-        radius = float(spec.get('radius', 48.0))
-        rings = int(spec.get('rings', 14))
-        segments = int(spec.get('segments', 28))
-        below_horizon = float(spec.get('below_horizon', 0.08))
+        radius = float(spec.get("radius", 48.0))
+        rings = int(spec.get("rings", 14))
+        segments = int(spec.get("segments", 28))
+        below_horizon = float(spec.get("below_horizon", 0.08))
 
-        tex_name = spec.get('texture')
+        tex_name = spec.get("texture")
         tex = assets.load_texture(str(tex_name)) if tex_name else None
 
-        shader_name = str(spec.get('shader', 'sky3d')).strip()
+        shader_name = str(spec.get("shader", "sky3d")).strip()
         sky_shader = assets.load_shader(shader_name) if shader_name else None
 
         model = SkyFactory.sky_dome(
@@ -275,27 +299,25 @@ class Object3DBuilder:
             below_horizon=below_horizon,
             texture=tex,
             shader=sky_shader,
-            name=str(spec.get('id', 'sky')),
+            name=str(spec.get("id", "sky")),
         )
 
         return SkyDome3D(
-            entity_id=spec.get('id'),
-            entity_type=str(spec.get('entity_type', 'sky')),
+            entity_id=spec.get("id"),
+            entity_type=str(spec.get("entity_type", "sky")),
             appearance=Appearance3D(
                 model=model,
                 cast_shadow=False,
                 receive_shadow=False,
             ),
-            time_of_day=spec.get('time_of_day', 'day'),
-            time_scale=float(spec.get('time_scale', 0.0)),
-            transition_speed=float(spec.get('transition_speed', 4.0)),
-            follow_camera=bool(spec.get('follow_camera', True)),
+            time_of_day=spec.get("time_of_day", "day"),
+            time_scale=float(spec.get("time_scale", 0.0)),
+            transition_speed=float(spec.get("transition_speed", 4.0)),
+            follow_camera=bool(spec.get("follow_camera", True)),
         )
 
     @classmethod
     def build_door(cls, spec: dict[str, Any], **overrides: Any) -> Any:
-        from game_kit.worlds.world3d.door3d import Door3D
-
         cfg = dict(spec)
         if overrides:
             cfg.update(overrides)

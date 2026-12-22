@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Callable
 
 from game_kit.world.protocols import WorldEvent
 from math_kit import Collider2D, Collider3D
@@ -22,15 +22,37 @@ class CollisionEvent(WorldEvent):
 
 
 class WorldCollisionMixin:
-    """Provides automatic 2D/3D entity-to-entity collision resolution and environment hooks."""
+    """Provides automatic 2D/3D entity-to-entity collision resolution, per-tick contact list, and event hooks."""
 
     def resolve_collisions(self) -> None:
         """Run environment collisions first, then pairwise entity collisions."""
+        if not hasattr(self, "collisions"):
+            self.collisions: list[CollisionEvent] = []
+        else:
+            self.collisions.clear()
+
         self._resolve_environment_collisions()
         self._resolve_entity_collisions()
 
+    def get_collisions_for(self, entity: Any) -> list[CollisionEvent]:
+        """Return all `CollisionEvent` records involving `entity` from the current tick."""
+        cols = getattr(self, "collisions", None)
+        if not cols:
+            return []
+        return [ev for ev in cols if ev.entity_a is entity or ev.entity_b is entity]
+
+    def on_collision(
+        self,
+        handler: Callable[[CollisionEvent], None],
+    ) -> Callable[[CollisionEvent], None]:
+        """Subscribe `handler(event: CollisionEvent)` to world collision events."""
+        on_fn = getattr(self, "on", None)
+        if callable(on_fn):
+            return on_fn(CollisionEvent, handler)
+        return handler
+
     def _resolve_environment_collisions(self) -> None:
-        """Override in subclasses (e.g. TileWorld) to collide entities against static map geometry."""
+        """Override in subclasses (e.g. TileWorld, World3D) to collide entities against static map geometry."""
 
     def _resolve_entity_collisions(self) -> None:
         """Check active entities with Collider2D/Collider3D, separate solid bodies, and emit events."""
@@ -68,7 +90,6 @@ class WorldCollisionMixin:
                 if b.destroyed:
                     continue
                 rb_b = getattr(b, "rigid_body", None)
-                # Skip pairs where both entities have no dynamic rigid body
                 if rb_a is None and rb_b is None:
                     continue
 
@@ -191,6 +212,10 @@ class WorldCollisionMixin:
             is_trigger=is_trigger,
             cell=cell,
         )
+        if not hasattr(self, "collisions"):
+            self.collisions = []
+        self.collisions.append(ev)
+
         emit = getattr(self, "emit_event", None)
         if callable(emit):
             emit(ev)
@@ -202,6 +227,7 @@ class WorldCollisionMixin:
             hook_b = getattr(b, "on_collide", None)
             if callable(hook_b):
                 hook_b(a, ev)
+
 
 __all__ = [
     "CollisionEvent",

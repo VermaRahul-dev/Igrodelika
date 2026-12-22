@@ -6,9 +6,8 @@ import math
 from typing import TYPE_CHECKING, Any
 
 from game_kit.world.world_builder import WorldBuilder
-from game_kit.worlds.world3d.object_builder import Object3DBuilder
 from game_kit.worlds.world3d.camera3d import Camera3D
-from .sky3d import SkyDome3D
+from game_kit.worlds.world3d.object_builder import Object3DBuilder
 
 if TYPE_CHECKING:
     from game_kit.worlds.world3d.object3d import GameObject3D
@@ -17,6 +16,9 @@ if TYPE_CHECKING:
 
 class World3DBuilder(WorldBuilder):
     """Stateless builder populating a `World3D` instance from a scene specification dictionary."""
+
+    # Geometry types that automatically build a triangle-mesh collider when no box list is provided
+    MESH_COLLIDER_TYPES: frozenset[str] = frozenset({"mountain", "terrain", "hill", "slope", "ramp"})
 
     @classmethod
     def build_environment(cls, world: World3D, cfg: dict[str, Any]) -> None:  # type: ignore[override]
@@ -54,7 +56,7 @@ class World3DBuilder(WorldBuilder):
             cfg["model"] = world.models[model_ref.strip()]
 
         entity_type = str(cfg.get("entity_type") or "").strip().lower()
-        
+
         if entity_type == "door" or "door_type" in cfg:
             return Object3DBuilder.build_door(cfg)
 
@@ -136,12 +138,15 @@ class World3DBuilder(WorldBuilder):
 
     @classmethod
     def _build_geometry(cls, world: World3D, items: Any) -> None:
+        """Build static visual models and attach AABB or triangle-mesh colliders."""
         world.static_models.clear()
+        world.static_mesh_colliders.clear()
         if not isinstance(items, list) or not items:
             return
 
         from asset_kit.manager.asset_manager import AssetManager
         from graphic_kit.g3d.factories.model_factory import ModelFactory
+        from math_kit import Transform
 
         assets = AssetManager.default()
 
@@ -152,15 +157,18 @@ class World3DBuilder(WorldBuilder):
             tex_name = entry.get("texture")
             tex = assets.load_texture(str(tex_name)) if tex_name else None
 
-            bark_name = entry.get("bark_texture") or entry.get("trunk_texture")
-            bark_tex = assets.load_texture(str(bark_name)) if bark_name else None
+            extra_textures = {
+                k: assets.load_texture(str(v))
+                for k, v in entry.items()
+                if k.endswith("_texture") and isinstance(v, str) and v
+            }
 
             color = cls._parse_rgba(entry.get("color"))
             model, local_boxes = ModelFactory.build_geometry(
                 entry,
                 texture=tex,
-                bark_texture=bark_tex,
                 color=color,
+                **extra_textures,
             )
             if model is None:
                 continue
@@ -174,7 +182,23 @@ class World3DBuilder(WorldBuilder):
             uniform_scale = (sx + sy + sz) / 3.0
             world.static_models.append((model, pos, uniform_scale, rot_y, (0.0, 0.0, 0.0)))
 
-            if bool(entry.get("solid", True)) and local_boxes:
+            if not bool(entry.get("solid", True)):
+                continue
+
+            geom_type = str(entry.get("type", "")).strip().lower()
+            col_mode = str(entry.get("collider", "")).strip().lower()
+            use_mesh_collider = col_mode == "mesh" or (
+                not local_boxes and geom_type in cls.MESH_COLLIDER_TYPES
+            )
+
+            if use_mesh_collider:
+                mesh_tf = Transform(
+                    x=pos[0], y=pos[1], z=pos[2],
+                    ry=rot_y,
+                    sx=uniform_scale, sy=uniform_scale, sz=uniform_scale,
+                )
+                world.add_static_mesh_collider(model, mesh_tf)
+            elif local_boxes:
                 cls._register_rotated_boxes(world, local_boxes, pos, (sx, sy, sz), rot_y)
 
     @staticmethod
