@@ -2,25 +2,44 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Callable
 
 from game_kit.go.builder import GameObjectBuilder
 from game_kit.go.components.appearance3d import Appearance3D
+from game_kit.worlds.world3d.builders import BUILTIN_BUILDERS_3D
 from game_kit.worlds.world3d.object3d import GameObject3D
 from graphic_kit.g3d.m3d.animation3d import compute_model_profile_boxes
 from math_kit import Collider3D
-from .door3d import Door3D
-from .sky3d import SkyDome3D
 
 
 class Object3DBuilder:
-    """Constructs `GameObject3D` instances and configures their 3D appearance & colliders."""
+    """Constructs `GameObject3D` instances and dispatches specialized entity types via registry."""
+
+    _BUILDERS: dict[str, Callable[..., GameObject3D]] = dict(BUILTIN_BUILDERS_3D)
+
+    @classmethod
+    def register(cls, entity_type: str, builder_fn: Callable[..., GameObject3D]) -> None:
+        """Register a custom builder function `fn(spec, **overrides) -> GameObject3D`."""
+        cls._BUILDERS[str(entity_type).strip().lower()] = builder_fn
 
     @classmethod
     def build(cls, spec: dict[str, Any], **overrides: Any) -> GameObject3D:
         cfg: dict[str, Any] = dict(spec)
         if overrides:
             cfg.update(overrides)
+
+        entity_type = str(cfg.get("entity_type") or "").strip().lower()
+        if not entity_type and "door_type" in cfg:
+            entity_type = "door"
+
+        custom_builder = cls._BUILDERS.get(entity_type)
+        if custom_builder is not None:
+            return custom_builder(cfg)
+
+        return cls._build_standard(cfg)
+
+    @classmethod
+    def _build_standard(cls, cfg: dict[str, Any]) -> GameObject3D:
         cfg["is_3d"] = True
 
         cam_cfg = cfg.pop("camera", None)
@@ -270,101 +289,3 @@ class Object3DBuilder:
             obj.default_collider = Collider3D.aabb(size=(sx, sy, sz), offset=(ox, oy, oz), is_trigger=is_trigger)
 
         obj.collider = obj.default_collider
-
-    @classmethod
-    def build_sky(cls, spec: dict[str, Any]) -> SkyDome3D:
-        from asset_kit.manager.asset_manager import AssetManager
-        from game_kit.go.components.appearance3d import Appearance3D
-        from game_kit.worlds.world3d.sky3d import SkyDome3D
-        from graphic_kit.g3d.factories.model_factory import ModelFactory
-        from graphic_kit.g3d.factories.sky_factory import SkyFactory
-
-        assets = AssetManager.default()
-        radius = float(spec.get("radius", 48.0))
-        rings = int(spec.get("rings", 14))
-        segments = int(spec.get("segments", 28))
-        below_horizon = float(spec.get("below_horizon", 0.08))
-
-        tex_name = spec.get("texture")
-        tex = assets.load_texture(str(tex_name)) if tex_name else None
-
-        shader_name = str(spec.get("shader", "sky3d")).strip()
-        sky_shader = assets.load_shader(shader_name) if shader_name else None
-
-        model = SkyFactory.sky_dome(
-            ModelFactory._get_or_create_mesh,
-            radius=radius,
-            rings=rings,
-            segments=segments,
-            below_horizon=below_horizon,
-            texture=tex,
-            shader=sky_shader,
-            name=str(spec.get("id", "sky")),
-        )
-
-        return SkyDome3D(
-            entity_id=spec.get("id"),
-            entity_type=str(spec.get("entity_type", "sky")),
-            appearance=Appearance3D(
-                model=model,
-                cast_shadow=False,
-                receive_shadow=False,
-            ),
-            time_of_day=spec.get("time_of_day", "day"),
-            time_scale=float(spec.get("time_scale", 0.0)),
-            transition_speed=float(spec.get("transition_speed", 4.0)),
-            follow_camera=bool(spec.get("follow_camera", True)),
-        )
-
-    @classmethod
-    def build_door(cls, spec: dict[str, Any], **overrides: Any) -> Any:
-        cfg = dict(spec)
-        if overrides:
-            cfg.update(overrides)
-
-        raw_pos = cfg.pop("position", None) or cfg.pop("pos", None)
-        if isinstance(raw_pos, (list, tuple)) and len(raw_pos) >= 3:
-            px, py, pz = float(raw_pos[0]), float(raw_pos[1]), float(raw_pos[2])
-        else:
-            px, py, pz = float(cfg.pop("x", 0.0)), float(cfg.pop("y", 0.0)), float(cfg.pop("z", 0.0))
-
-        rot_y = float(cfg.pop("rot_y", cfg.pop("angle", 0.0)))
-        if str(cfg.pop("axis", "")).lower() == "zy":
-            rot_y += 90.0
-
-        tex_name = cfg.pop("texture", None)
-        tex = None
-        if tex_name:
-            from asset_kit.manager.asset_manager import AssetManager
-
-            tex = AssetManager.default().load_texture(str(tex_name))
-
-        raw_col = cfg.pop("color", None)
-        if isinstance(raw_col, (list, tuple)) and len(raw_col) >= 3:
-            color = (
-                float(raw_col[0]),
-                float(raw_col[1]),
-                float(raw_col[2]),
-                float(raw_col[3]) if len(raw_col) >= 4 else 1.0,
-            )
-        else:
-            color = (1.0, 1.0, 1.0, 1.0) if tex else (0.55, 0.35, 0.18, 1.0)
-
-        return Door3D(
-            x=px,
-            y=py,
-            z=pz,
-            door_type=str(cfg.pop("door_type", "swing")),
-            width=float(cfg.pop("width", 1.2)),
-            height=float(cfg.pop("height", 2.2)),
-            thickness=float(cfg.pop("thickness", 0.08)),
-            speed=float(cfg.pop("speed", 2.5)),
-            open_angle=float(cfg.pop("open_angle", 90.0)),
-            slide_dir=float(cfg.pop("slide_dir", 1.0)),
-            auto_open=cfg.pop("auto_open", None),
-            trigger_radius=float(cfg.pop("trigger_radius", 2.4)),
-            texture=tex,
-            color=color,
-            ry=rot_y,
-            entity_id=cfg.get("id") or cfg.get("entity_id") or "",
-        )

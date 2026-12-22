@@ -44,29 +44,21 @@ class World3DBuilder(WorldBuilder):
     @classmethod
     def create_entity(
         cls,
-        world: World3D,  # type: ignore[override]
+        world: World3D,
         spec: dict[str, Any],
-        index: int = 0,
+        idx: int = 0,
+        **overrides: Any,
     ) -> GameObject3D:
-        """Instantiate `GameObject3D`, `Door3D`, or `SkyDome3D` from a resolved manifest entry."""
-        cfg = dict(spec)
+        """Instantiate a 3D entity (standard object, door, sky dome, etc.) via `Object3DBuilder`."""
+        cfg: dict[str, Any] = dict(spec)
+        if overrides:
+            cfg.update(overrides)
+        if "id" not in cfg and "entity_id" not in cfg:
+            base = str(cfg.get("type") or cfg.get("entity_type") or "entity")
+            cfg["id"] = f"{base}_{idx}"
+        return Object3DBuilder.build(cfg)
 
-        model_ref = cfg.get("model")
-        if isinstance(model_ref, str) and model_ref.strip() in world.models:
-            cfg["model"] = world.models[model_ref.strip()]
 
-        entity_type = str(cfg.get("entity_type") or "").strip().lower()
-
-        if entity_type == "door" or "door_type" in cfg:
-            return Object3DBuilder.build_door(cfg)
-
-        if entity_type in ("sky", "sky_dome"):
-            return Object3DBuilder.build_sky(cfg)
-
-        obj = Object3DBuilder.build(cfg)
-        if obj.team and getattr(world, "teams", None) is not None:
-            obj.team_id = world.teams.get_team_id(obj.team)
-        return obj
 
     # ------------------------------------------------------------------ #
     #  Environment building steps

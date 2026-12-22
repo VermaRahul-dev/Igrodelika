@@ -9,36 +9,6 @@ from graphic_kit.g3d.m3d.mesh import Mesh, VertexFormat
 from graphic_kit.g3d.m3d.model import Model, ModelPart
 from graphic_kit.textures.texture import Texture
 
-
-TIME_PRESETS: dict[str, float] = {
-    'night': 0.0,
-    'morning': 6.5,
-    'day': 13.0,
-    'evening': 19.0,
-}
-
-_SKY_KEYFRAMES: tuple[
-    tuple[float, tuple[float, float, float], tuple[float, float, float], tuple[float, float, float], float],
-    ...,
-] = (
-    (0.0,  (0.03, 0.05, 0.14), (0.08, 0.11, 0.24), (0.25, 0.35, 0.60), 0.35),
-    (5.0,  (0.10, 0.14, 0.30), (0.45, 0.30, 0.42), (0.85, 0.45, 0.35), 0.50),
-    (7.0,  (0.32, 0.58, 0.88), (0.95, 0.68, 0.48), (1.00, 0.82, 0.62), 0.78),
-    (13.0, (0.28, 0.62, 0.95), (0.68, 0.86, 0.98), (1.00, 0.98, 0.90), 1.00),
-    (18.0, (0.30, 0.48, 0.82), (0.96, 0.55, 0.32), (1.00, 0.60, 0.30), 0.80),
-    (20.5, (0.08, 0.10, 0.25), (0.28, 0.18, 0.35), (0.55, 0.32, 0.45), 0.48),
-    (24.0, (0.03, 0.05, 0.14), (0.08, 0.11, 0.24), (0.25, 0.35, 0.60), 0.35),
-)
-
-
-def _lerp3(a: tuple[float, float, float], b: tuple[float, float, float], t: float) -> tuple[float, float, float]:
-    return (
-        a[0] + (b[0] - a[0]) * t,
-        a[1] + (b[1] - a[1]) * t,
-        a[2] + (b[2] - a[2]) * t,
-    )
-
-
 def _build_sky_dome_mesh(
     radius: float,
     rings: int,
@@ -91,7 +61,6 @@ def _build_sky_dome_mesh(
         format=VertexFormat.POS3_NORM_UV,
     )
 
-
 def _build_ground_disk_mesh(
     radius: float,
     segments: int,
@@ -120,86 +89,13 @@ def _build_ground_disk_mesh(
         format=VertexFormat.POS3_NORM_UV,
     )
 
-
-class SkyCycle:
-    """Smooth 24-hour time-of-day controller for sky dome colors, sun direction, and ambient level."""
-
-    def __init__(self, time_of_day: float = 13.0, *, time_scale: float = 0.0, transition_speed: float = 4.0) -> None:
-        self.time_of_day: float = float(time_of_day) % 24.0
-        self.time_scale: float = float(time_scale)
-        self.transition_speed: float = float(transition_speed)
-        self._target_time: float | None = None
-
-        self.zenith_color: tuple[float, float, float, float] = (0.28, 0.62, 0.95, 1.0)
-        self.horizon_color: tuple[float, float, float, float] = (0.68, 0.86, 0.98, 1.0)
-        self.sun_color: tuple[float, float, float, float] = (1.0, 0.98, 0.90, 1.0)
-        self.sun_dir: tuple[float, float, float] = (0.4, 0.8, 0.5)
-        self.ambient: float = 1.0
-        self._recompute()
-
-    def set_time(self, hours_or_preset: float | str, *, smooth: bool = True) -> None:
-        """Set time in hours (0..24) or preset ('morning', 'day', 'evening', 'night')."""
-        if isinstance(hours_or_preset, str):
-            val = TIME_PRESETS.get(hours_or_preset.strip().lower(), 13.0)
-        else:
-            val = float(hours_or_preset) % 24.0
-
-        if smooth:
-            self._target_time = val
-        else:
-            self._target_time = None
-            self.time_of_day = val
-            self._recompute()
-
-    def update(self, dt: float) -> None:
-        """Advance time smoothly toward target preset or along continuous 24h cycle."""
-        changed = False
-        if self._target_time is not None and dt > 0.0:
-            diff = (self._target_time - self.time_of_day + 12.0) % 24.0 - 12.0
-            if abs(diff) < 0.02:
-                self.time_of_day = self._target_time
-                self._target_time = None
-            else:
-                step = diff * min(1.0, self.transition_speed * dt)
-                self.time_of_day = (self.time_of_day + step) % 24.0
-            changed = True
-        elif self.time_scale != 0.0 and dt > 0.0:
-            self.time_of_day = (self.time_of_day + self.time_scale * dt) % 24.0
-            changed = True
-
-        if changed:
-            self._recompute()
-
-    def _recompute(self) -> None:
-        t_cur = self.time_of_day
-        for i in range(len(_SKY_KEYFRAMES) - 1):
-            t0, z0, h0, s0, a0 = _SKY_KEYFRAMES[i]
-            t1, z1, h1, s1, a1 = _SKY_KEYFRAMES[i + 1]
-            if t0 <= t_cur <= t1:
-                alpha = (t_cur - t0) / max(1e-5, t1 - t0)
-                zr, zg, zb = _lerp3(z0, z1, alpha)
-                hr, hg, hb = _lerp3(h0, h1, alpha)
-                sr, sg, sb = _lerp3(s0, s1, alpha)
-                self.zenith_color = (zr, zg, zb, 1.0)
-                self.horizon_color = (hr, hg, hb, 1.0)
-                self.sun_color = (sr, sg, sb, 1.0)
-                self.ambient = a0 + (a1 - a0) * alpha
-                break
-
-        sun_angle = ((t_cur - 6.0) / 24.0) * 2.0 * math.pi
-        sx = math.cos(sun_angle) * 0.65
-        sy = math.sin(sun_angle)
-        sz = -0.55
-        s_len = math.hypot(sx, sy, sz) or 1.0
-        self.sun_dir = (sx / s_len, sy / s_len, sz / s_len)
-
 class SkyFactory:
     """Procedural builder for 3D sky domes and horizon ground disks."""
 
     @classmethod
     def sky_dome(
         cls,
-        get_mesh: Callable[ [str, Callable[ [], Mesh ]], Mesh],
+        get_mesh: Callable[[str, Callable[[], Mesh]], Mesh],
         *,
         radius: float = 48.0,
         rings: int = 12,
@@ -335,4 +231,3 @@ class SkyFactory:
             dome_model.compute_bounds(include_parts=True)
 
         return dome_model, []
-

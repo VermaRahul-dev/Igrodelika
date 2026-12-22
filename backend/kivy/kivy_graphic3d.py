@@ -138,9 +138,8 @@ class KivyGraphic3D(Graphic3D):
         self._sun_color: tuple[float, float, float, float] = (1.0, 1.0, 1.0, 1.0)
         self._ambient: float = 0.65
         self._light_count: int = 0
-        self._light_pos_bytes: bytes = b'\x00' * (8 * 3 * 4)
-        self._light_color_bytes: bytes = b'\x00' * (8 * 4 * 4)
-        self._light_radius_bytes: bytes = b'\x00' * (8 * 4)
+        self._lights_data: list[tuple[float, float, float, float, float, float, float, float]] = []
+
 
     @property
     def native_canvas(self) -> RenderContext:
@@ -176,8 +175,6 @@ class KivyGraphic3D(Graphic3D):
         lights: list[Any] | tuple[Any, ...] = (),
     ) -> None:
         """Обновить глобальный солнечный свет и до 8 точечных источников света."""
-        from array import array
-
         self._sun_dir = (float(sun_dir[0]), float(sun_dir[1]), float(sun_dir[2]))
         self._sun_color = (
             float(sun_color[0]),
@@ -187,36 +184,28 @@ class KivyGraphic3D(Graphic3D):
         )
         self._ambient = float(ambient)
 
-        pos_arr = array('f', [0.0] * 24)
-        col_arr = array('f', [0.0] * 32)
-        rad_arr = array('f', [0.0] * 8)
-
-        cnt = 0
+        parsed: list[tuple[float, float, float, float, float, float, float, float]] = []
         for light in lights:
             if not getattr(light, 'enabled', True):
                 continue
-            pos_arr[cnt * 3] = float(light.x)
-            pos_arr[cnt * 3 + 1] = float(light.y)
-            pos_arr[cnt * 3 + 2] = float(light.z)
-
             rgba = light.color_rgba
-            col_arr[cnt * 4] = rgba[0]
-            col_arr[cnt * 4 + 1] = rgba[1]
-            col_arr[cnt * 4 + 2] = rgba[2]
-            col_arr[cnt * 4 + 3] = rgba[3]
-
-            rad_arr[cnt] = float(light.radius)
-            cnt += 1
-            if cnt >= 8:
+            parsed.append((
+                float(light.x),
+                float(light.y),
+                float(light.z),
+                rgba[0],
+                rgba[1],
+                rgba[2],
+                rgba[3],
+                float(light.radius),
+            ))
+            if len(parsed) >= 8:
                 break
 
-        self._light_count = cnt
-        self._light_pos_bytes = pos_arr.tobytes()
-        self._light_color_bytes = col_arr.tobytes()
-        self._light_radius_bytes = rad_arr.tobytes()
+        self._light_count = len(parsed)
+        self._lights_data = parsed
 
     def _upload_lighting(self, *_args: Any) -> None:
-        from array import array
         from kivy.graphics.opengl import glUniform1f, glUniform3f, glUniform4f
 
         prog = glGetIntegerv(GL_CURRENT_PROGRAM)[0]
@@ -239,16 +228,19 @@ class KivyGraphic3D(Graphic3D):
         if loc_cnt >= 0:
             glUniform1i(loc_cnt, self._light_count)
 
-        if self._light_count > 0:
-            loc_lp = glGetUniformLocation(prog, b'u_light_pos')
-            if loc_lp >= 0:
-                glUniform3fv(loc_lp, 8, self._light_pos_bytes)
-            loc_lc = glGetUniformLocation(prog, b'u_light_color')
-            if loc_lc >= 0:
-                glUniform4fv(loc_lc, 8, self._light_color_bytes)
-            loc_lr = glGetUniformLocation(prog, b'u_light_radius')
-            if loc_lr >= 0:
-                glUniform1fv(loc_lr, 8, self._light_radius_bytes)
+        for idx, (lx, ly, lz, cr, cg, cb, ca, rad) in enumerate(getattr(self, '_lights_data', ())):
+            loc_p = glGetUniformLocation(prog, f'u_light_pos[{idx}]'.encode('ascii'))
+            if loc_p >= 0:
+                glUniform3f(loc_p, lx, ly, lz)
+
+            loc_c = glGetUniformLocation(prog, f'u_light_color[{idx}]'.encode('ascii'))
+            if loc_c >= 0:
+                glUniform4f(loc_c, cr, cg, cb, ca)
+
+            loc_r = glGetUniformLocation(prog, f'u_light_radius[{idx}]'.encode('ascii'))
+            if loc_r >= 0:
+                glUniform1f(loc_r, rad)
+
 
     def set_shader_uniform(self, shader: Any, name: str, value: Any) -> None:
         if isinstance(shader, _KivyShader3D):
