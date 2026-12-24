@@ -5,9 +5,10 @@ from typing import Any
 
 import numpy as np
 
-from .mesh import Mesh, VertexFormat
-from ...textures.texture import Texture
+from .mesh import Mesh
 from ...shaders.shader import ShaderAsset
+from ...textures.texture import Texture
+
 
 def _clone_bounding(bounding_type: str | None, bounding: Any) -> Any:
     """Safely clone bounding data depending on its type."""
@@ -84,7 +85,6 @@ class ModelPart:
         )
 
 
-
 @dataclass(slots=True)
 class Model:
     """
@@ -93,7 +93,7 @@ class Model:
       - optional hierarchical `children` with local transforms;
       - level-of-detail models `lods` (`(min_distance, lod_model)`) and `max_draw_distance`;
       - optional model-level `bounding_type` and `bounding` volume;
-      - `culling_radius` and named `animations`.
+      - `culling_radius`, `skeleton`, and named `animations`.
     """
     name: str = 'Model'
     parts: list[ModelPart] = field(default_factory=list)
@@ -106,16 +106,11 @@ class Model:
     culling_radius: float = 0.0
     animations: dict[str, Any] = field(default_factory=dict)
 
-    # Local transform relative to parent model (for hierarchical models)
     local_pos: tuple[float, float, float] = (0.0, 0.0, 0.0)
     local_rot: tuple[float, float, float] = (0.0, 0.0, 0.0)
     local_scale: tuple[float, float, float] = (1.0, 1.0, 1.0)
 
     skeleton: Any = None
-
-    # ------------------------------------------------------------------ #
-    #  Convenience properties & LOD selection
-    # ------------------------------------------------------------------ #
 
     @property
     def is_3d(self) -> bool:
@@ -151,10 +146,6 @@ class Model:
                 break
         return selected
 
-    # ------------------------------------------------------------------ #
-    #  Cloning & bounds calculation
-    # ------------------------------------------------------------------ #
-
     def clone(self, deep_mesh: bool = True) -> Model:
         return Model(
             name=self.name,
@@ -169,7 +160,7 @@ class Model:
             local_pos=self.local_pos,
             local_rot=self.local_rot,
             local_scale=self.local_scale,
-            skeleton= self.skeleton
+            skeleton=self.skeleton,
         )
 
     def compute_culling_radius(self) -> float:
@@ -236,10 +227,6 @@ class Model:
             self.bounding_type = 'aabb2d'
             self.bounding = (float(lo[0]), float(lo[1]), float(hi[0]), float(hi[1]))
 
-    # ------------------------------------------------------------------ #
-    #  Factory helpers
-    # ------------------------------------------------------------------ #
-
     @classmethod
     def from_mesh(
         cls,
@@ -265,98 +252,4 @@ class Model:
             model.compute_bounds(include_parts=True)
         else:
             model.compute_culling_radius()
-        return model
-
-    @classmethod
-    def rectangle(
-        cls,
-        width: float = 1.0,
-        height: float = 1.0,
-        *,
-        fill_mode: bool = True,
-        texture: Texture | None = None,
-        texture_name: str | None = None,
-        name: str = 'rectangle',
-        color: tuple[float, float, float, float] = (1.0, 1.0, 1.0, 1.0),
-        auto_bounds: bool = True,
-    ) -> Model:
-        hw = width / 2.0
-        hh = height / 2.0
-        vertices = np.array([
-            -hw, -hh, 0.0, 0.0,
-             hw, -hh, 1.0, 0.0,
-             hw,  hh, 1.0, 1.0,
-            -hw,  hh, 0.0, 1.0,
-        ], dtype=np.float32)
-
-        if fill_mode:
-            indices = np.array([0, 1, 2, 2, 3, 0], dtype=np.uint16)
-            draw_mode = 'triangles'
-        else:
-            indices = np.array([0, 1, 2, 3], dtype=np.uint16)
-            draw_mode = 'line_loop'
-
-        mesh = Mesh(vertices=vertices, indices=indices, format=VertexFormat.POS2_UV)
-        return cls.from_mesh(
-            mesh,
-            name=name,
-            texture=texture,
-            texture_name=texture_name,
-            color=color,
-            draw_mode=draw_mode,
-            auto_bounds=auto_bounds,
-        )
-
-    @classmethod
-    def circle(
-        cls,
-        radius: float = 0.5,
-        segments: int = 24,
-        *,
-        fill_mode: bool = True,
-        texture: Texture | None = None,
-        texture_name: str | None = None,
-        name: str = 'circle',
-        color: tuple[float, float, float, float] = (1.0, 1.0, 1.0, 1.0),
-        auto_bounds: bool = True,
-    ) -> Model:
-        angles = np.linspace(0.0, 2.0 * np.pi, segments, endpoint=False, dtype=np.float32)
-        xs = np.cos(angles) * radius
-        ys = np.sin(angles) * radius
-        us = 0.5 + 0.5 * np.cos(angles)
-        vs = 0.5 + 0.5 * np.sin(angles)
-
-        if fill_mode:
-            verts = [[0.0, 0.0, 0.5, 0.5]]
-            for i in range(segments):
-                verts.append([float(xs[i]), float(ys[i]), float(us[i]), float(vs[i])])
-            indices_list = []
-            for i in range(segments):
-                nxt = (i + 1) % segments
-                indices_list.extend([0, i + 1, nxt + 1])
-            vertices = np.array(verts, dtype=np.float32).ravel()
-            indices = np.array(indices_list, dtype=np.uint16)
-            draw_mode = 'triangles'
-        else:
-            verts = [[float(xs[i]), float(ys[i]), float(us[i]), float(vs[i])] for i in range(segments)]
-            vertices = np.array(verts, dtype=np.float32).ravel()
-            indices = np.arange(segments, dtype=np.uint16)
-            draw_mode = 'line_loop'
-
-        mesh = Mesh(vertices=vertices, indices=indices, format=VertexFormat.POS2_UV)
-        model = cls.from_mesh(
-            mesh,
-            name=name,
-            texture=texture,
-            texture_name=texture_name,
-            color=color,
-            draw_mode=draw_mode,
-            auto_bounds=False,
-        )
-        if auto_bounds:
-            model.bounding_type = 'circle'
-            model.bounding = (0.0, 0.0, float(radius))
-            if model.primary_part is not None:
-                model.primary_part.bounding_type = 'circle'
-                model.primary_part.bounding = (0.0, 0.0, float(radius))
         return model

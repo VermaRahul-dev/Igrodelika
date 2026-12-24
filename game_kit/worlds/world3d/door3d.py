@@ -150,15 +150,13 @@ class Door3D(GameObject3D):
         texture: Any,
         color: tuple[float, float, float, float],
     ) -> tuple[Any, tuple[float, float, float], Collider3D | None]:
-        from graphic_kit.g3d.factories.architecture_factory import ArchitectureFactory
-        from graphic_kit.g3d.factories.model_factory import ModelFactory
+        from graphic_kit.g3d.factories import ArchitectureFactory
 
-        get_mesh = ModelFactory._get_or_create_mesh
         w, h, t = self.door_width, self.door_height, self.door_thickness
 
         if self.door_type == "swing":
             m = custom_model or ArchitectureFactory.door_leaf(
-                get_mesh, w, h, t, pivot="hinge", texture=texture, color=color,
+                w, h, t, pivot="hinge", texture=texture, color=color,
             )
             pos = self._local_to_world(-w * 0.5, 0.0, 0.0)
             col = self._build_leaf_collider(w, h, t, model=m)
@@ -166,7 +164,7 @@ class Door3D(GameObject3D):
 
         if self.door_type in ("slide_side", "slide_up"):
             m = custom_model or ArchitectureFactory.door_leaf(
-                get_mesh, w, h, t, pivot="center", texture=texture, color=color,
+                w, h, t, pivot="center", texture=texture, color=color,
             )
             pos = self._local_to_world(0.0, 0.0, 0.0)
             col = self._build_leaf_collider(w, h, t, model=m)
@@ -175,17 +173,17 @@ class Door3D(GameObject3D):
         if self.door_type == "double_slide":
             half_w = w * 0.5
             m = custom_model or ArchitectureFactory.door_leaf(
-                get_mesh, half_w, h, t, pivot="center", texture=texture, color=color,
+                half_w, h, t, pivot="center", texture=texture, color=color,
             )
             self._second_leaf_model = m
             pos = self._local_to_world(-half_w * 0.5, 0.0, 0.0)
             col = self._build_leaf_collider(half_w, h, t, model=m)
             return m, pos, col
 
-        # revolving: build cross-shaped compound collider for 4 wings
+        # Составной крестообразный коллайдер для 4 лопастей вращающейся двери
         radius = w * 0.5
         m = custom_model or ArchitectureFactory.revolving_door(
-            get_mesh, radius=radius, height=h, wings=4, thickness=t, texture=texture, color=color,
+            radius=radius, height=h, wings=4, thickness=t, texture=texture, color=color,
         )
         r = max(t * 0.7, 0.10)
         steps = max(3, int(math.ceil(radius / (r * 1.2))))

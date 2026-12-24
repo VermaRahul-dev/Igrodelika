@@ -107,6 +107,7 @@ class SkyDome3D(GameObject3D):
         self.shader_uniforms['u_cloud_density'] = c.cloud_density
         self.shader_uniforms['u_wind_speed'] = c.wind_speed
         self.shader_uniforms['u_cloud_color'] = c.cloud_color
+        self.shader_uniforms['u_cloud_offset'] = c.cloud_offset
 
         if self.extra_uniforms:
             self.shader_uniforms.update(self.extra_uniforms)
@@ -122,3 +123,15 @@ class SkyDome3D(GameObject3D):
                 self.x = float(cam.x)
                 self.y = -3.0
                 self.z = float(cam.z)
+
+
+
+    def set_wind(self, vx: float, vz: float) -> None:
+        """Update cloud drift velocity smoothly."""
+        self.cycle.set_wind(vx, vz)
+        self._sync_uniforms()
+
+    def set_cloud_mode(self, mode: str, *, smooth: bool = True) -> None:
+        """Switch between light 'clouds' and heavy 'storm' thunderclouds."""
+        self.cycle.set_cloud_mode(mode, smooth=smooth)
+        self._sync_uniforms()

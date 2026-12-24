@@ -113,7 +113,6 @@ from graphic_kit.g3d.factories.sky_factory import SkyFactory
 assets = AssetManager.default()
 sky_shader = assets.load_shader("sky3d")
 sky_model = SkyFactory.sky_dome(
-    ModelFactory._get_or_create_mesh,
     radius=75.0,
     rings=16,
     segments=32,

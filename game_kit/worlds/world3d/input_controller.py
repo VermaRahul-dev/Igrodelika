@@ -74,8 +74,13 @@ CONTROL_PRESETS: dict[str, dict[str, Any]] = {
 class Player3DInputController:
     """
     Translates `InputState` into 3D character movement (walk / sprint / crouch),
-    Half-Life style free mouse-look in first-person & object grabbing (`use`),
-    combat/aim zoom, inventory slot selection, spectator flight, and camera observation modes.
+    free mouse-look in first-person & spectator modes (relative delta based),
+    drag-look in third-person / orbit modes, object grabbing (`use`),
+    combat/aim zoom, inventory slot selection, and camera observation modes.
+
+    This class is the SINGLE SOURCE OF TRUTH for camera rotation (`cam.rotate`).
+    Callers must push relative mouse deltas via `feed_mouse_delta(dx, dy)` when
+    the cursor is captured / in SDL relative mode.
     """
 
     def __init__(
@@ -89,6 +94,7 @@ class Player3DInputController:
         aim_speed: float = 1.8,
         fly_speed: float = 6.0,
         mouse_sensitivity: float = 0.25,
+        fp_mouse_sensitivity: float = 0.05,
         mouse_look_fp: bool = True,
         invert_y: bool = False,
         invert_x: bool = False,
@@ -112,6 +118,7 @@ class Player3DInputController:
         self.aim_speed: float = float(aim_speed)
         self.fly_speed: float = float(fly_speed)
         self.mouse_sensitivity: float = float(mouse_sensitivity)
+        self.fp_mouse_sensitivity: float = float(fp_mouse_sensitivity)
         self.mouse_look_fp: bool = bool(mouse_look_fp)
         self.invert_y: bool = bool(invert_y)
         self.invert_x: bool = bool(invert_x)
@@ -133,10 +140,13 @@ class Player3DInputController:
         self.active_slot: int = 0
         self.watch_targets: list[Any] = []
 
+        # Drag-look state (third_person / orbit)
         self._look_ptr_id: int | None = None
         self._last_look_pos: tuple[float, float] | None = None
-        self._free_mouse_pos: tuple[float, float] | None = None
-        self._last_free_mouse_pos: tuple[float, float] | None = None
+
+        # Relative free-look accumulator (fed from Scene3dView / any other host)
+        self._pending_dx: float = 0.0
+        self._pending_dy: float = 0.0
 
     def set_preset(self, preset_name: str) -> None:
         key = str(preset_name).strip().lower()
@@ -152,9 +162,33 @@ class Player3DInputController:
             else:
                 self.bindings[str(action)] = tuple(str(k).lower() for k in keys)
 
-    def feed_mouse_pos(self, x: float, y: float) -> None:
-        """Feed top-down window cursor coordinates for free mouse-look in first-person mode."""
-        self._free_mouse_pos = (float(x), float(y))
+    # ------------------------------------------------------------------ #
+    #  Relative mouse delta input (free-look)
+    # ------------------------------------------------------------------ #
+
+    def feed_mouse_delta(self, dx: float, dy: float) -> None:
+        """Push a relative mouse delta (in pixels) accumulated since the last frame.
+
+        Hosts (Kivy, SDL, custom engines) should call this when the cursor is
+        captured / in relative mode. The controller applies it exactly once
+        inside `update()`.
+        """
+        self._pending_dx += float(dx)
+        self._pending_dy += float(dy)
+
+    def _consume_pending_delta(self) -> tuple[float, float]:
+        dx, dy = self._pending_dx, self._pending_dy
+        self._pending_dx = 0.0
+        self._pending_dy = 0.0
+        return dx, dy
+
+    def _clear_pending_delta(self) -> None:
+        self._pending_dx = 0.0
+        self._pending_dy = 0.0
+
+    # ------------------------------------------------------------------ #
+    #  Action helpers
+    # ------------------------------------------------------------------ #
 
     def is_action_down(self, state: InputState, action: str) -> bool:
         return any(state.is_key_down(k) for k in self.bindings.get(action, ()))
@@ -277,36 +311,42 @@ class Player3DInputController:
     ) -> None:
         """Process input for active camera & target actor according to current control preset."""
         if world is None:
+            self._clear_pending_delta()
             return
 
         cam = getattr(world, 'active_camera', None)
         if cam is None:
+            self._clear_pending_delta()
             return
 
         if not in_focus:
             self._look_ptr_id = None
             self._last_look_pos = None
-            self._free_mouse_pos = None
-            self._last_free_mouse_pos = None
+            self._clear_pending_delta()
             self._update_held_entity(dt, cam)
             return
 
-        # 1. Mouse look: free cursor look in 'first_person' (Half-Life style) OR LMB drag in other modes
-        is_fp = getattr(cam, 'mode', 'third_person') == 'first_person'
-        sx = -1.0 if self.invert_x else 1.0
-        sy = 1.0 if self.invert_y else -1.0
+        # 1. Camera rotation — SINGLE SOURCE OF TRUTH
+        cam_mode = getattr(cam, 'mode', 'third_person')
+        is_fp = cam_mode == 'first_person'
+        is_free_look = is_fp or cam_mode == 'free' or self.preset == 'spectator'
 
-        if self.preset != 'locked' and is_fp and self.mouse_look_fp and self._free_mouse_pos is not None:
-            if self._last_free_mouse_pos is not None:
-                dx = self._free_mouse_pos[0] - self._last_free_mouse_pos[0]
-                dy = self._free_mouse_pos[1] - self._last_free_mouse_pos[1]
-                if dx != 0.0 or dy != 0.0:
-                    cam.rotate(dx * self.mouse_sensitivity * sx, dy * self.mouse_sensitivity * sy)
-            self._last_free_mouse_pos = self._free_mouse_pos
+        sx = -1.0 if self.invert_x else 1.0
+        sy = -1.0 if self.invert_y else 1.0
+
+        if self.preset != 'locked' and is_free_look and self.mouse_look_fp:
+            # --- Free-look via relative delta (fed by host) ---
+            dx, dy = self._consume_pending_delta()
+            if dx != 0.0 or dy != 0.0:
+                sens = self.fp_mouse_sensitivity
+                cam.rotate(dx * sens * sx, dy * sens * sy)
+
+            # Free-look implies no drag-look
             self._look_ptr_id = None
             self._last_look_pos = None
         elif self.preset != 'locked':
-            self._last_free_mouse_pos = None
+            # --- Drag-look (third_person / orbit) via pointer state ---
+            self._clear_pending_delta()
             for ptr in state.pointers.values():
                 if ptr.active and ptr.just_pressed and ptr.button == 0:
                     self._look_ptr_id = ptr.id
@@ -328,8 +368,12 @@ class Player3DInputController:
                     dx = ptr.x - self._last_look_pos[0]
                     dy = ptr.y - self._last_look_pos[1]
                     if dx != 0.0 or dy != 0.0:
-                        cam.rotate(dx * self.mouse_sensitivity * sx, dy * self.mouse_sensitivity * sy)
+                        sens = self.mouse_sensitivity
+                        cam.rotate(dx * sens * sx, dy * sens * sy)
                     self._last_look_pos = (ptr.x, ptr.y)
+        else:
+            # locked preset
+            self._clear_pending_delta()
 
         # In first_person mode, keep actor yaw aligned horizontally with camera view (pitch stays camera-only)
         if is_fp and actor is not None and not getattr(actor, 'destroyed', False):
@@ -399,7 +443,6 @@ class Player3DInputController:
                         if slots is not None and hasattr(slots, 'select'):
                             slots.select(idx)
                     break
-
 
         # 6. Spectator free flight (when preset == 'spectator' or camera has no target)
         if self.rules.get('allow_fly', False) or (getattr(cam, 'mode', 'free') == 'free' and getattr(cam, 'target', None) is None):

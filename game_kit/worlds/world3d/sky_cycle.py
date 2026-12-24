@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import math
 
+RGBA = tuple[float, float, float, float]
+
 TIME_PRESETS: dict[str, float] = {
     'night': 0.0,
     'morning': 6.5,
@@ -11,14 +13,43 @@ TIME_PRESETS: dict[str, float] = {
     'evening': 19.0,
 }
 
-WEATHER_PRESETS: dict[str, dict[str, float]] = {
-    'clear': {'coverage': 0.15, 'density': 0.35},
-    'partly_cloudy': {'coverage': 0.45, 'density': 0.65},
-    'overcast': {'coverage': 0.80, 'density': 0.88},
-    'storm': {'coverage': 0.96, 'density': 0.98},
+WEATHER_PRESETS: dict[str, dict[str, object]] = {
+    'clear': {
+        'coverage': 0.15,
+        'density': 0.35,
+        'color': (0.98, 0.98, 1.00, 1.0),
+    },
+    'partly_cloudy': {
+        'coverage': 0.45,
+        'density': 0.65,
+        'color': (0.96, 0.97, 1.00, 1.0),
+    },
+    'overcast': {
+        'coverage': 0.80,
+        'density': 0.88,
+        'color': (0.68, 0.72, 0.78, 1.0),
+    },
+    'storm': {
+        'coverage': 0.96,
+        'density': 0.98,
+        'color': (0.36, 0.40, 0.48, 1.0),
+    },
 }
 
-MOON_COLOR_PRESETS: dict[str, tuple[float, float, float, float]] = {
+CLOUD_MODE_PRESETS: dict[str, dict[str, object]] = {
+    'clouds': {
+        'coverage': 0.42,
+        'density': 0.62,
+        'color': (0.97, 0.98, 1.00, 1.0),
+    },
+    'storm': {
+        'coverage': 0.92,
+        'density': 0.96,
+        'color': (0.38, 0.42, 0.50, 1.0),
+    },
+}
+
+MOON_COLOR_PRESETS: dict[str, RGBA] = {
     'blue': (0.78, 0.86, 1.00, 1.0),
     'silver': (0.95, 0.96, 0.98, 1.0),
     'warm': (1.00, 0.84, 0.58, 1.0),
@@ -48,10 +79,19 @@ def _lerp3(a: tuple[float, float, float], b: tuple[float, float, float], t: floa
     )
 
 
+def _lerp4(a: RGBA, b: RGBA, t: float) -> RGBA:
+    return (
+        a[0] + (b[0] - a[0]) * t,
+        a[1] + (b[1] - a[1]) * t,
+        a[2] + (b[2] - a[2]) * t,
+        a[3] + (b[3] - a[3]) * t,
+    )
+
+
 def resolve_moon_color(
     color_or_preset: str | tuple[float, ...] | list[float] | None,
-    default: tuple[float, float, float, float] = MOON_COLOR_PRESETS['blue'],
-) -> tuple[float, float, float, float]:
+    default: RGBA = MOON_COLOR_PRESETS['blue'],
+) -> RGBA:
     """Parse moon color from preset name ('blue', 'silver', 'warm', 'harvest', 'blood') or RGBA tuple."""
     if isinstance(color_or_preset, str):
         return MOON_COLOR_PRESETS.get(color_or_preset.strip().lower(), default)
@@ -83,7 +123,7 @@ class SkyCycle:
         cloud_coverage: float = 0.30,
         cloud_density: float = 0.55,
         wind_speed: tuple[float, float] = (0.012, 0.006),
-        cloud_color: tuple[float, float, float, float] = (0.96, 0.97, 1.0, 1.0),
+        cloud_color: RGBA = (0.96, 0.97, 1.0, 1.0),
     ) -> None:
         self.time_of_day: float = float(time_of_day) % 24.0
         self.time_scale: float = float(time_scale)
@@ -91,17 +131,17 @@ class SkyCycle:
         self._target_time: float | None = None
         self.elapsed_time: float = 0.0
 
-        self.zenith_color: tuple[float, float, float, float] = (0.28, 0.62, 0.95, 1.0)
-        self.horizon_color: tuple[float, float, float, float] = (0.68, 0.86, 0.98, 1.0)
-        self.sun_color: tuple[float, float, float, float] = (1.0, 0.98, 0.90, 1.0)
+        self.zenith_color: RGBA = (0.28, 0.62, 0.95, 1.0)
+        self.horizon_color: RGBA = (0.68, 0.86, 0.98, 1.0)
+        self.sun_color: RGBA = (1.0, 0.98, 0.90, 1.0)
         self.sun_dir: tuple[float, float, float] = (0.4, 0.8, 0.5)
         self.ambient: float = 0.85
 
         self.moon_phase: float = max(-1.0, min(1.0, float(moon_phase)))
         self.moon_offset_deg: float = float(moon_offset_deg)
         self.moon_inclination_deg: float = float(moon_inclination_deg)
-        self.base_moon_color: tuple[float, float, float, float] = resolve_moon_color(moon_color)
-        self.moon_color: tuple[float, float, float, float] = self.base_moon_color
+        self.base_moon_color: RGBA = resolve_moon_color(moon_color)
+        self.moon_color: RGBA = self.base_moon_color
         self.moon_horizon_tint: bool = bool(moon_horizon_tint)
         self.moon_dir: tuple[float, float, float] = (-0.4, 0.7, -0.5)
         self.stars_intensity: float = float(stars_intensity)
@@ -109,8 +149,9 @@ class SkyCycle:
         self.cloud_coverage: float = max(0.0, min(1.0, float(cloud_coverage)))
         self.cloud_density: float = max(0.0, min(1.0, float(cloud_density)))
         self.wind_speed: tuple[float, float] = (float(wind_speed[0]), float(wind_speed[1]))
-        self.cloud_color: tuple[float, float, float, float] = cloud_color
-        self._target_weather: tuple[float, float] | None = None
+        self.cloud_offset: tuple[float, float] = (0.0, 0.0)
+        self.cloud_color: RGBA = cloud_color
+        self._target_weather: tuple[float, float, RGBA] | None = None
 
         self._recompute()
 
@@ -140,33 +181,59 @@ class SkyCycle:
             self.moon_phase = max(-1.0, min(1.0, float(phase)))
         self._recompute()
 
+    def set_wind(self, vx: float, vz: float) -> None:
+        """Update horizontal cloud drift velocity smoothly without UV jumps."""
+        self.wind_speed = (float(vx), float(vz))
+
+    def set_cloud_mode(self, mode: str, *, smooth: bool = True) -> None:
+        """Switch between light white 'clouds' and dark heavy 'storm' thunderclouds."""
+        cfg = CLOUD_MODE_PRESETS.get(mode.strip().lower(), CLOUD_MODE_PRESETS['clouds'])
+        self.set_weather(
+            float(cfg['coverage']),
+            float(cfg['density']),
+            cloud_color=cfg['color'],  # type: ignore[arg-type]
+            smooth=smooth,
+        )
+
     def set_weather(
         self,
         preset_or_coverage: str | float,
         density: float | None = None,
         *,
+        cloud_color: RGBA | None = None,
         smooth: bool = True,
     ) -> None:
         """Switch weather preset ('clear', 'partly_cloudy', 'overcast', 'storm') or explicit values."""
         if isinstance(preset_or_coverage, str):
             cfg = WEATHER_PRESETS.get(preset_or_coverage.strip().lower(), WEATHER_PRESETS['clear'])
-            cov = cfg['coverage']
-            den = cfg['density'] if density is None else float(density)
+            cov = float(cfg['coverage'])
+            den = float(cfg['density']) if density is None else float(density)
+            col: RGBA = cloud_color if cloud_color is not None else cfg['color']  # type: ignore[assignment]
         else:
             cov = max(0.0, min(1.0, float(preset_or_coverage)))
             den = self.cloud_density if density is None else max(0.0, min(1.0, float(density)))
+            if cloud_color is not None:
+                col = cloud_color
+            else:
+                # Автоматически затемняем оттенок при высокой плотности/покрытии (режим туч)
+                storm_t = max(0.0, min(1.0, (cov - 0.55) / 0.40))
+                col = _lerp4((0.97, 0.98, 1.00, 1.0), (0.36, 0.40, 0.48, 1.0), storm_t)
 
         if smooth:
-            self._target_weather = (cov, den)
+            self._target_weather = (cov, den, col)
         else:
             self._target_weather = None
             self.cloud_coverage = cov
             self.cloud_density = den
+            self.cloud_color = col
 
     def update(self, dt: float) -> None:
-        """Advance elapsed animation time, day/night cycle, and weather transitions."""
+        """Advance elapsed animation time, cloud drift, day/night cycle, and weather transitions."""
         if dt > 0.0:
             self.elapsed_time += dt
+            ox, oz = self.cloud_offset
+            wx, wz = self.wind_speed
+            self.cloud_offset = (ox + wx * dt, oz + wz * dt)
 
         changed = False
         if self._target_time is not None and dt > 0.0:
@@ -183,13 +250,18 @@ class SkyCycle:
             changed = True
 
         if self._target_weather is not None and dt > 0.0:
-            t_cov, t_den = self._target_weather
+            t_cov, t_den, t_col = self._target_weather
             blend = min(1.0, self.transition_speed * 0.5 * dt)
             self.cloud_coverage += (t_cov - self.cloud_coverage) * blend
             self.cloud_density += (t_den - self.cloud_density) * blend
-            if abs(t_cov - self.cloud_coverage) < 0.005 and abs(t_den - self.cloud_density) < 0.005:
+            self.cloud_color = _lerp4(self.cloud_color, t_col, blend)
+            if (
+                abs(t_cov - self.cloud_coverage) < 0.005
+                and abs(t_den - self.cloud_density) < 0.005
+            ):
                 self.cloud_coverage = t_cov
                 self.cloud_density = t_den
+                self.cloud_color = t_col
                 self._target_weather = None
 
         if changed:
@@ -211,7 +283,7 @@ class SkyCycle:
                 self.ambient = a0 + (a1 - a0) * alpha
                 break
 
-        # Sun orbit
+        # Орбита Солнца
         sun_angle = ((t_cur - 6.0) / 24.0) * 2.0 * math.pi
         sx = math.cos(sun_angle) * 0.65
         sy = math.sin(sun_angle)
@@ -219,7 +291,7 @@ class SkyCycle:
         s_len = math.hypot(sx, sy, sz) or 1.0
         self.sun_dir = (sx / s_len, sy / s_len, sz / s_len)
 
-        # Independent Moon orbit
+        # Независимая орбита Луны
         moon_angle = sun_angle + math.radians(self.moon_offset_deg)
         inc_rad = math.radians(self.moon_inclination_deg)
         mx = math.cos(moon_angle) * 0.65
@@ -228,7 +300,7 @@ class SkyCycle:
         m_len = math.hypot(mx, my, mz) or 1.0
         self.moon_dir = (mx / m_len, my / m_len, mz / m_len)
 
-        # Optional atmospheric warming when Moon is low near the horizon
+        # Тёплый атмосферный оттенок Луны у горизонта
         if self.moon_horizon_tint:
             low_factor = max(0.0, min(1.0, 1.0 - max(0.0, self.moon_dir[1]) / 0.35))
             warm_rgb = (1.0, 0.70, 0.42)

@@ -31,7 +31,6 @@ def build_sky(spec: dict[str, Any], **overrides: Any) -> SkyDome3D:
     sky_shader = assets.load_shader(shader_name) if shader_name else None
 
     model = SkyFactory.sky_dome(
-        ModelFactory._get_or_create_mesh,
         radius=radius,
         rings=rings,
         segments=segments,

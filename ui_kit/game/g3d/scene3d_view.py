@@ -36,7 +36,13 @@ from ...mixins.auto_size_mixin import AutoSizeMixin
 
 
 class Scene3dView(AutoSizeMixin, Widget):
-    """Reusable 3D viewport widget with stencil clipping, `Engine.loop` integration, camera controls, and overlays."""
+    """Reusable 3D viewport widget with stencil clipping, `Engine.loop` integration, camera controls, and overlays.
+
+    Input handling is delegated to the active `InputBackend` (e.g. `KivyInputBackend`):
+      - `Engine.inputs.set_relative_mouse_mode(enabled)` toggles free-look cursor capture;
+      - `state.mouse_delta` carries the relative mouse delta accumulated since last poll;
+      - `Player3DInputController` is the single source of truth for `cam.rotate`.
+    """
 
     # World & manifest properties
     world = ObjectProperty(None, allownone=True)
@@ -51,14 +57,6 @@ class Scene3dView(AutoSizeMixin, Widget):
     overlay_shader = StringProperty('')
     overlay_color = ListProperty([0.0, 0.0, 0.0, 0.0])
 
-    # Camera properties
-    follow_entity_id = ObjectProperty(None, allownone=True)
-    camera_mode = OptionProperty('third_person', options=('first_person', 'third_person', 'orbit', 'free'))
-    camera_controls = BooleanProperty(True)
-    camera_speed = NumericProperty(4.5)
-    mouse_sensitivity = NumericProperty(0.25)
-    rotate_button = NumericProperty(0)  # 0 = left mouse / primary touch, 1 = right, 2 = middle
-
     # Simulation loop & hooks
     auto_tick = BooleanProperty(True)
     auto_step = BooleanProperty(True)
@@ -71,18 +69,20 @@ class Scene3dView(AutoSizeMixin, Widget):
     control_preset = OptionProperty('character', options=('character', 'spectator', 'camera_view', 'locked'))
     camera_controls = BooleanProperty(True)
     camera_speed = NumericProperty(6.0)
+    rotate_button = NumericProperty(0)  # 0 = left mouse / primary touch, 1 = right, 2 = middle
+
     mouse_sensitivity = NumericProperty(0.25)
     invert_y = BooleanProperty(False)
     invert_x = BooleanProperty(False)
     fp_mouse_sensitivity = NumericProperty(0.05)
 
-
-
     def __init__(self, **kwargs: Any) -> None:
+        # Touch / pointer state (drag-look in third_person/orbit)
         self._active_pointer_id: int | None = None
-        self._last_pointer_pos: tuple[float, float] | None = None
         self._attached_world_id: int | None = None
+        self._mouse_captured: bool = True
 
+        # Overlay state
         self._overlay_ctx: RenderContext | None = None
         self._overlay_shader_rect: Rectangle | None = None
         self._overlay_shader_color: Color | None = None
@@ -102,6 +102,7 @@ class Scene3dView(AutoSizeMixin, Widget):
             preset=str(kwargs.get('control_preset', 'character')),
             fly_speed=float(kwargs.get('camera_speed', 6.0)),
             mouse_sensitivity=float(kwargs.get('mouse_sensitivity', 0.25)),
+            fp_mouse_sensitivity=float(kwargs.get('fp_mouse_sensitivity', 0.05)),
             invert_y=bool(kwargs.get('invert_y', False)),
             invert_x=bool(kwargs.get('invert_x', False)),
         )
@@ -125,8 +126,6 @@ class Scene3dView(AutoSizeMixin, Widget):
             self._stencil_unuse_rect = Rectangle(pos=self.pos, size=self.size)
             StencilPop()
 
-        Window.bind(mouse_pos=self._on_window_mouse_pos)
-
         self.bind(
             pos=self._sync_viewport,
             size=self._sync_viewport,
@@ -144,8 +143,8 @@ class Scene3dView(AutoSizeMixin, Widget):
             mouse_sensitivity=self._sync_controller_props,
             invert_y=self._sync_controller_props,
             invert_x=self._sync_controller_props,
+            fp_mouse_sensitivity=self._sync_controller_props,
         )
-
 
         if self.manifest and self.world is None:
             self.load_manifest(self.manifest)
@@ -194,10 +193,12 @@ class Scene3dView(AutoSizeMixin, Widget):
     # ------------------------------------------------------------------ #
     #  Viewport, Stencil & Camera Sync
     # ------------------------------------------------------------------ #
+
     def _sync_controller_props(self, *_args: Any) -> None:
         self.controller.set_preset(str(self.control_preset))
         self.controller.fly_speed = float(self.camera_speed)
         self.controller.mouse_sensitivity = float(self.mouse_sensitivity)
+        self.controller.fp_mouse_sensitivity = float(self.fp_mouse_sensitivity)
         self.controller.invert_y = bool(self.invert_y)
         self.controller.invert_x = bool(self.invert_x)
 
@@ -235,7 +236,6 @@ class Scene3dView(AutoSizeMixin, Widget):
         cam = getattr(w, 'active_camera', None) if w is not None else None
         if cam is not None and hasattr(cam, 'set_mode'):
             cam.set_mode(str(self.camera_mode))
-
 
     # ------------------------------------------------------------------ #
     #  Post-Process / Camera / Visor Overlays
@@ -332,7 +332,6 @@ class Scene3dView(AutoSizeMixin, Widget):
         ctx['u_resolution'] = (max(1.0, float(self.width)), max(1.0, float(self.height)))
 
         self._overlay_ctx = ctx
-        # Insert inside canvas.after right before StencilUnUse (index 2 after _flash_color_instr & _flash_rect_instr)
         self.canvas.after.insert(2, ctx)
 
     def _sync_overlay_visuals(self, dt: float = 0.0) -> None:
@@ -369,9 +368,17 @@ class Scene3dView(AutoSizeMixin, Widget):
             self.input_handler(clamped_dt, state)
         self.update(clamped_dt, state)
 
+    # ------------------------------------------------------------------ #
+    #  Touch handling (drag-look in third_person/orbit; buttons; scroll)
+    # ------------------------------------------------------------------ #
+
     def on_touch_down(self, touch: Any) -> bool:
         if not self.collide_point(*touch.pos):
             return super().on_touch_down(touch)
+        # Если курсор был освобождён по Esc/F11 — клик по 3D-окну возвращает управление камерой
+        if not self._mouse_captured:
+            self._mouse_captured = True
+            return True
         touch.grab(self)
         self._active_pointer_id = getattr(touch, 'uid', None)
         Engine.inputs.feed_touch_down(touch)
@@ -394,131 +401,19 @@ class Scene3dView(AutoSizeMixin, Widget):
             return True
         return super().on_touch_up(touch)
 
-    @staticmethod
-    def _warp_cursor_to_window_center() -> tuple[float, float] | None:
-        cx = int(Window.width * 0.5)
-        cy = int(Window.height * 0.5)
-        try:
-            import ctypes
-            if hasattr(ctypes, 'windll'):
-                # Window.left / Window.top are top-left screen coordinates in Windows
-                sx = int(getattr(Window, 'left', 0)) + cx
-                sy = int(getattr(Window, 'top', 0)) + cy
-                ctypes.windll.user32.SetCursorPos(sx, sy)
-                return (float(cx), float(cy))
-        except Exception:
-            pass
-        return None
+    # ------------------------------------------------------------------ #
+    #  Per-frame update
+    # ------------------------------------------------------------------ #
 
-    def _set_pointer_lock(self, locked: bool) -> None:
-        if getattr(self, '_pointer_locked', False) == locked:
-            return
-        self._pointer_locked = locked
-        self._last_fp_pos: tuple[float, float] | None = None
-        self._skip_warp_event: bool = False
-        Window.show_cursor = not locked
-        try:
-            if locked and hasattr(Window, 'grab_mouse'):
-                Window.grab_mouse()
-            elif not locked and hasattr(Window, 'ungrab_mouse'):
-                Window.ungrab_mouse()
-        except Exception:
-            pass
-        if locked:
-            warped = self._warp_cursor_to_window_center()
-            if warped is not None:
-                self._skip_warp_event = True
-                self._last_fp_pos = warped
-
-    def _on_window_mouse_pos(self, _window: Any, pos: tuple[float, float]) -> None:
-        if not Window.focus or not self.camera_controls:
-            self._last_fp_pos = None
-            return
-        cam = getattr(self.world, 'active_camera', None) if self.world is not None else None
-        is_fp = getattr(cam, 'mode', 'third_person') == 'first_person'
-        if is_fp and getattr(self.controller, 'mouse_look_fp', True):
-            px, py = float(pos[0]), float(pos[1])
-            if getattr(self, '_skip_warp_event', False):
-                self._skip_warp_event = False
-                self._last_fp_pos = (px, py)
-                return
-
-            if self._last_fp_pos is None:
-                self._last_fp_pos = (px, py)
-                return
-
-            dx = px - self._last_fp_pos[0]
-            dy = py - self._last_fp_pos[1]
-            self._last_fp_pos = (px, py)
-
-            if abs(dx) > 0.0 or abs(dy) > 0.0:
-                sens = float(self.fp_mouse_sensitivity)
-                sx = -1.0 if self.controller.invert_x else 1.0
-                sy = -1.0 if self.controller.invert_y else 1.0
-                cam.rotate(dx * sens * sx, dy * sens * sy)
-
-            # When cursor approaches within 80px of any window edge, warp it back to center seamlessly
-            margin = 80.0
-            if px < margin or px > (Window.width - margin) or py < margin or py > (Window.height - margin):
-                warped = self._warp_cursor_to_window_center()
-                if warped is not None:
-                    self._skip_warp_event = True
-                    self._last_fp_pos = warped
-            return
-
-        self._last_fp_pos = None
-        if self.collide_point(*pos):
-            self.controller.feed_mouse_pos(float(pos[0]), float(Window.height) - float(pos[1]))            
-
-    def _update_camera_controls(self, dt: float, state: InputState) -> None:
-        if not self.camera_controls or self.world is None:
-            return
-        cam = getattr(self.world, 'active_camera', None)
-        if cam is None:
-            return
-
-        # 1. Pointer drag rotation
-        btn = int(self.rotate_button)
-        if self._active_pointer_id is None:
-            for ptr in state.pointers.values():
-                if ptr.active and ptr.button == btn and self.collide_point(ptr.x, ptr.y):
-                    self._active_pointer_id = ptr.id
-                    self._last_pointer_pos = (ptr.x, ptr.y)
-                    break
-        else:
-            ptr = state.pointers.get(self._active_pointer_id)
-            if ptr is None or not ptr.active or ptr.just_released:
-                self._active_pointer_id = None
-                self._last_pointer_pos = None
-            elif self._last_pointer_pos is not None:
-                dx = ptr.x - self._last_pointer_pos[0]
-                dy = ptr.y - self._last_pointer_pos[1]
-                if dx != 0.0 or dy != 0.0:
-                    sens = float(self.mouse_sensitivity)
-                    cam.rotate(dx * sens, dy * sens)
-                self._last_pointer_pos = (ptr.x, ptr.y)
-
-        # 2. Free-camera WASD / EQ flight when in 'free' mode (target is None)
-        if getattr(cam, 'mode', 'free') == 'free' and getattr(cam, 'target', None) is None:
-            step = float(self.camera_speed) * dt
-            fx, fz = cam.forward_xz
-            rx, rz = cam.right_xz
-            if state.is_key_down('w') or state.is_key_down('up'):
-                cam.x += fx * step
-                cam.z += fz * step
-            if state.is_key_down('s') or state.is_key_down('down'):
-                cam.x -= fx * step
-                cam.z -= fz * step
-            if state.is_key_down('a') or state.is_key_down('left'):
-                cam.x -= rx * step
-                cam.z -= rz * step
-            if state.is_key_down('d') or state.is_key_down('right'):
-                cam.x += rx * step
-                cam.z += rz * step
-            if state.is_key_down('e'):
-                cam.y += step
-            if state.is_key_down('q'):
-                cam.y -= step
+    def _is_free_look_active(self, cam: Any) -> bool:
+        if not self._mouse_captured:
+            return False
+        if cam is None or self.controller.preset == 'locked':
+            return False
+        if not getattr(self.controller, 'mouse_look_fp', True):
+            return False
+        cam_mode = getattr(cam, 'mode', 'third_person')
+        return cam_mode in ('first_person', 'free') or self.controller.preset == 'spectator'
 
     def _resolve_target_entity(self) -> Any:
         if self.world is None or self.follow_entity_id is None:
@@ -534,7 +429,6 @@ class Scene3dView(AutoSizeMixin, Widget):
                 return ent
         return None
 
-
     def update(self, dt: float, input_state: InputState | None = None) -> None:
         """Advance world simulation, controller input, overlay effects, and sync 3D renderer."""
         state = input_state if input_state is not None else Engine.inputs.poll_state()
@@ -544,13 +438,20 @@ class Scene3dView(AutoSizeMixin, Widget):
 
         if self.camera_controls and self.world is not None:
             cam = getattr(self.world, 'active_camera', None)
-            want_lock = (
-                bool(Window.focus)
-                and getattr(cam, 'mode', 'third_person') == 'first_person'
-                and getattr(self.controller, 'mouse_look_fp', True)
-                and self.controller.preset != 'locked'
-            )
-            self._set_pointer_lock(want_lock)
+
+            # Esc / F11 releases cursor and pauses free-look
+            if state.is_key_just_pressed('escape') or state.is_key_just_pressed('f11'):
+                if self._mouse_captured:
+                    self._mouse_captured = False
+
+            want_relative = bool(Window.focus) and self._is_free_look_active(cam)
+            # Backend owns cursor capture / SDL relative mode / edge warp fallback
+            Engine.inputs.set_relative_mouse_mode(want_relative)
+
+            # Feed relative mouse delta (backend accumulated it) into controller
+            mdx, mdy = state.mouse_delta
+            if mdx != 0.0 or mdy != 0.0:
+                self.controller.feed_mouse_delta(mdx, mdy)
 
             target = self._resolve_target_entity()
             self.controller.update(
@@ -558,14 +459,15 @@ class Scene3dView(AutoSizeMixin, Widget):
                 self.world,
                 state,
                 target,
-                in_focus=bool(Window.focus),
+                in_focus=bool(Window.focus) and self._mouse_captured,
             )
         else:
-            self._set_pointer_lock(False)
+            Engine.inputs.set_relative_mouse_mode(False)
 
         if self.world is not None:
             self.renderer.sync()
         self._sync_overlay_visuals(dt)
+
 
 from kivy.factory import Factory
 Factory.register('Scene3dView', cls=Scene3dView)

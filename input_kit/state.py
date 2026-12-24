@@ -1,4 +1,4 @@
-#input_kit/state.py
+# input_kit/state.py
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -28,6 +28,11 @@ class InputState:
     pointers: dict[int, Pointer] = field(default_factory=dict)
     mouse_pos: tuple[float, float] = (0.0, 0.0)
     scroll_y: float = 0.0
+    # Relative mouse delta accumulated since the previous poll (in pixels).
+    # Filled by the backend (e.g. KivyInputBackend) in relative mouse mode /
+    # free-look; consumed by Player3DInputController via feed_mouse_delta().
+    # In absolute (drag) mode this stays (0.0, 0.0).
+    mouse_delta: tuple[float, float] = (0.0, 0.0)
 
     # Удобные хелперы прямо в модели данных
     def is_key_down(self, key: str) -> bool:
