@@ -11,11 +11,30 @@ world:
     position: [ 0.0, 2.2, 8.0 ]
 
   geometry: [
-    # Поверхность земли и несколько ориентиров на горизонте для оценки масштаба неба
-    { type: ground_disk, radius: 110.0, color: [ 0.24, 0.42, 0.22, 1.0 ], uv_scale: 0.20, solid: false },
-    { type: mountain, position: [ 0.0, 0.0, -45.0 ], width: 65.0, height: 18.0, depth: 30.0, solid: false },
+    # Поверхность земли в тон травяного покрова
+    { type: ground_disk, radius: 110.0, color: [ 0.16, 0.34, 0.14, 1.0 ], uv_scale: 0.20, solid: false },
+
+    # Зелёная основа холма с меш-коллайдером для точной укладки травы
+    { type: mountain, collider: mesh, position: [ 0.0, 0.0, -45.0 ], width: 65.0, height: 18.0, depth: 30.0, color: [ 0.18, 0.36, 0.16, 1.0 ] },
+
     { type: atlas_tree, texture: trees:0, bark_texture: bark, position: [ -9.0, 0.0, -6.0 ], height: 5.5, crown_radius: 2.0, solid: false },
-    { type: atlas_tree, texture: trees:5, bark_texture: bark, position: [ 10.0, 0.0, -8.0 ], height: 6.0, crown_radius: 2.2, solid: false }
+    { type: atlas_tree, texture: trees:5, bark_texture: bark, position: [ 10.0, 0.0, -8.0 ], height: 6.0, crown_radius: 2.2, solid: false },
+
+    # --- СЕКТОРНЫЙ ЛУГ ДЛЯ ПРОВЕРКИ ДИНАМИЧЕСКОГО LOD ---
+    # 1. Центральный сектор перед камерой (LOD 0 вблизи, переключение на 16 м и 32 м)
+    { type: grass_patch, position: [ 0.0, 0.0, 2.0 ], radius: 12.0, density: 160, blade_width: 0.015, height: 0.34, lods: true, lod_distances: [ 16.0, 32.0 ], max_draw_distance: 85.0, seed: 11, color: [ 0.25, 0.58, 0.23, 1.0 ], dryness: 0.06, solid: false },
+
+    # 2. Левый сектор у дерева (на старте в LOD 1, при подлёте переключается в густой LOD 0)
+    { type: grass_patch, position: [ -16.0, 0.0, -8.0 ], radius: 12.0, density: 160, blade_width: 0.015, height: 0.35, lods: true, lod_distances: [ 16.0, 32.0 ], max_draw_distance: 85.0, seed: 12, color: [ 0.25, 0.57, 0.23, 1.0 ], dryness: 0.10, solid: false },
+
+    # 3. Правый сектор у дерева
+    { type: grass_patch, position: [ 16.0, 0.0, -8.0 ], radius: 12.0, density: 160, blade_width: 0.015, height: 0.35, lods: true, lod_distances: [ 16.0, 32.0 ], max_draw_distance: 85.0, seed: 13, color: [ 0.25, 0.57, 0.23, 1.0 ], dryness: 0.10, solid: false },
+
+    # 4. Дальний сектор у подножия холма (на старте в LOD 2, при подлёте -> LOD 1 -> LOD 0)
+    { type: grass_patch, position: [ 0.0, 0.0, -22.0 ], radius: 13.0, density: 160, blade_width: 0.015, height: 0.36, lods: true, lod_distances: [ 16.0, 32.0 ], max_draw_distance: 85.0, seed: 14, color: [ 0.24, 0.55, 0.22, 1.0 ], dryness: 0.14, solid: false },
+
+    # 5. Травяной покров на самом холме
+    { type: grass_patch, conform: surface, max_slope: 80, position: [ 0.0, 0.0, -45.0 ], radius: 34.0, density: 65, blade_width: 0.028, height: 0.45, lods: true, lod_distances: [ 35.0, 65.0 ], max_draw_distance: 110.0, seed: 22, color: [ 0.24, 0.56, 0.22, 1.0 ], dryness: 0.14, solid: false }
   ]
 
   spawn: [

@@ -43,7 +43,7 @@ def _compute_mesh_aabb(mesh: Mesh | None) -> tuple[str, tuple[float, ...]] | Non
 @dataclass(slots=True)
 class ModelPart:
     """
-    A single sub-mesh part of a model paired with its material, texture,
+    A single sub-mesh part of a model paired with its material, texture, shader,
     and optional part-level bounding volume (`bounding_type`, `bounding`).
     """
     name: str = 'default'
@@ -52,6 +52,7 @@ class ModelPart:
     texture_name: str | None = None
     shader: ShaderAsset | None = None
     shader_name: str | None = None
+    shader_uniforms: dict[str, Any] = field(default_factory=dict)
     color: tuple[float, float, float, float] = (1.0, 1.0, 1.0, 1.0)
     draw_mode: str = 'triangles'
     double_sided: bool = False
@@ -77,6 +78,7 @@ class ModelPart:
             texture_name=self.texture_name,
             shader=self.shader,
             shader_name=self.shader_name,
+            shader_uniforms=dict(self.shader_uniforms),
             color=self.color,
             draw_mode=self.draw_mode,
             double_sided=self.double_sided,

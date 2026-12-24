@@ -213,3 +213,25 @@ class World3D(World):
         if best_door is not None:
             best_door.toggle()
         return best_door
+
+    #-------------------------------------------------------------------
+    #
+    #-------------------------------------------------------------------
+    def sample_surface(
+        self,
+        xs: Any,
+        zs: Any,
+        *,
+        mode: str = "surface",
+        max_slope_deg: float = 48.0,
+    ) -> tuple[Any, Any]:
+        """Sample surface Y heights and valid placement mask for world-space (xs, zs) arrays."""
+        from game_kit.worlds.world3d.samplers import SurfaceSampler3D
+
+        return SurfaceSampler3D.sample_heights(
+            self,
+            xs,
+            zs,
+            mode=mode,
+            max_slope_deg=max_slope_deg,
+        )

@@ -94,6 +94,31 @@ class MeshBuilder:
             self.add_vertex(p, n_v, uv)
         self._idxs.extend((base, base + 1, base + 2, base + 2, base + 3, base))
 
+    def add_fan(
+        self,
+        center: Vec3,
+        ring_pts: Sequence[Vec3],
+        *,
+        normal: Vec3 = (0.0, 1.0, 0.0),
+        center_uv: Vec2 = (0.0, 0.0),
+        ring_uvs: Sequence[Vec2] | None = None,
+        flip_winding: bool = False,
+    ) -> None:
+        """Append a closed triangle fan around `center` connecting consecutive `ring_pts`."""
+        n_ring = len(ring_pts)
+        if n_ring < 3:
+            return
+        c_idx = self.add_vertex(center, normal, center_uv)
+        uvs = ring_uvs if ring_uvs is not None else [(0.0, 0.0)] * n_ring
+        ring_idxs = [self.add_vertex(p, normal, uv) for p, uv in zip(ring_pts, uvs)]
+
+        for i in range(n_ring):
+            nxt = (i + 1) % n_ring
+            if flip_winding:
+                self._idxs.extend((c_idx, ring_idxs[nxt], ring_idxs[i]))
+            else:
+                self._idxs.extend((c_idx, ring_idxs[i], ring_idxs[nxt]))
+
     def add_box(
         self,
         x0: float,
@@ -112,42 +137,83 @@ class MeshBuilder:
         d = abs(z1 - z0)
         uw, vh, ud = w * uv_scale, h * uv_scale, d * uv_scale
 
-        # +Z (front)
+        # +Z (передняя грань)
         self.add_quad(
             [(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)],
             normal=(0.0, 0.0, 1.0),
             uv_max=(uw, vh),
         )
-        # -Z (back)
+        # -Z (задняя грань)
         self.add_quad(
             [(x1, y0, z0), (x0, y0, z0), (x0, y1, z0), (x1, y1, z0)],
             normal=(0.0, 0.0, -1.0),
             uv_max=(uw, vh),
         )
-        # -X (left)
+        # -X (левая грань)
         self.add_quad(
             [(x0, y0, z0), (x0, y0, z1), (x0, y1, z1), (x0, y1, z0)],
             normal=(-1.0, 0.0, 0.0),
             uv_max=(ud, vh),
         )
-        # +X (right)
+        # +X (правая грань)
         self.add_quad(
             [(x1, y0, z1), (x1, y0, z0), (x1, y1, z0), (x1, y1, z1)],
             normal=(1.0, 0.0, 0.0),
             uv_max=(ud, vh),
         )
-        # +Y (top)
+        # +Y (верхняя грань)
         self.add_quad(
             [(x0, y1, z1), (x1, y1, z1), (x1, y1, z0), (x0, y1, z0)],
             normal=(0.0, 1.0, 0.0),
             uv_max=(uw, ud),
         )
-        # -Y (bottom)
+        # -Y (нижняя грань)
         if not skip_bottom:
             self.add_quad(
                 [(x0, y0, z0), (x1, y0, z0), (x1, y0, z1), (x0, y0, z1)],
                 normal=(0.0, -1.0, 0.0),
                 uv_max=(uw, ud),
+            )
+
+    def add_cone(
+        self,
+        r_bottom: float,
+        r_top: float,
+        y0: float,
+        y1: float,
+        *,
+        segments: int = 8,
+        uv_scale: float = 0.5,
+    ) -> None:
+        """Append a vertical cone or truncated cone along Y from y0 to y1 with smooth radial normals."""
+        seg = max(5, int(segments))
+        angles = np.linspace(0.0, 2.0 * math.pi, seg + 1, dtype=np.float32)
+        h = y1 - y0
+        slope_y = (r_bottom - r_top) / max(1e-5, h)
+        circumference = 2.0 * math.pi * max(r_bottom, r_top) * uv_scale
+
+        for i in range(seg):
+            a0, a1 = float(angles[i]), float(angles[i + 1])
+            c0, s0 = math.cos(a0), math.sin(a0)
+            c1, s1 = math.cos(a1), math.sin(a1)
+
+            p00 = (c0 * r_bottom, y0, s0 * r_bottom)
+            p10 = (c1 * r_bottom, y0, s1 * r_bottom)
+            p11 = (c1 * r_top, y1, s1 * r_top)
+            p01 = (c0 * r_top, y1, s0 * r_top)
+
+            # Нормализуем нормали вдоль образующей конуса
+            l0 = math.hypot(c0, slope_y, s0) or 1.0
+            l1 = math.hypot(c1, slope_y, s1) or 1.0
+            n0 = (c0 / l0, slope_y / l0, s0 / l0)
+            n1 = (c1 / l1, slope_y / l1, s1 / l1)
+
+            u0 = (i / seg) * circumference
+            u1 = ((i + 1) / seg) * circumference
+            self.add_quad(
+                [p00, p10, p11, p01],
+                normals=(n0, n1, n1, n0),
+                uvs=((u0, 0.0), (u1, 0.0), (u1, h * uv_scale), (u0, h * uv_scale)),
             )
 
     def build(self) -> Mesh:
@@ -182,4 +248,19 @@ def build_box_mesh(
     hz = depth * 0.5
     mb = MeshBuilder()
     mb.add_box(x0, y0, -hz, x1, y1, hz, uv_scale=uv_scale)
+    return mb.build()
+
+
+def build_cone_mesh(
+    r_bottom: float,
+    r_top: float,
+    y0: float,
+    y1: float,
+    *,
+    segments: int = 8,
+    uv_scale: float = 0.5,
+) -> Mesh:
+    """Build a standalone vertical cone or truncated cone mesh along Y."""
+    mb = MeshBuilder()
+    mb.add_cone(r_bottom, r_top, y0, y1, segments=segments, uv_scale=uv_scale)
     return mb.build()

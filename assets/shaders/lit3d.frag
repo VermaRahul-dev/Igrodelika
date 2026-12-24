@@ -1,3 +1,4 @@
+//lit3d.frag
 #ifdef GL_ES
     precision highp float;
 #endif

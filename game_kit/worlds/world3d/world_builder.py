@@ -155,20 +155,53 @@ class World3DBuilder(WorldBuilder):
                 if k.endswith("_texture") and isinstance(v, str) and v
             }
 
-            color = cls._parse_rgba(entry.get("color"))
-            model, local_boxes = ModelFactory.build_geometry(
-                entry,
-                texture=tex,
-                color=color,
-                **extra_textures,
-            )
-            if model is None:
-                continue
+            geom_type = str(entry.get("type", "")).strip().lower()
+            default_shader = "foliage_wind" if geom_type in ("grass", "grass_patch", "meadow") else None
+            shader_name = entry.get("shader", default_shader)
+            shader_obj = assets.load_shader(str(shader_name)) if shader_name else None
 
             pos = cls._parse_vec3(entry.get("position") or entry.get("pos"))
             rot_y = float(entry.get("rot_y", entry.get("angle", 0.0)))
             if str(entry.get("axis", "")).lower() == "zy":
                 rot_y += 90.0
+
+            conform_mode = str(entry.get("conform", "flat")).strip().lower()
+            max_slope = float(entry.get("max_slope", 48.0))
+            surface_sampler = None
+            if conform_mode in ("surface", "top"):
+                px, py, pz = pos
+                rad = math.radians(rot_y)
+                cos_y, sin_y = math.cos(rad), math.sin(rad)
+
+                def _sample_local(
+                    lx,
+                    lz,
+                    ox=px,
+                    oy=py,
+                    oz=pz,
+                    cy=cos_y,
+                    sy=sin_y,
+                    cm=conform_mode,
+                    ms=max_slope,
+                ):
+                    wx = lx * cy + lz * sy + ox
+                    wz = -lx * sy + lz * cy + oz
+                    ys, mask = world.sample_surface(wx, wz, mode=cm, max_slope_deg=ms)
+                    return ys - oy, mask
+
+                surface_sampler = _sample_local
+
+            color = cls._parse_rgba(entry.get("color"))
+            model, local_boxes = ModelFactory.build_geometry(
+                entry,
+                texture=tex,
+                shader=shader_obj,
+                surface_sampler=surface_sampler,
+                color=color,
+                **extra_textures,
+            )
+            if model is None:
+                continue
 
             sx, sy, sz = cls._parse_scale(entry.get("scale"))
             uniform_scale = (sx + sy + sz) / 3.0
@@ -177,7 +210,6 @@ class World3DBuilder(WorldBuilder):
             if not bool(entry.get("solid", True)):
                 continue
 
-            geom_type = str(entry.get("type", "")).strip().lower()
             col_mode = str(entry.get("collider", "")).strip().lower()
             use_mesh_collider = col_mode == "mesh" or (
                 not local_boxes and geom_type in cls.MESH_COLLIDER_TYPES
@@ -193,6 +225,7 @@ class World3DBuilder(WorldBuilder):
             elif local_boxes:
                 cls._register_rotated_boxes(world, local_boxes, pos, (sx, sy, sz), rot_y)
 
+            
     @staticmethod
     def _register_rotated_boxes(
         world: World3D,

@@ -7,6 +7,7 @@ from graphic_kit.g3d.factories.foliage.tree_factory import TreeFactory
 from graphic_kit.g3d.factories.sky_factory import SkyFactory
 from graphic_kit.g3d.factories.terrain.terrain_factory import TerrainFactory
 from graphic_kit.g3d.m3d.model import Model
+from graphic_kit.shaders.shader import ShaderAsset
 from graphic_kit.textures.texture import Texture
 
 
@@ -27,10 +28,12 @@ class ModelFactory(BaseModelFactory):
         'mountain': TerrainFactory,
         'cliff': TerrainFactory,
         'hill': TerrainFactory,
-        # Растительность
+        # Растительность и трава
         'tree': FoliageFactory,
         'bush': FoliageFactory,
         'grass': FoliageFactory,
+        'grass_patch': FoliageFactory,
+        'meadow': FoliageFactory,
         # Изогнутые/атласные деревья
         'atlas_tree': TreeFactory,
         'sprite_tree': TreeFactory,
@@ -103,7 +106,7 @@ class ModelFactory(BaseModelFactory):
         return ArchitectureFactory.stairs(width, height, depth, steps, **kwargs)
 
     # ------------------------------------------------------------------ #
-    #  Terrain & Sky Facade
+    #  Terrain, Foliage & Sky Facade
     # ------------------------------------------------------------------ #
 
     @classmethod
@@ -111,8 +114,12 @@ class ModelFactory(BaseModelFactory):
         return TerrainFactory.ground_disk(radius, **kwargs)
 
     @classmethod
-    def sky_dome(cls, radius: float = 120.0, **kwargs) -> Model:
-        return SkyFactory.dome(radius, **kwargs)
+    def grass_patch(cls, radius: float = 3.5, count: int = 24, **kwargs) -> Model:
+        return FoliageFactory.grass_patch(radius, count, **kwargs)
+
+    @classmethod
+    def sky_dome(cls, **kwargs) -> Model:
+        return SkyFactory.sky_dome(**kwargs)
 
     # ------------------------------------------------------------------ #
     #  Declarative Manifest Dispatcher
@@ -125,6 +132,8 @@ class ModelFactory(BaseModelFactory):
         *,
         texture: Texture | None = None,
         bark_texture: Texture | None = None,
+        shader: ShaderAsset | None = None,
+        surface_sampler: Any = None,
         color: RGBA = (1.0, 1.0, 1.0, 1.0),
     ) -> tuple[Model | None, list[AABB3D]]:
         """Dispatch a declarative geometry specification to the appropriate domain factory."""
@@ -141,7 +150,7 @@ class ModelFactory(BaseModelFactory):
             pivot = str(entry.get('pivot', 'center'))
             uv_scale = float(entry.get('uv_scale', 0.5))
             solid = bool(entry.get('solid', True))
-            model = cls.box(w, h, d, pivot=pivot, uv_scale=uv_scale, texture=texture, color=color)
+            model = cls.box(w, h, d, pivot=pivot, uv_scale=uv_scale, texture=texture, shader=shader, color=color)
             y0, y1 = (0.0, h) if pivot == 'bottom' else (-h * 0.5, h * 0.5)
             boxes = [(-w * 0.5, y0, -d * 0.5, w * 0.5, y1, d * 0.5)] if solid else []
             return model, boxes
@@ -151,5 +160,8 @@ class ModelFactory(BaseModelFactory):
             entry,
             texture=texture,
             bark_texture=bark_texture,
+            shader=shader,
+            surface_sampler=surface_sampler,
             color=color,
         )
+

@@ -32,17 +32,20 @@ world:
     # Гора с точным треугольным меш-коллайдером для подъёма по склонам
     { type: mountain, collider: mesh, position: [ 0.0, 0.0, -24.0 ], width: 34.0, height: 11.0, depth: 18.0 },
 
-    # --- ДЕРЕВЬЯ ИЗ СПРАЙТШИТА ---
+    # --- ДЕРЕВЬЯ ИЗ СПРАЙТШИТА И КАМНИ ---
     { type: atlas_tree, texture: trees:0, bark_texture: bark, bend: 0.32, bend_angle: 30.0, branches: 2, crown_crop_y: [ 0.48, 0.96 ], position: [ -8.0, 0.0, 1.2 ], height: 5.0, crown_radius: 1.8 },
     { type: atlas_tree, texture: trees:5, bark_texture: bark, bend: 0.42, bend_angle: 140.0, branches: 3, crown_crop_y: [ 0.42, 0.96 ], position: [ 8.5, 0.0, 2.5 ], height: 5.4, crown_radius: 2.0 },
     { type: atlas_tree, texture: trees:8, bark_texture: bark, bend: 0.20, bend_angle: 220.0, branches: 2, crown_crop_y: [ 0.42, 0.96 ], position: [ 10.5, 0.0, 4.0 ], height: 4.8, crown_radius: 1.7 },
 
-    { type: bush, position: [ -7.2, 0.0, 6.8 ], radius: 0.75, height: 0.9, solid: false },
-    { type: bush, position: [ 7.4, 0.0, 6.8 ], radius: 0.85, height: 1.0, solid: false },
     { type: rock, position: [ -12.5, 0.4, 6.5 ], radius: 0.85, seed: 11, collider: mesh },
     { type: rock, position: [ 9.2, 0.3, 6.5 ], radius: 0.65, seed: 24, collider: mesh },
-    { type: grass, position: [ -6.5, 0.0, 4.2 ], width: 0.9, height: 0.45, solid: false },
-    { type: grass, position: [ 6.8, 0.0, 4.5 ], width: 0.9, height: 0.45, solid: false },
+
+    # --- ГАЗОНЫ И ПЛОТНАЯ ТРАВЯНАЯ ПОЛЯНА ---
+    { type: grass_patch, position: [ -8.5, 0.0, 6.0 ], radius: 1.8, density: 160, blade_width: 0.009, height: 0.30, color: [ 0.26, 0.58, 0.24, 1.0 ], solid: false },
+    { type: grass_patch, position: [ 12.0, 0.0, 4.2 ], radius: 4.5, density: 200, blade_width: 0.009, height: 0.36, color: [ 0.25, 0.58, 0.23, 1.0 ], dryness: 0.12, solid: false },
+    { type: grass_patch, position: [ 15.5, 0.0, 13.5 ], radius: 3.5, density: 180, blade_width: 0.010, height: 0.42, color: [ 0.30, 0.60, 0.24, 1.0 ], dryness: 0.35, solid: false },
+    { type: grass, position: [ -6.5, 0.0, 4.2 ], width: 0.65, height: 0.32, blade_width: 0.009, solid: false },
+    { type: grass, position: [ 6.8, 0.0, 4.5 ], width: 0.65, height: 0.34, blade_width: 0.009, solid: false },
 
     # --- 1-Й ЭТАЖ (Y: 0.0 .. 3.0, X: -6 .. 6, Z: -10 .. 0) ---
     { type: floor, position: [ 0.0, 0.0, -5.0 ], size: [ 12.0, 10.0 ], texture: wood, uv_scale: 0.5 },
@@ -134,7 +137,7 @@ world:
 
   spawn: [
     # --- НЕБЕСНЫЙ КУПОЛ ---
-    { id: sky, entity_type: sky, radius: 75.0, below_horizon: 0.45, time_of_day: night, time_scale: 0.0, transition_speed: 3.5 },
+    { id: sky, entity_type: sky, radius: 75.0, below_horizon: 0.45, time_of_day: day, time_scale: 0.0, transition_speed: 3.5 },
 
     # --- ИНТЕРАКТИВНЫЕ ДВЕРИ ВСЕХ 5 ТИПОВ ---
     { id: door_garage, entity_type: door, door_type: slide_up, position: [ -4.0, 0.0, 0.0 ], width: 2.2, height: 2.3, texture: metal, auto_open: false },
