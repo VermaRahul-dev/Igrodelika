@@ -1,0 +1,107 @@
+world:
+  type: 2d
+  mode: platformer
+  gravity: [0.0, -1150.0]
+  ground_y: 0.0
+
+  camera:
+    mode: follow
+    target: player
+    follow_offset: [90.0, 95.0]
+    deadzone: [50.0, 40.0]
+    smooth_speed: 8.5
+    world_bounds: [-450.0, -120.0, 2450.0, 900.0]
+
+  parallax: [
+    # Слой 1: Небо (неподвижное)
+    { id: sky, color: [0.16, 0.28, 0.52, 1.0], z_layer: -40, parallax: 0.0, repeat_x: true, repeat_y: true },
+    # Слой 2: Облака в верхней части неба
+    { id: clouds, visual: mdi:cloud, tint: [1.0, 1.0, 1.0, 0.25], z_layer: -30, parallax_x: 0.15, parallax_y: 0.05, scroll_speed_x: 14.0, width: 340, height: 220, offset_y: 350.0, repeat_x: true, repeat_y: false },
+    # Слой 3: Дальние горы на горизонте
+    { id: mountains, visual: mdi:image-filter-hdr, tint: [0.22, 0.34, 0.54, 0.78], z_layer: -20, parallax_x: 0.30, parallax_y: 0.15, width: 420, height: 320, offset_y: 155.0, repeat_x: true, repeat_y: false },
+    # Слой 4: Ближний лес на уровне земли
+    { id: trees, visual: mdi:pine-tree, tint: [0.14, 0.38, 0.24, 0.88], z_layer: -10, parallax_x: 0.60, parallax_y: 1.0, width: 180, height: 150, y: -20.0, repeat_x: true, repeat_y: false }
+  ]
+
+  # Статические платформы на 3 экрана [x0, y0, x1, y1]
+  colliders: [
+    [-450.0, -60.0, 2450.0, 0.0],
+    [140.0, 95.0, 340.0, 125.0],
+    [410.0, 185.0, 620.0, 215.0],
+    [700.0, 265.0, 900.0, 295.0],
+    [980.0, 165.0, 1240.0, 195.0],
+    [1310.0, 275.0, 1560.0, 305.0],
+    [1620.0, 145.0, 1840.0, 175.0],
+    [1920.0, 225.0, 2120.0, 255.0],
+    [2170.0, 325.0, 2400.0, 355.0]
+  ]
+
+  object_types:
+    hero:
+      entity_type: unit
+      team: player
+      team_id: 0
+      width: 44
+      height: 56
+      anchor: bottom_center
+      z_layer: 10
+      collider: { shape: rect, size: [30.0, 52.0], offset: [0.0, 26.0] }
+      rigid_body: { mass: 1.0, drag: 0.0, restitution: 0.0 }
+      visuals: mdi:run-fast
+      tint_color: '#FFE047'
+
+    platform_block:
+      entity_type: decoration
+      anchor: bottom_left
+      z_layer: 2
+      auto_collider: false
+      visuals:
+        default: '#428F4D'
+
+    gem:
+      entity_type: item
+      width: 28
+      height: 28
+      anchor: center
+      z_layer: 8
+      collider: { shape: circle, radius: 14, is_trigger: true }
+      visuals: mdi:diamond-stone
+      tint_color: '#59EBFF'
+      props: { score: 100 }
+
+    goal_portal:
+      entity_type: item
+      width: 64
+      height: 84
+      anchor: bottom_center
+      z_layer: 7
+      collider: { shape: rect, size: [44.0, 74.0], offset: [0.0, 37.0], is_trigger: true }
+      visuals: mdi:door-open
+      tint_color: '#73FF8C'
+
+  spawn: [
+    { type: hero, id: player, position: [0.0, 0.0] },
+
+    # Визуальные блоки земли и платформ
+    { type: platform_block, position: [-450.0, -60.0], width: 2900.0, height: 60.0 },
+    { type: platform_block, position: [140.0, 95.0], width: 200.0, height: 30.0 },
+    { type: platform_block, position: [410.0, 185.0], width: 210.0, height: 30.0 },
+    { type: platform_block, position: [700.0, 265.0], width: 200.0, height: 30.0 },
+    { type: platform_block, position: [980.0, 165.0], width: 260.0, height: 30.0 },
+    { type: platform_block, position: [1310.0, 275.0], width: 250.0, height: 30.0 },
+    { type: platform_block, position: [1620.0, 145.0], width: 220.0, height: 30.0 },
+    { type: platform_block, position: [1920.0, 225.0], width: 200.0, height: 30.0 },
+    { type: platform_block, position: [2170.0, 325.0], width: 230.0, height: 30.0 },
+
+    # Кристаллы на платформах
+    { type: gem, position: [240.0, 155.0] },
+    { type: gem, position: [515.0, 245.0] },
+    { type: gem, position: [800.0, 325.0] },
+    { type: gem, position: [1110.0, 225.0] },
+    { type: gem, position: [1435.0, 335.0] },
+    { type: gem, position: [1730.0, 205.0] },
+    { type: gem, position: [2020.0, 285.0] },
+
+    # Финишный портал на 3-м экране
+    { type: goal_portal, id: portal, position: [2310.0, 355.0] }
+  ]

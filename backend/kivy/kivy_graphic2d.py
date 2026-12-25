@@ -263,3 +263,18 @@ class KivyGraphic2D(Graphic2D):
         if self.y_axis == 'down':
             rect.tex_coords = self._flip_uv_v(_DEFAULT_TEX_COORDS)
         group.ig.add(rect)
+
+    def remove_from_parent(self, parent: KivyGroup, child: KivyGroup) -> None:
+        parent.ig.remove(child.ig)
+
+    def translate(self, group: KivyGroup, dx: float, dy: float) -> None:
+        group.ig.add(Translate(dx, dy, 0.0))
+
+    def scale(
+        self,
+        group: KivyGroup,
+        sx: float,
+        sy: float,
+        origin: tuple[float, float] = (0.0, 0.0),
+    ) -> None:
+        group.ig.add(Scale(sx, sy, 1.0, origin=(origin[0], origin[1], 0.0)))

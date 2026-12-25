@@ -17,6 +17,8 @@ from .geometry2d import (
     point_in_polygon,
     project_polygon,
     reflect_vector,
+    convex_hull_2d,
+    polygon_from_alpha_mask,
 )
 from .geometry3d import (
     broadphase_aabb3d,
@@ -57,6 +59,8 @@ __all__ = [
     'point_in_polygon',
     'project_polygon',
     'reflect_vector',
+    'convex_hull_2d',
+    'polygon_from_alpha_mask',
     # 3D Geometry
     'broadphase_aabb3d',
     'broadphase_spheres',

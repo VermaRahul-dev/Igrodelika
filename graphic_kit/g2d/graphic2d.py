@@ -103,6 +103,9 @@ class Graphic2D(ABC):
     @abstractmethod
     def attach_root(self, group: GroupHandle) -> None: ...
 
+    def remove_from_parent(self, parent: GroupHandle, child: GroupHandle) -> None:
+        """Detach a child group from its parent group (optional backend hook)."""
+        pass
     # ------------------------------------------------------------------ #
     #  Brush state & primitives
     # ------------------------------------------------------------------ #
@@ -148,6 +151,20 @@ class Graphic2D(ABC):
 
     @abstractmethod
     def rotate(self, group: GroupHandle, angle: float, origin: tuple[float, float]) -> None: ...
+
+    def translate(self, group: GroupHandle, dx: float, dy: float) -> None:
+        """Translate subsequent draw calls by ``(dx, dy)`` in logical coordinates."""
+        pass
+
+    def scale(
+        self,
+        group: GroupHandle,
+        sx: float,
+        sy: float,
+        origin: tuple[float, float] = (0.0, 0.0),
+    ) -> None:
+        """Scale subsequent draw calls by ``(sx, sy)`` around ``origin``."""
+        pass
 
     # ------------------------------------------------------------------ #
     #  Layer shaders & post-processing
@@ -318,3 +335,20 @@ class NullGraphic2D(Graphic2D):
     ) -> None:
         tc = self._flip_uv_v(_DEFAULT_TEX_COORDS)
         group.commands.append(('text', text, x, y, font_size, font_name, anchor_x, anchor_y, tc))
+
+
+    def remove_from_parent(self, parent: Any, child: Any) -> None:
+        if child in parent.children:
+            parent.children.remove(child)
+
+    def translate(self, group: Any, dx: float, dy: float) -> None:
+        group.commands.append(('translate', dx, dy))
+
+    def scale(
+        self,
+        group: Any,
+        sx: float,
+        sy: float,
+        origin: tuple[float, float] = (0.0, 0.0),
+    ) -> None:
+        group.commands.append(('scale', sx, sy, origin))

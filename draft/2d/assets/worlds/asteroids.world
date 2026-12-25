@@ -1,0 +1,87 @@
+world:
+  type: 2d
+  mode: shooter
+  gravity: [0.0, 0.0]
+
+  camera:
+    mode: locked 
+    position: [0.0, 0.0]
+    zoom: 1.0
+
+  parallax: [
+    { id: space_bg, color: [0.03, 0.04, 0.09, 1.0], z_layer: -30, parallax: 0.0, repeat_x: true, repeat_y: true },
+    { id: starfield, visual: mdi:dots-grid, tint: [0.55, 0.65, 0.95, 0.28], z_layer: -20, width: 280, height: 280, repeat_x: true, repeat_y: true }
+  ]
+
+  object_types:
+    ship:
+      entity_type: unit
+      team: player
+      team_id: 0
+      width: 46
+      height: 46
+      anchor: center
+      z_layer: 10
+      collider: { shape: circle, radius: 17 }
+      rigid_body: { mass: 1.0, drag: 3.5 }
+      visuals: mdi:navigation
+      tint_color: [0.35, 0.90, 1.0, 1.0]
+      props: { thrust_on: false, cruise_speed: 250.0, turn_speed: 195.0 }
+
+    asteroid_large:
+      entity_type: unit
+      team: enemy
+      team_id: 1
+      width: 72
+      height: 72
+      anchor: center
+      z_layer: 6
+      collider: { shape: circle, radius: 30 }
+      rigid_body: { mass: 3.0, drag: 0.0, restitution: 1.0 }
+      visuals: mdi:hexagon-outline
+      tint_color: [0.78, 0.72, 0.64, 1.0]
+      props: { size_tier: 2, score: 50 }
+
+    asteroid_small:
+      entity_type: unit
+      team: enemy
+      team_id: 1
+      width: 38
+      height: 38
+      anchor: center
+      z_layer: 6
+      collider: { shape: circle, radius: 15 }
+      rigid_body: { mass: 1.0, drag: 0.0, restitution: 1.0 }
+      visuals: mdi:pentagon-outline
+      tint_color: [0.92, 0.76, 0.52, 1.0]
+      props: { size_tier: 1, score: 120 }
+
+    laser:
+      entity_type: projectile
+      team: player
+      team_id: 0
+      width: 12
+      height: 22
+      anchor: center
+      z_layer: 8
+      collider: { shape: circle, radius: 6, is_trigger: true }
+      rigid_body: { mass: 0.1, drag: 0.0 }
+      visuals: mdi:circle
+      tint_color: [1.0, 0.92, 0.30, 1.0]
+      lifetime: 1.4
+      auto_remove: true
+
+    explosion:
+      entity_type: effect
+      width: 58
+      height: 58
+      anchor: center
+      z_layer: 20
+      visuals: mdi:flare
+      tint_color: [1.0, 0.65, 0.25, 1.0]
+      lifetime: 0.28
+      auto_remove: true
+
+  spawn: [
+    { type: ship, id: player, position: [0.0, 0.0] }
+  ]

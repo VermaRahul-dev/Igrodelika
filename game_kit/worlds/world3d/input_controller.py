@@ -549,3 +549,17 @@ class Player3DInputController:
                 actor.state = desired_state
 
         self._update_held_entity(dt, cam)
+
+    def possess(self, world: Any, target: Any, *, mode: str = 'first_person', preset: str = 'character') -> None:
+        """Possess `target` 3D entity for gameplay or level-editor positioning."""
+        if target is None or getattr(target, 'destroyed', False):
+            return
+        self.set_preset(preset)
+        if hasattr(world, 'watch'):
+            world.watch(target, mode=mode)
+
+    def unpossess(self, world: Any, *, fallback_preset: str = 'spectator') -> None:
+        """Release current 3D entity (preserving its new coordinates) and switch camera to free spectator."""
+        self.set_preset(fallback_preset)
+        if hasattr(world, 'watch'):
+            world.watch(None)

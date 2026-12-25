@@ -91,11 +91,17 @@ class KivyInputBackend(InputBackend):
     """
 
     _SCANCODE_MAP: dict[int, str] = {
-        4: 'a',       # A / Ф
-        7: 'd',       # D / В
-        22: 's',      # S / Ы
-        26: 'w',      # W / Ц
-        44: 'space',  # Spacebar
+        4: 'a',        # A / Ф
+        7: 'd',        # D / В
+        22: 's',       # S / Ы
+        26: 'w',       # W / Ц
+        44: 'space',   # Spacebar
+        225: 'shift',  # Left Shift (SDL_SCANCODE_LSHIFT)
+        229: 'shift',  # Right Shift (SDL_SCANCODE_RSHIFT)
+        224: 'ctrl',   # Left Ctrl
+        228: 'ctrl',   # Right Ctrl
+        226: 'alt',    # Left Alt
+        230: 'alt',    # Right Alt
     }
 
     def __init__(self, max_pointers: int = 10) -> None:
@@ -122,6 +128,7 @@ class KivyInputBackend(InputBackend):
         Window.bind(
             on_key_down=self._on_key_down,
             on_key_up=self._on_key_up,
+            on_focus=self._on_window_focus,
             mouse_pos=self._on_mouse_pos,
         )
 
@@ -156,6 +163,7 @@ class KivyInputBackend(InputBackend):
         k = self._normalize_key(key, scancode)
         self._state.pressed_keys.discard(k)
         self._buf_just_released_keys.add(k)
+
 
     # ------------------------------------------------------------------ #
     #  Win32 Raw Input (`WM_INPUT`) for jitter-free mouse deltas
@@ -439,6 +447,16 @@ class KivyInputBackend(InputBackend):
             ptr.just_released = False
             ptr._pending_release_consumed = False
 
+        # Синхронизация физического Shift в Win32 (защита от потери WM_KEYUP в SDL2 при комбинациях клавиш)
+        if _IS_WIN32:
+            shift_phys_down = bool(_user32.GetAsyncKeyState(0x10) & 0x8000)
+            if shift_phys_down and 'shift' not in self._state.pressed_keys:
+                self._state.pressed_keys.add('shift')
+                self._buf_just_pressed_keys.add('shift')
+            elif not shift_phys_down and 'shift' in self._state.pressed_keys:
+                self._state.pressed_keys.discard('shift')
+                self._buf_just_released_keys.add('shift')
+
         # 2. Flush buffered events into the active state snapshot
         self._state.just_pressed_keys.update(self._buf_just_pressed_keys)
         self._state.just_released_keys.update(self._buf_just_released_keys)
@@ -459,3 +477,13 @@ class KivyInputBackend(InputBackend):
         self._buf_scroll_y = 0.0
 
         return self._state
+
+
+    def _on_window_focus(self, _window, focus: bool) -> None:
+        if not focus:
+            self._state.pressed_keys.clear()
+            self._buf_just_pressed_keys.clear()
+            self._buf_just_released_keys.clear()
+            self._accum_dx = 0.0
+            self._accum_dy = 0.0
+            self._last_mouse_pos = None

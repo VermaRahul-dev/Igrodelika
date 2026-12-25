@@ -91,6 +91,10 @@ class GameObjectBuilder:
             visuals: dict[str, Any] = {"default": raw_visuals}
             if initial_state != "default":
                 visuals[initial_state] = raw_visuals
+        elif isinstance(raw_visuals, (list, tuple)):
+            visuals = {"default": tuple(raw_visuals)}
+            if initial_state != "default":
+                visuals[initial_state] = tuple(raw_visuals)
         elif isinstance(raw_visuals, dict):
             visuals = dict(raw_visuals)
         else:

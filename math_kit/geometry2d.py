@@ -202,3 +202,108 @@ def reflect_vector(vx: float, vy: float, nx: float, ny: float) -> tuple[float, f
     """Reflect velocity vector (vx, vy) across a surface with unit normal (nx, ny)."""
     dot = vx * nx + vy * ny
     return vx - 2.0 * dot * nx, vy - 2.0 * dot * ny
+
+def convex_hull_2d(points: np.ndarray) -> np.ndarray:
+    """Compute 2D convex hull (CCW) of an `(N, 2)` point array using Andrew's monotone chain algorithm."""
+    pts = np.asarray(points, dtype=np.float32)
+    if len(pts) <= 2:
+        return pts
+
+    # Сортируем уникальные точки по X, затем по Y
+    pts = np.unique(pts, axis=0)
+    if len(pts) <= 2:
+        return pts
+
+    order = np.lexsort((pts[:, 1], pts[:, 0]))
+    pts = pts[order]
+
+    def _cross(o: np.ndarray, a: np.ndarray, b: np.ndarray) -> float:
+        return float((a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]))
+
+    lower: list[np.ndarray] = []
+    for p in pts:
+        while len(lower) >= 2 and _cross(lower[-2], lower[-1], p) <= 0.0:
+            lower.pop()
+        lower.append(p)
+
+    upper: list[np.ndarray] = []
+    for p in reversed(pts):
+        while len(upper) >= 2 and _cross(upper[-2], upper[-1], p) <= 0.0:
+            upper.pop()
+        upper.append(p)
+
+    return np.asarray(lower[:-1] + upper[:-1], dtype=np.float32)
+
+
+def polygon_from_alpha_mask(
+    alpha_mask: np.ndarray,
+    *,
+    width: float = 1.0,
+    height: float = 1.0,
+    anchor: str = 'center',
+    max_vertices: int = 12,
+    flip_y: bool = False,
+) -> np.ndarray | None:
+    """Build a simplified CCW convex polygon in local sprite coordinates from a 2D boolean mask `(H, W)`."""
+    mask = np.asarray(alpha_mask, dtype=bool)
+    if mask.ndim != 2 or not np.any(mask):
+        return None
+
+    h_px, w_px = mask.shape
+    if flip_y:
+        mask = mask[::-1, :]
+
+    # Берём только граничные пиксели (ускоряет поиск оболочки в 10-50 раз)
+    padded = np.pad(mask, 1, mode='constant', constant_values=False)
+    interior = (
+        padded[1:-1, 1:-1]
+        & padded[:-2, 1:-1]
+        & padded[2:, 1:-1]
+        & padded[1:-1, :-2]
+        & padded[1:-1, 2:]
+    )
+    edge_y, edge_x = np.nonzero(mask & ~interior)
+    if len(edge_x) < 3:
+        return None
+
+    # Переводим пиксельные координаты [0..W, 0..H] в локальные координаты спрайта с учётом anchor
+    nx = (edge_x.astype(np.float32) + 0.5) / float(w_px)
+    ny = (edge_y.astype(np.float32) + 0.5) / float(h_px)
+
+    if anchor == 'bottom_center':
+        lx = (nx - 0.5) * float(width)
+        ly = ny * float(height)
+    elif anchor == 'bottom_left':
+        lx = nx * float(width)
+        ly = ny * float(height)
+    else:  # 'center'
+        lx = (nx - 0.5) * float(width)
+        ly = (ny - 0.5) * float(height)
+
+    hull = convex_hull_2d(np.column_stack((lx, ly)))
+    if len(hull) < 3:
+        return None
+
+    # Упрощаем многоугольник до max_vertices (удаляем вершины с минимальной площадью треугольника)
+    verts = list(hull)
+    limit = max(3, int(max_vertices))
+    while len(verts) > limit:
+        n = len(verts)
+        min_area = float('inf')
+        drop_idx = 0
+        for i in range(n):
+            p_prev = verts[(i - 1) % n]
+            p_curr = verts[i]
+            p_next = verts[(i + 1) % n]
+            area = abs(
+                float(
+                    (p_curr[0] - p_prev[0]) * (p_next[1] - p_prev[1])
+                    - (p_curr[1] - p_prev[1]) * (p_next[0] - p_prev[0])
+                )
+            )
+            if area < min_area:
+                min_area = area
+                drop_idx = i
+        verts.pop(drop_idx)
+
+    return np.asarray(verts, dtype=np.float32)
