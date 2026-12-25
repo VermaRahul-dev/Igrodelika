@@ -1,18 +1,15 @@
 from __future__ import annotations
 
-import math
 from typing import Any
 
 from kivy.graphics import (
     Callback,
     Color,
-    InstructionGroup,
     Mesh as KivyMesh,
     PopMatrix,
     PushMatrix,
     RenderContext,
     Rotate,
-    Scale,
     Translate,
 )
 from kivy.graphics.opengl import (
@@ -25,101 +22,41 @@ from kivy.graphics.opengl import (
     glEnable,
     glGetIntegerv,
     glGetUniformLocation,
-    glUniform1fv,
-    glUniform1i,
-    glUniform3fv,
-    glUniform4fv,
     glUniformMatrix4fv,
 )
 from kivy.graphics.transformation import Matrix
 
+from backend.kivy.g3d._kivy_shader3d import _KivyShader3D
+from backend.kivy.g3d.instanced_batch import KivyInstancedBatch
+from backend.kivy.g3d.lighting import KivyLightingState
+from backend.kivy.g3d.node3d import KivyNode3D
+from di.engine import Engine
 from graphic_kit.g3d.graphic3d import Graphic3D
 from graphic_kit.g3d.m3d.mesh import Mesh
 from graphic_kit.shaders.shader import ShaderAsset
 from graphic_kit.textures.texture import Texture
 
-def _build_model_matrix_bytes(
-    pos: tuple[float, float, float],
-    rot_xyz: tuple[float, float, float],
-    scale: tuple[float, float, float],
-    offset: tuple[float, float, float],
-) -> bytes:
-    """Build column-major 4x4 float32 model matrix bytes matching Kivy node transform order."""
-    from array import array
-
-    m = Matrix()
-    m.translate(pos[0], pos[1], pos[2])
-    if rot_xyz[1] != 0.0:
-        m.rotate(math.radians(rot_xyz[1]), 0.0, 1.0, 0.0)
-    if rot_xyz[0] != 0.0:
-        m.rotate(math.radians(rot_xyz[0]), 1.0, 0.0, 0.0)
-    if rot_xyz[2] != 0.0:
-        m.rotate(math.radians(rot_xyz[2]), 0.0, 0.0, 1.0)
-    if scale != (1.0, 1.0, 1.0):
-        m.scale(scale[0], scale[1], scale[2])
-    if offset != (0.0, 0.0, 0.0):
-        m.translate(offset[0], offset[1], offset[2])
-
-    flat = [val for row in m.tolist() for val in row]
-    return array('f', flat).tobytes()
-
-
-class _KivyNode3D:
-    __slots__ = (
-        'ig',
-        'trans',
-        'rot_y',
-        'rot_x',
-        'rot_z',
-        'scale',
-        'offset',
-        'has_offset',
-        'model_mat_bytes',
-    )
-
-    def __init__(
-        self,
-        pos: tuple[float, float, float],
-        rot_xyz: tuple[float, float, float],
-        scale: tuple[float, float, float],
-        offset: tuple[float, float, float],
-    ) -> None:
-        self.ig = InstructionGroup()
-        self.ig.add(PushMatrix())
-        self.trans = Translate(*pos)
-        self.ig.add(self.trans)
-        self.rot_y = Rotate(angle=rot_xyz[1], axis=(0, 1, 0))
-        self.ig.add(self.rot_y)
-        self.rot_x = Rotate(angle=rot_xyz[0], axis=(1, 0, 0))
-        self.ig.add(self.rot_x)
-        self.rot_z = Rotate(angle=rot_xyz[2], axis=(0, 0, 1))
-        self.ig.add(self.rot_z)
-        self.scale = Scale(*scale)
-        self.ig.add(self.scale)
-
-        self.offset = offset
-        self.has_offset = offset != (0.0, 0.0, 0.0)
-        if self.has_offset:
-            self.ig.add(Translate(*offset))
-
-        self.model_mat_bytes: bytes = _build_model_matrix_bytes(pos, rot_xyz, scale, offset)
-        self.ig.add(Callback(self._upload_model_mat))
-
-    def _upload_model_mat(self, *_args: Any) -> None:
-        prog = glGetIntegerv(GL_CURRENT_PROGRAM)[0]
-        loc = glGetUniformLocation(prog, b'u_model_mat')
-        if loc >= 0:
-            glUniformMatrix4fv(loc, 1, False, self.model_mat_bytes)
-
-
-class _KivyShader3D:
-    __slots__ = ('ctx',)
-
-    def __init__(self, ctx: RenderContext) -> None:
-        self.ctx = ctx
 
 class KivyGraphic3D(Graphic3D):
-    """Kivy OpenGL implementation of Graphic3D."""
+    """
+    Kivy OpenGL implementation of the abstract `Graphic3D` rendering pipeline.
+
+    Architecture Overview for 3D Rendering in Kivy:
+    -----------------------------------------------
+    Kivy is fundamentally a 2D UI framework built on top of OpenGL. To render 3D
+    worlds inside it cleanly, `KivyGraphic3D` orchestrates:
+      1. **Projection & View Matrices:** Replaces Kivy's default 2D orthographic
+         projection with a 3D perspective frustum (`set_perspective`) and applies
+         inverse camera transforms (`set_camera`) before drawing scene nodes.
+      2. **Depth Testing:** Explicitly enables `GL_DEPTH_TEST` at the start of a 3D
+         pass and disables it at the end (`_begin_3d` / `_end_3d`) so 2D UI widgets
+         drawn afterward are not clipped by the 3D depth buffer.
+      3. **Render Passes:** Supports multiple shader passes per frame (e.g. standard
+         lit geometry, GPU-skinned characters, and custom animated foliage/sky shaders).
+      4. **Dual Batching / Instancing:** Uses hardware GPU instancing (`KivyInstancedBatch`)
+         when supported by the driver (`Engine.gl.supports_instancing`), and seamlessly
+         falls back to CPU-baked static batching on older hardware.
+    """
 
     def __init__(self) -> None:
         self._root_ctx: RenderContext | None = None
@@ -133,22 +70,27 @@ class KivyGraphic3D(Graphic3D):
         self._active_target: Any = None
         self._active_is_sub_ctx: bool = False
 
-        # Состояние освещения для загрузки в активные шейдеры (lit3d / skinned3d)
-        self._sun_dir: tuple[float, float, float] = (0.4, 0.8, 0.5)
-        self._sun_color: tuple[float, float, float, float] = (1.0, 1.0, 1.0, 1.0)
-        self._ambient: float = 0.65
-        self._light_count: int = 0
-        self._lights_data: list[tuple[float, float, float, float, float, float, float, float]] = []
-
+        # Вынесенное состояние солнечного и точечного освещения
+        self._lighting = KivyLightingState()
 
     @property
     def native_canvas(self) -> RenderContext:
+        """Return (and lazily initialize) the root Kivy `RenderContext` for 3D drawing."""
         if self._root_ctx is None:
+            from backend.kivy.kivy_gl_caps import detect_and_store_kivy_gl
+
             self._root_ctx = RenderContext(use_parent_projection=False, use_parent_modelview=False)
             self._root_ctx['projection_mat'] = self._proj_mat
+            # Гарантируем определение возможностей OpenGL при создании контекста
+            detect_and_store_kivy_gl()
         return self._root_ctx
 
+    # ------------------------------------------------------------------ #
+    #  Camera & Projection
+    # ------------------------------------------------------------------ #
+
     def set_perspective(self, fov: float, aspect: float, near: float, far: float) -> None:
+        """Configure the 3D perspective projection matrix across all active shader passes."""
         proj = Matrix()
         proj.perspective(float(fov), float(aspect), float(near), float(far))
         self._proj_mat = proj
@@ -158,6 +100,7 @@ class KivyGraphic3D(Graphic3D):
             ctx['projection_mat'] = proj
 
     def set_camera(self, pos: tuple[float, float, float], yaw: float, pitch: float) -> None:
+        """Update the 3D camera position and Euler angles (in degrees) across all passes."""
         self._cam_pos = (float(pos[0]), float(pos[1]), float(pos[2]))
         self._yaw = float(yaw)
         self._pitch = float(pitch)
@@ -165,6 +108,10 @@ class KivyGraphic3D(Graphic3D):
             rot_p.angle = self._pitch
             rot_y.angle = self._yaw
             trans.xyz = (-self._cam_pos[0], -self._cam_pos[1], -self._cam_pos[2])
+
+    # ------------------------------------------------------------------ #
+    #  Lighting
+    # ------------------------------------------------------------------ #
 
     def set_lighting(
         self,
@@ -174,106 +121,39 @@ class KivyGraphic3D(Graphic3D):
         ambient: float = 0.65,
         lights: list[Any] | tuple[Any, ...] = (),
     ) -> None:
-        """Обновить глобальный солнечный свет и до 8 точечных источников света."""
-        self._sun_dir = (float(sun_dir[0]), float(sun_dir[1]), float(sun_dir[2]))
-        self._sun_color = (
-            float(sun_color[0]),
-            float(sun_color[1]),
-            float(sun_color[2]),
-            float(sun_color[3]) if len(sun_color) >= 4 else 1.0,
+        """Update directional sunlight and up to 8 dynamic point lights."""
+        self._lighting.update(
+            sun_dir=sun_dir,
+            sun_color=sun_color,
+            ambient=ambient,
+            lights=lights,
         )
-        self._ambient = float(ambient)
 
-        parsed: list[tuple[float, float, float, float, float, float, float, float]] = []
-        for light in lights:
-            if not getattr(light, 'enabled', True):
-                continue
-            rgba = light.color_rgba
-            parsed.append((
-                float(light.x),
-                float(light.y),
-                float(light.z),
-                rgba[0],
-                rgba[1],
-                rgba[2],
-                rgba[3],
-                float(light.radius),
-            ))
-            if len(parsed) >= 8:
-                break
-
-        self._light_count = len(parsed)
-        self._lights_data = parsed
-
-    def _upload_lighting(self, *_args: Any) -> None:
-        from kivy.graphics.opengl import glUniform1f, glUniform3f, glUniform4f
-
-        prog = glGetIntegerv(GL_CURRENT_PROGRAM)[0]
-        if prog <= 0:
-            return
-
-        loc_sd = glGetUniformLocation(prog, b'u_sun_dir')
-        if loc_sd >= 0:
-            glUniform3f(loc_sd, self._sun_dir[0], self._sun_dir[1], self._sun_dir[2])
-
-        loc_sc = glGetUniformLocation(prog, b'u_sun_color')
-        if loc_sc >= 0:
-            glUniform4f(loc_sc, self._sun_color[0], self._sun_color[1], self._sun_color[2], self._sun_color[3])
-
-        loc_amb = glGetUniformLocation(prog, b'u_ambient')
-        if loc_amb >= 0:
-            glUniform1f(loc_amb, self._ambient)
-
-        loc_cnt = glGetUniformLocation(prog, b'u_light_count')
-        if loc_cnt >= 0:
-            glUniform1i(loc_cnt, self._light_count)
-
-        for idx, (lx, ly, lz, cr, cg, cb, ca, rad) in enumerate(getattr(self, '_lights_data', ())):
-            loc_p = glGetUniformLocation(prog, f'u_light_pos[{idx}]'.encode('ascii'))
-            if loc_p >= 0:
-                glUniform3f(loc_p, lx, ly, lz)
-
-            loc_c = glGetUniformLocation(prog, f'u_light_color[{idx}]'.encode('ascii'))
-            if loc_c >= 0:
-                glUniform4f(loc_c, cr, cg, cb, ca)
-
-            loc_r = glGetUniformLocation(prog, f'u_light_radius[{idx}]'.encode('ascii'))
-            if loc_r >= 0:
-                glUniform1f(loc_r, rad)
-
+    # ------------------------------------------------------------------ #
+    #  Shaders & Render Passes
+    # ------------------------------------------------------------------ #
 
     def set_shader_uniform(self, shader: Any, name: str, value: Any) -> None:
+        """Upload a named uniform value into a custom 3D shader context."""
         if isinstance(shader, _KivyShader3D):
-            shader.ctx[name] = value
+            shader.set_uniform(name, value)
 
     def create_shader(self, asset: ShaderAsset) -> _KivyShader3D | None:
-        try:
-            ctx = RenderContext(
-                use_parent_projection=False,
-                use_parent_modelview=False,
-                vs=asset.vertex_source,
-                fs=asset.fragment_source,
-            )
-        except Exception as exc:
-            print(f'[KivyGraphic3D] Shader compilation error ({asset.name}): {exc}')
-            return None
-
-        if not ctx.shader.success:
-            print(f'[KivyGraphic3D] Shader failed to compile ({asset.name}): {ctx.shader.log}')
-            return None
-
-        ctx['projection_mat'] = self._proj_mat
-        return _KivyShader3D(ctx)
+        """Compile a vertex/fragment `ShaderAsset` into an isolated Kivy `RenderContext`."""
+        return _KivyShader3D.from_asset(asset, self._proj_mat)
 
     def set_lit_shader(self, shader: Any) -> None:
+        """Assign the primary lit shader context as the root 3D canvas."""
         if isinstance(shader, _KivyShader3D):
             self._root_ctx = shader.ctx
             self._root_ctx['projection_mat'] = self._proj_mat
 
     def clear(self) -> None:
+        """Clear all recorded draw instructions and reset active render passes."""
         for ctx in self._pass_contexts:
             try:
-                self._root_ctx.remove(ctx)
+                if self._root_ctx is not None:
+                    self._root_ctx.remove(ctx)
             except Exception:
                 pass
         if self._root_ctx is not None:
@@ -283,7 +163,26 @@ class KivyGraphic3D(Graphic3D):
         self._active_target = None
         self._active_is_sub_ctx = False
 
-    def begin_pass(self, shader: Any = None, *, clear_depth: bool = True, upload_lights: bool = True) -> None:
+    def begin_pass(
+        self,
+        shader: Any = None,
+        *,
+        clear_depth: bool = True,
+        upload_lights: bool = True,
+    ) -> None:
+        """
+        Begin recording 3D geometry instructions for a specific shader pass.
+
+        Parameters
+        ----------
+        shader : _KivyShader3D | None
+            Custom shader pass to target, or `None` to draw into the default lit pass.
+        clear_depth : bool
+            Whether to clear the OpenGL depth buffer at the start of this pass.
+            Usually `True` for the first pass and `False` for subsequent overlay passes.
+        upload_lights : bool
+            Whether to bind scene sunlight and point light uniforms for this pass.
+        """
         cb = self._begin_3d if clear_depth else self._begin_3d_no_clear
         if shader is not None and isinstance(shader, _KivyShader3D):
             ctx = shader.ctx
@@ -299,8 +198,9 @@ class KivyGraphic3D(Graphic3D):
             self._active_target.add(Callback(cb))
 
         if upload_lights:
-            self._active_target.add(Callback(self._upload_lighting))
+            self._active_target.add(Callback(self._lighting.upload))
 
+        # Применяем матрицу вида камеры (обратный порядок: поворот X -> поворот Y -> сдвиг)
         self._active_target.add(PushMatrix())
         rot_p = Rotate(angle=self._pitch, axis=(1, 0, 0))
         rot_y = Rotate(angle=self._yaw, axis=(0, 1, 0))
@@ -311,6 +211,7 @@ class KivyGraphic3D(Graphic3D):
         self._camera_sync_refs.append((rot_p, rot_y, trans))
 
     def end_pass(self) -> None:
+        """Finalize the current 3D pass, restore matrix stack, and disable 3D depth test."""
         if self._active_target is None:
             return
         self._active_target.add(PopMatrix())
@@ -320,11 +221,17 @@ class KivyGraphic3D(Graphic3D):
         self._active_target = None
         self._active_is_sub_ctx = False
 
+
     def request_update(self) -> None:
+        """Trigger a Kivy canvas redraw across all active 3D contexts."""
         for ctx in self._pass_contexts:
             ctx.ask_update()
         if self._root_ctx is not None:
             self._root_ctx.ask_update()
+
+    # ------------------------------------------------------------------ #
+    #  Scene Nodes & Meshes
+    # ------------------------------------------------------------------ #
 
     def create_node(
         self,
@@ -332,27 +239,25 @@ class KivyGraphic3D(Graphic3D):
         rot_xyz: tuple[float, float, float] = (0.0, 0.0, 0.0),
         scale: tuple[float, float, float] = (1.0, 1.0, 1.0),
         offset: tuple[float, float, float] = (0.0, 0.0, 0.0),
-    ) -> _KivyNode3D:
-        node = _KivyNode3D(pos, rot_xyz, scale, offset)
+    ) -> KivyNode3D:
+        """Create a transformable 3D scene node inside the active render pass."""
+        node = KivyNode3D(pos, rot_xyz, scale, offset)
         if self._active_target is not None:
             self._active_target.add(node.ig)
         return node
 
     def update_node(
         self,
-        node: _KivyNode3D,
+        node: KivyNode3D,
         pos: tuple[float, float, float],
         rot_xyz: tuple[float, float, float],
         scale: tuple[float, float, float],
     ) -> None:
-        node.trans.xyz = pos
-        node.rot_x.angle = rot_xyz[0]
-        node.rot_y.angle = rot_xyz[1]
-        node.rot_z.angle = rot_xyz[2]
-        node.scale.xyz = scale
-        node.model_mat_bytes = _build_model_matrix_bytes(pos, rot_xyz, scale, node.offset)
+        """Update an existing 3D node's position, Euler rotation, and scale."""
+        node.update(pos, rot_xyz, scale)
 
-    def set_node_bones(self, node: _KivyNode3D, matrices: Any, max_bones: int) -> None:
+    def set_node_bones(self, node: KivyNode3D, matrices: Any, max_bones: int) -> None:
+        """Upload skeletal bone transform matrices (`u_bones`) for GPU skinning."""
         if matrices is None or max_bones <= 0:
             return
         count = int(max_bones)
@@ -366,15 +271,16 @@ class KivyGraphic3D(Graphic3D):
             glEnable(GL_DEPTH_TEST)
             glEnable(GL_CULL_FACE)
             prog = glGetIntegerv(GL_CURRENT_PROGRAM)[0]
-            loc = glGetUniformLocation(prog, b'u_bones')
-            if loc >= 0:
-                glUniformMatrix4fv(loc, count, False, matrices.tobytes())
+            if prog > 0:
+                loc = glGetUniformLocation(prog, b'u_bones')
+                if loc >= 0:
+                    glUniformMatrix4fv(loc, count, False, matrices.tobytes())
 
         node.ig.add(Callback(_upload_bones))
 
     def add_mesh(
         self,
-        node: _KivyNode3D,
+        node: KivyNode3D,
         mesh: Mesh,
         *,
         texture: Texture | None = None,
@@ -383,6 +289,7 @@ class KivyGraphic3D(Graphic3D):
         double_sided: bool = False,
         dynamic: bool = False,
     ) -> KivyMesh | None:
+        """Attach a standard indexed 3D mesh instruction to a scene node."""
         if mesh.vertices is None or mesh.indices is None or len(mesh.indices) == 0:
             return None
 
@@ -405,13 +312,61 @@ class KivyGraphic3D(Graphic3D):
 
         return k_mesh
 
+    def add_instanced_mesh(
+        self,
+        node: KivyNode3D,
+        mesh: Mesh,
+        instances: Any,
+        *,
+        texture: Texture | None = None,
+        color: tuple[float, float, float, float] = (1.0, 1.0, 1.0, 1.0),
+        mode: str = 'triangles',
+        double_sided: bool = False,
+    ) -> Any:
+        """
+        Attach an instanced 3D mesh batch to a scene node.
+
+        Uses hardware GPU instancing (`KivyInstancedBatch`) when supported by the
+        active OpenGL context (`Engine.gl.supports_instancing`), otherwise falls
+        back transparently to CPU-baked static batching via `super().add_instanced_mesh`.
+        """
+        if mesh.vertices is None or mesh.indices is None or instances is None or len(instances) == 0:
+            return None
+
+        if not Engine.gl.supports_instancing or mode != 'triangles':
+            return super().add_instanced_mesh(
+                node,
+                mesh,
+                instances,
+                texture=texture,
+                color=color,
+                mode=mode,
+                double_sided=double_sided,
+            )
+
+        if double_sided:
+            node.ig.add(Callback(lambda *_: glDisable(GL_CULL_FACE)))
+
+        native_tex = getattr(texture, 'native', texture) if texture is not None else None
+        node.ig.add(Color(*color))
+
+        batch = KivyInstancedBatch(mesh, instances, texture=native_tex)
+        node.ig.add(Callback(batch.draw))
+
+        if double_sided:
+            node.ig.add(Callback(lambda *_: glEnable(GL_CULL_FACE)))
+
+        return batch
+
+
     def update_mesh_vertices(self, mesh_handle: KivyMesh, vertices: Any) -> None:
+        """Upload updated vertex buffer data for a CPU-animated dynamic mesh."""
         if vertices is not None:
             mesh_handle.vertices = memoryview(vertices)
             mesh_handle.flag_update()
 
-    def close_node(self, node: _KivyNode3D) -> None:
-        """Finalize node matrix stack (called by Scene3DRenderer after adding meshes)."""
+    def close_node(self, node: KivyNode3D) -> None:
+        """Finalize the node's matrix stack after all child meshes have been attached."""
         node.ig.add(PopMatrix())
 
     # ------------------------------------------------------------------ #
@@ -431,3 +386,4 @@ class KivyGraphic3D(Graphic3D):
     def _end_3d(*_args: Any) -> None:
         glDisable(GL_CULL_FACE)
         glDisable(GL_DEPTH_TEST)
+

@@ -1,4 +1,3 @@
-//lit3d.frag
 #ifdef GL_ES
     precision highp float;
 #endif
@@ -6,9 +5,13 @@
 varying vec2 tex_coord0;
 varying vec3 v_normal;
 varying vec3 v_world_pos;
+varying float v_cam_dist;
 
 uniform vec4 color;
 uniform sampler2D texture0;
+
+// Опциональное слияние земли с травой на дистанции (alpha = 0.0 для обычных объектов, 1.0 для земли)
+uniform vec4 u_grass_blend_color;
 
 // Глобальный свет (Солнце / Луна)
 uniform vec3 u_sun_dir;
@@ -28,6 +31,18 @@ void main(void) {
 
     vec3 norm = normalize(v_normal);
 
+    // Базовый цвет поверхности (вблизи — тёмная почва из color/texture0)
+    vec3 albedo = tex_color.rgb * color.rgb;
+
+    // Если включён режим луга (u_grass_blend_color.a > 0.0), плавно превращаем почву в траву на 12..42 м
+    if (u_grass_blend_color.a > 0.001) {
+        float dist_factor = smoothstep(12.0, 42.0, v_cam_dist);
+        // На вертикальных обрывах (norm.y < 0.35) трава не растёт, остаётся грунт/скала
+        float slope_mask = smoothstep(0.35, 0.70, norm.y);
+        float blend = dist_factor * slope_mask * clamp(u_grass_blend_color.a, 0.0, 1.0);
+        albedo = mix(albedo, u_grass_blend_color.rgb, blend);
+    }
+
     // Безопасный дефолт, если в сцене нет SkyDome3D / источников света
     bool has_sun = length(u_sun_dir) > 0.001;
     vec3 sun_d = has_sun ? normalize(u_sun_dir) : normalize(vec3(0.4, 0.8, 0.5));
@@ -35,7 +50,6 @@ void main(void) {
     float amb = has_sun ? u_ambient : 0.65;
 
     float sun_ndotl = max(dot(norm, sun_d), 0.0);
-    // Ночью (когда солнце ниже горизонта) прямой солнечный блик затухает
     float sun_vis = has_sun ? smoothstep(-0.15, 0.25, sun_d.y) : 1.0;
     vec3 total_light = vec3(amb) + sun_c * (0.35 * sun_ndotl * sun_vis);
 
@@ -53,5 +67,5 @@ void main(void) {
         }
     }
 
-    gl_FragColor = vec4(tex_color.rgb * color.rgb * total_light, alpha);
+    gl_FragColor = vec4(albedo * total_light, alpha);
 }

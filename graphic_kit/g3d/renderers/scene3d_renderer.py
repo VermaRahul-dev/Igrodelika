@@ -45,9 +45,9 @@ class Scene3DRenderer:
         self._skinned_shader: Shader3DHandle | None = None
 
         shader_lit = self.assets.load_shader(lit_shader)
-        lit_handle = self.g3d.create_shader(shader_lit)
-        if lit_handle is not None:
-            self.g3d.set_lit_shader(lit_handle)
+        self._lit_shader: Shader3DHandle | None = self.g3d.create_shader(shader_lit)
+        if self._lit_shader is not None:
+            self.g3d.set_lit_shader(self._lit_shader)
 
         self._world: Any = None
         self._static_models: list[
@@ -99,6 +99,7 @@ class Scene3DRenderer:
 
         self.rebuild()
 
+
     def _get_or_create_custom_shader(self, shader_asset: Any) -> tuple[str, Shader3DHandle | None]:
         sh_key = getattr(shader_asset, 'name', str(id(shader_asset)))
         sh_handle = self._custom_shaders.get(sh_key)
@@ -107,6 +108,17 @@ class Scene3DRenderer:
             if sh_handle is not None:
                 self._custom_shaders[sh_key] = sh_handle
         return sh_key, sh_handle
+
+    def _apply_uniforms(self, sh_handle: Shader3DHandle | None, uniforms: Any) -> None:
+        """Upload all non-empty uniforms from `ShaderUniforms` or `dict` into the target shader."""
+        if not uniforms:
+            return
+        target = sh_handle if sh_handle is not None else self._lit_shader
+        if target is None:
+            return
+        if hasattr(uniforms, 'items'):
+            for u_name, u_val in uniforms.items():
+                self.g3d.set_shader_uniform(target, u_name, u_val)
 
     def _sync_sky_uniforms(self, sh_handle: Shader3DHandle) -> None:
         if self._world is None:
@@ -163,13 +175,16 @@ class Scene3DRenderer:
                 if part_shader is not None:
                     custom_static_models.append((part_shader, base_model, var_model, pos, eff_scale, ry, off))
                 else:
-                    node = self._emit_static_model(var_model, pos, eff_scale, ry, off)
+                    node = self._emit_static_model(
+                        var_model, pos, eff_scale, ry, off, shader_handle=self._lit_shader
+                    )
                     self._lod_manager.attach_node(base_model, var_model, node)
 
         for ent in regular_entities:
-            self._regular_nodes.append(self._emit_entity(ent, track_cpu_meshes=True, bind_bones=False))
+            self._regular_nodes.append(
+                self._emit_entity(ent, track_cpu_meshes=True, bind_bones=False, shader_handle=self._lit_shader)
+            )
         self.g3d.end_pass()
-
         # 2. Проход для GPU-skinned моделей
         if skinned_entities:
             primary = getattr(skinned_entities[0].model, 'primary_part', None)
@@ -181,7 +196,11 @@ class Scene3DRenderer:
             self._skinned_shader = self.g3d.create_shader(char_shader)
             self.g3d.begin_pass(self._skinned_shader, clear_depth=False)
             for ent in skinned_entities:
-                self._skinned_nodes.append(self._emit_entity(ent, track_cpu_meshes=False, bind_bones=True))
+                self._skinned_nodes.append(
+                    self._emit_entity(
+                        ent, track_cpu_meshes=False, bind_bones=True, shader_handle=self._skinned_shader
+                    )
+                )
             self.g3d.end_pass()
 
         # 3. Проход для статики и сущностей со своим шейдером (sky3d, foliage_wind и др.)
@@ -206,24 +225,18 @@ class Scene3DRenderer:
                 self.g3d.begin_pass(sh_handle, clear_depth=False, upload_lights=need_lights)
 
                 for base_model, var_model, pos, eff_scale, ry, off in statics:
-                    primary = getattr(var_model, 'primary_part', None)
-                    m_uniforms = getattr(primary, 'shader_uniforms', None) if primary is not None else None
-                    if isinstance(m_uniforms, dict):
-                        for u_name, u_val in m_uniforms.items():
-                            self.g3d.set_shader_uniform(sh_handle, u_name, u_val)
-                    node = self._emit_static_model(var_model, pos, eff_scale, ry, off)
+                    node = self._emit_static_model(
+                        var_model, pos, eff_scale, ry, off, shader_handle=sh_handle
+                    )
                     self._lod_manager.attach_node(base_model, var_model, node)
 
                 for ent in ents:
-                    uniforms = getattr(ent, 'shader_uniforms', None)
-                    if isinstance(uniforms, dict):
-                        for u_name, u_val in uniforms.items():
-                            self.g3d.set_shader_uniform(sh_handle, u_name, u_val)
-                    node_rec = self._emit_entity(ent, track_cpu_meshes=False, bind_bones=False)
+                    node_rec = self._emit_entity(
+                        ent, track_cpu_meshes=False, bind_bones=False, shader_handle=sh_handle
+                    )
                     self._custom_shader_nodes.append((node_rec, sh_handle))
 
                 self.g3d.end_pass()
-
 
     def sync(self) -> None:
         """Synchronize camera transforms, lighting, LODs, entity transforms, and skeletal pose buffers."""
@@ -275,10 +288,7 @@ class Scene3DRenderer:
 
             for rec, sh_handle in self._custom_shader_nodes:
                 self._sync_node_transform(rec)
-                uniforms = getattr(rec.entity, 'shader_uniforms', None)
-                if isinstance(uniforms, dict):
-                    for u_name, u_val in uniforms.items():
-                        self.g3d.set_shader_uniform(sh_handle, u_name, u_val)
+                self._apply_uniforms(sh_handle, getattr(rec.entity, 'shader_uniforms', None))
 
         self.g3d.request_update()
 
@@ -298,7 +308,10 @@ class Scene3DRenderer:
         scale: float,
         rot_y: float,
         offset: tuple[float, float, float],
+        *,
+        shader_handle: Shader3DHandle | None = None,
     ) -> Node3DHandle:
+        """Emit draw instructions for a static scene model (supporting standard, instanced, and custom uniforms)."""
         node = self.g3d.create_node(
             pos=pos,
             rot_xyz=(0.0, rot_y, 0.0),
@@ -308,15 +321,30 @@ class Scene3DRenderer:
         for part in model.iter_parts():
             if part.mesh is None or part.mesh.vertices is None:
                 continue
-            self.g3d.add_mesh(
-                node,
-                part.mesh,
-                texture=part.texture,
-                color=tuple(part.color),  # type: ignore[arg-type]
-                mode=part.draw_mode,
-                double_sided=bool(part.double_sided),
-                dynamic=False,
-            )
+
+            self._apply_uniforms(shader_handle, getattr(part, 'shader_uniforms', None))
+
+            instances = getattr(part, 'instances', None)
+            if instances is not None and len(instances) > 0:
+                self.g3d.add_instanced_mesh(
+                    node,
+                    part.mesh,
+                    instances,
+                    texture=part.texture,
+                    color=tuple(part.color),  # type: ignore[arg-type]
+                    mode=part.draw_mode,
+                    double_sided=bool(part.double_sided),
+                )
+            else:
+                self.g3d.add_mesh(
+                    node,
+                    part.mesh,
+                    texture=part.texture,
+                    color=tuple(part.color),  # type: ignore[arg-type]
+                    mode=part.draw_mode,
+                    double_sided=bool(part.double_sided),
+                    dynamic=False,
+                )
         self.g3d.close_node(node)
         return node
 
@@ -326,7 +354,9 @@ class Scene3DRenderer:
         *,
         track_cpu_meshes: bool,
         bind_bones: bool,
+        shader_handle: Shader3DHandle | None = None,
     ) -> _EntityNode3D:
+        """Emit draw instructions for a dynamic or custom-shaded `World3D` entity."""
         tf = entity.transform
         off = getattr(entity, 'model_offset', (0.0, 0.0, 0.0))
         node = self.g3d.create_node(
@@ -341,21 +371,38 @@ class Scene3DRenderer:
             if anim is not None and getattr(anim, 'gpu_skinning', False):
                 self.g3d.set_node_bones(node, anim.skin_matrices, anim.max_bones)
 
+        self._apply_uniforms(shader_handle, getattr(entity, 'shader_uniforms', None))
+
         tracked: list[tuple[Mesh3DHandle, Any]] = []
         for part in entity.render_model.iter_parts():
             if part.mesh is None or part.mesh.vertices is None:
                 continue
-            handle = self.g3d.add_mesh(
-                node,
-                part.mesh,
-                texture=part.texture,
-                color=tuple(part.color),  # type: ignore[arg-type]
-                mode=part.draw_mode,
-                double_sided=bool(part.double_sided),
-                dynamic=track_cpu_meshes,
-            )
-            if track_cpu_meshes and handle is not None:
-                tracked.append((handle, part))
+
+            self._apply_uniforms(shader_handle, getattr(part, 'shader_uniforms', None))
+
+            instances = getattr(part, 'instances', None)
+            if instances is not None and len(instances) > 0:
+                self.g3d.add_instanced_mesh(
+                    node,
+                    part.mesh,
+                    instances,
+                    texture=part.texture,
+                    color=tuple(part.color),  # type: ignore[arg-type]
+                    mode=part.draw_mode,
+                    double_sided=bool(part.double_sided),
+                )
+            else:
+                handle = self.g3d.add_mesh(
+                    node,
+                    part.mesh,
+                    texture=part.texture,
+                    color=tuple(part.color),  # type: ignore[arg-type]
+                    mode=part.draw_mode,
+                    double_sided=bool(part.double_sided),
+                    dynamic=track_cpu_meshes,
+                )
+                if track_cpu_meshes and handle is not None:
+                    tracked.append((handle, part))
 
         self.g3d.close_node(node)
         return _EntityNode3D(entity=entity, node=node, meshes=tracked)

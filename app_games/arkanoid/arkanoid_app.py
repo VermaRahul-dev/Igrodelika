@@ -10,13 +10,13 @@ from kivy.core.window import Window
 from ui_kit import Theme, UI
 from app_games.arkanoid.view.arkanoid_screen import ArkanoidScreen
 from app_games.arkanoid.viewmodel.arkanoid_vm import ArkanoidViewModel
-
+from di.engine import Engine
 
 class ArkanoidApp(App):
 
     def build(self) -> ArkanoidScreen:
         self._preload_assets()
-
+        print(f"GLLLL: {Engine.gl}")
         self.vm = ArkanoidViewModel(assets=mgr)
         UI.apply_theme(Theme(seed=self.vm.seed, mode=self.vm.mode))
         self.title = mgr.tr("app.title")
@@ -27,7 +27,7 @@ class ArkanoidApp(App):
         mgr.load_bundle('explosion')
         mgr.load_sound('explosion')
         a = mgr.load_world_bundle('arkanoid')
-        print(f"{a}")
+        
 
 
 if __name__ == '__main__':

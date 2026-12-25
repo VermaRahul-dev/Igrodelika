@@ -3,12 +3,9 @@ from __future__ import annotations
 from typing import Any
 
 from graphic_kit.g3d.factories.base_model_factory import AABB3D, BaseModelFactory, RGBA
-from graphic_kit.g3d.factories.foliage.plants import (
-    build_bush,
-    build_grass,
-    build_grass_patch,
-    build_tree,
-)
+from graphic_kit.g3d.factories.foliage.bush import build_bush
+from graphic_kit.g3d.factories.foliage.grass import build_grass, build_grass_patch
+from graphic_kit.g3d.factories.foliage.tree import build_tree
 from graphic_kit.g3d.m3d.model import Model
 from graphic_kit.shaders.shader import ShaderAsset
 from graphic_kit.textures.texture import Texture
@@ -95,11 +92,12 @@ class FoliageFactory(BaseModelFactory):
                 w,
                 h,
                 blades=int(entry.get('blades', 16)),
-                blade_width=float(entry.get('blade_width', 0.011)),
+                blade_width=float(entry.get('blade_width', 0.015)),
                 seed=int(entry.get('seed', 13)),
                 mode=str(entry.get('mode', 'textured' if texture is not None else 'shader')),
                 dryness=float(entry.get('dryness', 0.0)),
                 dry_color=dry_col,
+                wind_strength=float(entry.get('wind_strength', 0.11)),
                 shader=shader,
                 texture=texture,
                 color=color if 'color' in entry else (0.28, 0.62, 0.26, 1.0),
@@ -118,13 +116,15 @@ class FoliageFactory(BaseModelFactory):
                 float(raw_dry[3]) if len(raw_dry) >= 4 else 1.0,
             )
             base_dens = float(entry.get('density', 140.0))
-            base_bw = float(entry.get('blade_width', 0.012))
-            tuft_w = float(entry.get('tuft_width', entry.get('width', 0.65)))
+            base_bw = float(entry.get('blade_width', 0.015))
+            tuft_w = float(entry.get('tuft_width', entry.get('width', 0.55)))
             tuft_h = float(entry.get('tuft_height', entry.get('height', 0.36)))
             n_blades = int(entry.get('blades', 14))
             seed = int(entry.get('seed', 21))
             mode = str(entry.get('mode', 'textured' if texture is not None else 'shader'))
             dryness = float(entry.get('dryness', 0.0))
+            wind_str = float(entry.get('wind_strength', 0.11))
+            use_inst = bool(entry.get('use_instancing', True))
             grass_col = color if 'color' in entry else (0.28, 0.62, 0.26, 1.0)
 
             model = cls.grass_patch(
@@ -139,9 +139,11 @@ class FoliageFactory(BaseModelFactory):
                 mode=mode,
                 dryness=dryness,
                 dry_color=dry_col,
+                wind_strength=wind_str,
                 shader=shader,
                 texture=texture,
                 surface_sampler=surface_sampler,
+                use_instancing=use_inst,
                 color=grass_col,
             )
 
@@ -162,9 +164,11 @@ class FoliageFactory(BaseModelFactory):
                     mode=mode,
                     dryness=dryness,
                     dry_color=dry_col,
+                    wind_strength=wind_str,
                     shader=shader,
                     texture=texture,
                     surface_sampler=surface_sampler,
+                    use_instancing=use_inst,
                     color=grass_col,
                 )
                 lod2 = cls.grass_patch(
@@ -179,9 +183,11 @@ class FoliageFactory(BaseModelFactory):
                     mode=mode,
                     dryness=dryness,
                     dry_color=dry_col,
+                    wind_strength=wind_str,
                     shader=shader,
                     texture=texture,
                     surface_sampler=surface_sampler,
+                    use_instancing=use_inst,
                     color=grass_col,
                 )
                 model.lods = [(float(d1), lod1), (float(d2), lod2)]
@@ -191,3 +197,4 @@ class FoliageFactory(BaseModelFactory):
             return model, boxes
 
         return None, []
+

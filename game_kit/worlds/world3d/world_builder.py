@@ -156,7 +156,7 @@ class World3DBuilder(WorldBuilder):
             }
 
             geom_type = str(entry.get("type", "")).strip().lower()
-            default_shader = "foliage_wind" if geom_type in ("grass", "grass_patch", "meadow") else None
+            default_shader = "grass" if geom_type in ("grass", "grass_patch", "meadow") else None
             shader_name = entry.get("shader", default_shader)
             shader_obj = assets.load_shader(str(shader_name)) if shader_name else None
 

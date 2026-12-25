@@ -11,7 +11,7 @@ uniform vec4 color;
 uniform sampler2D texture0;
 
 // Режим поверхности и сезонные параметры травы
-uniform float u_procedural_blades; // 1.0 = процедурные травинки, 0.0 = текстура
+uniform float u_procedural_blades; // 1.0 = процедурные травинки, 0.0 = геометрия/текстура
 uniform float u_dryness;           // 0.0 = свежая зелень .. 1.0 = сухая пожухлая трава
 uniform vec4 u_dry_color;          // оттенок сухой травы (по умолчанию соломенно-охристый)
 
@@ -33,6 +33,20 @@ float hash12(vec2 p) {
     return fract((p3.x + p3.y) * p3.z);
 }
 
+// Плавный интерполированный шум (Value Noise) для широких естественных переливов луга без пиксельной ряби
+float smooth_noise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+
+    float a = hash12(i);
+    float b = hash12(i + vec2(1.0, 0.0));
+    float c = hash12(i + vec2(0.0, 1.0));
+    float d = hash12(i + vec2(1.0, 1.0));
+
+    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
 void main(void) {
     vec4 tex_color = texture2D(texture0, tex_coord0);
     float alpha = tex_color.a * color.a;
@@ -48,20 +62,16 @@ void main(void) {
         float id = floor(u * num_blades);
         float local_u = fract(u * num_blades) - 0.5;
 
-        // Уникальный шум с учётом мировой позиции куста
         blade_rnd = hash12(vec2(id, floor(v_world_pos.x * 2.0 + v_world_pos.z * 3.0)));
         float blade_h = 0.52 + 0.48 * blade_rnd;
         if (v > blade_h) discard;
 
         float h_norm = v / blade_h;
-        // Плавный дугообразный изгиб стебля в сторону
         float bend = (blade_rnd - 0.5) * 0.85 * pow(h_norm, 1.8);
-        // Ультратонкое основание и острый кончик
         float half_w = mix(0.18, 0.008, pow(h_norm, 0.75));
 
         if (abs(local_u - bend) > half_w) discard;
 
-        // Центральная прожилка и естественная вариация яркости травинок
         float center_ridge = 1.0 - 0.24 * (1.0 - abs(local_u - bend) / max(half_w, 0.001));
         blade_shade = center_ridge * (0.78 + 0.34 * blade_rnd);
         tex_color = vec4(1.0);
@@ -82,15 +92,22 @@ void main(void) {
     float sun_vis = has_sun ? smoothstep(-0.15, 0.25, sun_d.y) : 1.0;
     float clear_sky = 1.0 - clamp(u_cloud_coverage, 0.0, 1.0) * 0.75;
 
-    // Вертикальный градиент: затенение у корней (Root AO)
+    // Выровненный вертикальный градиент (0.50..0.84 вдали совпадает по насыщенности с ближней травой)
     float h = clamp(tex_coord0.y, 0.0, 1.0);
-    float root_ao = mix(0.46, 1.15, pow(h, 0.75));
+    float far_fade = smoothstep(12.0, 42.0, v_cam_dist);
+    float near_ao = mix(0.46, 1.15, pow(h, 0.75));
+    float far_ao = mix(0.50, 0.84, h);
+    float root_ao = mix(near_ao, far_ao, far_fade);
 
-    // Смешивание свежего цвета травы с пожухлым (сухость сильнее проявляется на кончиках и у части травинок)
+    // Широкие мягкие цветовые волны по лугу (масштаб ~5.5 м)
+    float macro_wave = smooth_noise(v_world_pos.xz * 0.18);
+    float meadow_tint = mix(0.88, 1.14, macro_wave);
+
+    // Смешивание свежего цвета травы с пожухлым
     float dry_amt = clamp(u_dryness, 0.0, 1.0);
     vec3 dry_col = length(u_dry_color.rgb) > 0.01 ? u_dry_color.rgb : vec3(0.72, 0.60, 0.26);
-    float tip_dry_factor = clamp(dry_amt * (0.55 + 0.75 * h) + (blade_rnd - 0.5) * 0.25 * dry_amt, 0.0, 1.0);
-    vec3 base_albedo = mix(tex_color.rgb * color.rgb, dry_col, tip_dry_factor);
+    float tip_dry_factor = clamp(dry_amt * (0.55 + 0.75 * h) + (macro_wave - 0.5) * 0.25 * dry_amt, 0.0, 1.0);
+    vec3 base_albedo = mix(tex_color.rgb * color.rgb, dry_col, tip_dry_factor) * meadow_tint;
 
     // Солнечный блик на кончиках и эффект просвечивания (Subsurface Scattering)
     vec3 tip_warmth = mix(vec3(0.88, 0.96, 0.85), vec3(1.12, 1.15, 0.88), h * sun_vis * clear_sky);
@@ -113,10 +130,10 @@ void main(void) {
 
     vec3 final_rgb = base_albedo * tip_warmth * root_ao * blade_shade * total_light;
 
-    // Сглаживание контраста и солнечных бликов на дистанции > 22 м (убирает мерцание на горизонте)
-    float dist_fade = smoothstep(22.0, 65.0, v_cam_dist);
-    vec3 flat_far = base_albedo * 0.85 * (vec3(amb) + sun_c * (0.42 * sun_ndotl * sun_vis));
-    final_rgb = mix(final_rgb, flat_far, dist_fade * 0.70);
+    // Вдали (16..55 м) сохраняем мягкий объём травинок без пересвета
+    float smooth_dist = smoothstep(16.0, 55.0, v_cam_dist);
+    vec3 flat_far = color.rgb * meadow_tint * far_ao * (vec3(amb) + sun_c * (0.42 * sun_ndotl * sun_vis));
+    final_rgb = mix(final_rgb, flat_far, smooth_dist * 0.55);
 
-    gl_FragColor = vec4(final_rgb, alpha);
+    gl_FragColor = vec4(clamp(final_rgb, 0.0, 1.0), alpha);
 }

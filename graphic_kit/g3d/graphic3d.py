@@ -109,6 +109,30 @@ class Graphic3D(ABC):
     @abstractmethod
     def update_mesh_vertices(self, mesh_handle: Mesh3DHandle, vertices: Any) -> None: ...
 
+    def add_instanced_mesh(
+        self,
+        node: Node3DHandle,
+        mesh: Mesh,
+        instances: Any,
+        *,
+        texture: Texture | None = None,
+        color: tuple[float, float, float, float] = (1.0, 1.0, 1.0, 1.0),
+        mode: str = 'triangles',
+        double_sided: bool = False,
+    ) -> Mesh3DHandle | None:
+        """Draw `mesh` N times using `instances` ([x, y, z, rot_y, scale]), falling back to static batching."""
+        from .m3d.model import bake_instances_to_mesh
+
+        baked = bake_instances_to_mesh(mesh, instances)
+        return self.add_mesh(
+            node,
+            baked,
+            texture=texture,
+            color=color,
+            mode=mode,
+            double_sided=double_sided,
+            dynamic=False,
+        )
 
 
 # ---------------------------------------------------------------------- #

@@ -114,7 +114,7 @@ class ModelFactory(BaseModelFactory):
         return TerrainFactory.ground_disk(radius, **kwargs)
 
     @classmethod
-    def grass_patch(cls, radius: float = 3.5, count: int = 24, **kwargs) -> Model:
+    def grass_patch(cls, radius: float = 3.5, count: int | None = None, **kwargs) -> Model:
         return FoliageFactory.grass_patch(radius, count, **kwargs)
 
     @classmethod

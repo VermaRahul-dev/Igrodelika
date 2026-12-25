@@ -17,11 +17,18 @@ class SkyDemoApp(App):
         get_kivy_engine()
         self.view = Scene3dView(
             manifest='sky_demo',
-            camera_mode='free',
+            follow_entity_id='player',
+            camera_mode='first_person',
+            control_preset='character',
             input_handler=self._on_extra_input,
         )
+        if self.view.world is not None:
+            player = self.view.world.entities.get('player')
+            self.view.controller.watch_targets = [player, None]
+
         print(
             '\n[SkyDemo Controls]\n'
+            '  Tab           : Переключить камеру: Из глаз (Player) <-> Свободный полёт\n'
             '  1 / 2 / 3 / 4 : Утро / День / Вечер / Ночь\n'
             '  T             : Вкл/выкл авто-течение времени суток\n'
             '  5 / 6         : Режим: лёгкие ОБЛАКА / грозовые ТУЧИ\n'

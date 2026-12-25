@@ -9,7 +9,7 @@ from .kivy_glyph_backend import KivyGlyphBackend
 from .kivy_game_loop import KivyGameLoop
 from di.engine import Engine
 from backend.kivy.kivy_graphic2d import KivyGraphic2D
-from backend.kivy.kivy_graphic3d import KivyGraphic3D
+from backend.kivy.g3d.kivy_graphic3d import KivyGraphic3D
 
 def get_kivy_engine(mdi_font_path: Path | None = None) -> type[Engine]:
     Engine.sounds = KivySoundBackend()

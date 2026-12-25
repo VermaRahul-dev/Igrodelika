@@ -8,7 +8,7 @@ import numpy as np
 from .mesh import Mesh
 from ...shaders.shader import ShaderAsset
 from ...textures.texture import Texture
-
+from ...shaders.shader_uniforms import ShaderUniforms
 
 def _clone_bounding(bounding_type: str | None, bounding: Any) -> Any:
     """Safely clone bounding data depending on its type."""
@@ -40,7 +40,50 @@ def _compute_mesh_aabb(mesh: Mesh | None) -> tuple[str, tuple[float, ...]] | Non
     return 'aabb2d', (float(lo[0]), float(lo[1]), float(hi[0]), float(hi[1]))
 
 
-@dataclass(slots=True)
+def bake_instances_to_mesh(base_mesh: Mesh, instances: np.ndarray) -> Mesh:
+    """Склеивает N копий base_mesh с учетом [x, y, z, rot_y_rad, scale] в один статический Mesh."""
+    if base_mesh.vertices is None or base_mesh.indices is None or len(instances) == 0:
+        return base_mesh.clone()
+
+    stride = base_mesh.stride
+    v_count = base_mesh.vertices_count
+    n_inst = len(instances)
+
+    base_v = base_mesh.vertices.reshape(v_count, stride)
+    out_v = np.broadcast_to(base_v, (n_inst, v_count, stride)).copy()
+
+    pos = instances[:, 0:3][:, None, :]      # (N, 1, 3)
+    rot_y = instances[:, 3][:, None]         # (N, 1)
+    scale = instances[:, 4][:, None, None]   # (N, 1, 1)
+
+    c = np.cos(rot_y)
+    s = np.sin(rot_y)
+
+    vx = out_v[:, :, 0] * scale[:, :, 0]
+    vy = out_v[:, :, 1] * scale[:, :, 0]
+    vz = out_v[:, :, 2] * scale[:, :, 0]
+
+    out_v[:, :, 0] = vx * c - vz * s + pos[:, :, 0]
+    out_v[:, :, 1] = vy + pos[:, :, 1]
+    out_v[:, :, 2] = vx * s + vz * c + pos[:, :, 2]
+
+    if base_mesh.format.has_normals:
+        nx = out_v[:, :, 3]
+        nz = out_v[:, :, 5]
+        out_v[:, :, 3] = nx * c - nz * s
+        out_v[:, :, 5] = nx * s + nz * c
+
+    offsets = (np.arange(n_inst, dtype=np.uint32) * v_count)[:, None]
+    out_idx = (base_mesh.indices[None, :].astype(np.uint32) + offsets).ravel()
+
+    return Mesh(
+        vertices=out_v.ravel().astype(np.float32),
+        indices=out_idx,
+        format=base_mesh.format,
+    )
+
+
+@dataclass(slots=True, eq=False)
 class ModelPart:
     """
     A single sub-mesh part of a model paired with its material, texture, shader,
@@ -52,12 +95,18 @@ class ModelPart:
     texture_name: str | None = None
     shader: ShaderAsset | None = None
     shader_name: str | None = None
-    shader_uniforms: dict[str, Any] = field(default_factory=dict)
+    shader_uniforms: ShaderUniforms = field(default_factory=ShaderUniforms)
     color: tuple[float, float, float, float] = (1.0, 1.0, 1.0, 1.0)
     draw_mode: str = 'triangles'
     double_sided: bool = False
     bounding_type: str | None = None
     bounding: Any = None
+    instances: np.ndarray | None = None  # shape (N, 5) float32: [x, y, z, rot_y_rad, scale]
+
+    def __post_init__(self) -> None:
+        # Автоматическая конвертация, если по старому коду передали обычный dict
+        if isinstance(self.shader_uniforms, dict):
+            self.shader_uniforms = ShaderUniforms().update(self.shader_uniforms)
 
     @property
     def is_3d(self) -> bool:
@@ -67,10 +116,40 @@ class ModelPart:
         if not force and self.bounding_type is not None and self.bounding is not None:
             return
         res = _compute_mesh_aabb(self.mesh)
-        if res is not None:
-            self.bounding_type, self.bounding = res
+        if res is None:
+            return
+
+        b_type, b_vals = res
+        if self.instances is not None and len(self.instances) > 0 and b_type == 'aabb3d':
+            # Расширяем локальный AABB на позиции и масштаб всех инстансов
+            min_x, min_y, min_z, max_x, max_y, max_z = b_vals
+            extent_xz = max(abs(min_x), abs(max_x), abs(min_z), abs(max_z))
+            scales = self.instances[:, 4]
+            max_scale = float(np.max(scales)) if len(scales) > 0 else 1.0
+
+            ix = self.instances[:, 0]
+            iy = self.instances[:, 1]
+            iz = self.instances[:, 2]
+
+            self.bounding_type = 'aabb3d'
+            self.bounding = (
+                float(np.min(ix) - extent_xz * max_scale),
+                float(np.min(iy) + min_y * max_scale),
+                float(np.min(iz) - extent_xz * max_scale),
+                float(np.max(ix) + extent_xz * max_scale),
+                float(np.max(iy) + max_y * max_scale),
+                float(np.max(iz) + extent_xz * max_scale),
+            )
+            return
+
+        self.bounding_type, self.bounding = b_type, b_vals
 
     def clone(self, deep_mesh: bool = True) -> ModelPart:
+        cloned_uniforms = (
+            self.shader_uniforms.copy()
+            if isinstance(self.shader_uniforms, ShaderUniforms)
+            else ShaderUniforms().update(self.shader_uniforms)
+        )
         return ModelPart(
             name=self.name,
             mesh=self.mesh.clone() if (deep_mesh and self.mesh is not None) else self.mesh,
@@ -78,16 +157,18 @@ class ModelPart:
             texture_name=self.texture_name,
             shader=self.shader,
             shader_name=self.shader_name,
-            shader_uniforms=dict(self.shader_uniforms),
+            shader_uniforms=cloned_uniforms,
             color=self.color,
             draw_mode=self.draw_mode,
             double_sided=self.double_sided,
             bounding_type=self.bounding_type,
             bounding=_clone_bounding(self.bounding_type, self.bounding),
+            instances=self.instances.copy() if self.instances is not None else None,
         )
 
 
-@dataclass(slots=True)
+
+@dataclass(slots=True,  eq=False)
 class Model:
     """
     Universal 2D/3D model asset storing:

@@ -1,6 +1,7 @@
+# di/engine.py
 from __future__ import annotations
-
 from typing import TYPE_CHECKING, Callable
+from graphic_kit.gl_capabilities import GLCapabilities
 
 if TYPE_CHECKING:
     from font_kit.font_backend import FontBackend
@@ -22,3 +23,5 @@ class Engine:
     loop: GameLoop
     create_graphic2d: Callable[..., Graphic2D]
     create_graphic3d: Callable[..., Graphic3D]
+    
+    gl: GLCapabilities = GLCapabilities()

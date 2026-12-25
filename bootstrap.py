@@ -50,13 +50,17 @@ def bootstrap_assets(
         resolver.set_paths(kind, paths)
 
     # 2. Select backend drivers using the configured resolver
+    # 2. Select backend drivers using the configured resolver
     if backend == 'kivy':
         from backend.kivy import get_kivy_engine
         from backend.kivy.metrics_adapter import sync_kivy_metrics
+        from backend.kivy.kivy_gl_caps import detect_and_store_kivy_gl
 
         mdi_path = resolver.find('fonts', 'materialdesignicons-webfont.ttf')
         get_kivy_engine(mdi_font_path=mdi_path)
         metrics = sync_kivy_metrics()
+        detect_and_store_kivy_gl() 
+
         tex_b = Engine.textures
         snd_b = Engine.sounds
         glyph_b = Engine.glyphs

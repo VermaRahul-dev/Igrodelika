@@ -69,7 +69,7 @@ class VertexFormat(Enum):
         raise ValueError(f'VertexFormat {self.name} has no UV channel')
 
 
-@dataclass(slots=True)
+@dataclass(slots=True, eq=False)
 class Mesh:
     vertices: np.ndarray | None = None
     indices: np.ndarray | None = None
